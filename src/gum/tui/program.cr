@@ -106,7 +106,7 @@ module Gum::TUI
     @done = false
 
     def initialize(@model : Model, *, @timeout : Time::Span = Time::Span.zero, @output : IO::FileDescriptor = STDERR,
-                   @alt_screen : Bool = false)
+                   @alt_screen : Bool = false, @input : Bool = true)
     end
 
     # Sends *msg* to the model from another fiber.
@@ -115,7 +115,7 @@ module Gum::TUI
     end
 
     def run : Nil
-      tty = Term.open_input
+      tty = @input ? Term.open_input : nil
       renderer = Renderer.new(@output, alt_screen: @alt_screen)
       reason = nil
       begin
