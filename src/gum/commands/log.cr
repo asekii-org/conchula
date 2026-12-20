@@ -141,36 +141,20 @@ module Gum::Commands
       end
     end
 
-    # Format (Cf), private-use and surrogate ranges Go's `unicode.IsPrint` rejects besides controls and spaces.
-    NON_PRINTABLE = [
-      0x00AD..0x00AD, 0x0600..0x0605, 0x061C..0x061C, 0x06DD..0x06DD, 0x070F..0x070F,
-      0x08E2..0x08E2, 0x180E..0x180E, 0x200B..0x200F, 0x202A..0x202E, 0x2060..0x2064,
-      0x2066..0x206F, 0xD800..0xF8FF, 0xFEFF..0xFEFF, 0xFFF9..0xFFFB, 0x110BD..0x110BD,
-      0x1BCA0..0x1BCA3, 0x1D173..0x1D17A, 0xE0001..0xE007F, 0xF0000..0x10FFFF,
-    ]
-
-    # Go's `unicode.IsPrint`, approximated: no controls, no spaces but U+0020, no format or private-use characters.
-    private def self.printable?(c : Char) : Bool
-      return true if c == ' '
-      return false if c.control? || c.whitespace?
-      o = c.ord
-      NON_PRINTABLE.none? { |r| r.includes?(o) }
-    end
-
     private def self.needs_quoting?(s : String) : Bool
       s.each_char.any? do |c|
-        c == '"' || c == '=' || c.whitespace? || !printable?(c) || c == Char::REPLACEMENT
+        c == '"' || c == '=' || c.whitespace? || !GoUnicode.print?(c) || c == Char::REPLACEMENT
       end
     end
 
     # Escapes like charm log's `escapeStringForOutput`.
     private def self.escape(str : String, quotes : Bool) : String
-      return str unless str.each_char.any? { |c| !printable?(c) || c == '"' }
+      return str unless str.each_char.any? { |c| !GoUnicode.print?(c) || c == '"' }
       String.build do |io|
         str.each_char do |c|
           if quotes && c == '"'
             io << %q(\")
-          elsif printable?(c)
+          elsif GoUnicode.print?(c)
             io << c
           else
             case c

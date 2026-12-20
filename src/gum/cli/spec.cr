@@ -244,32 +244,6 @@ module Gum::CLI
 
   # Returns *s* quoted the way Go's `strconv.Quote` does.
   def self.go_quote(s : String) : String
-    String.build do |io|
-      io << '"'
-      s.each_char do |c|
-        case c
-        when '"'  then io << "\\\""
-        when '\\' then io << "\\\\"
-        when '\a' then io << "\\a"
-        when '\b' then io << "\\b"
-        when '\f' then io << "\\f"
-        when '\n' then io << "\\n"
-        when '\r' then io << "\\r"
-        when '\t' then io << "\\t"
-        when '\v' then io << "\\v"
-        else
-          if c.ord < 0x20 || c.ord == 0x7f
-            io << "\\x" << c.ord.to_s(16).rjust(2, '0')
-          elsif c.printable? || c == ' '
-            io << c
-          elsif c.ord < 0x10000
-            io << "\\u" << c.ord.to_s(16).rjust(4, '0')
-          else
-            io << "\\U" << c.ord.to_s(16).rjust(8, '0')
-          end
-        end
-      end
-      io << '"'
-    end
+    GoFmt.quote(s)
   end
 end
