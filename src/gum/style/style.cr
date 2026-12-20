@@ -156,7 +156,7 @@ module Gum
 
     # Returns a copy with *border* drawn on the given sides; all sides when none are given.
     def border(border : Border) : Style
-      border_style(border)
+      border(border, true)
     end
 
     # :ditto:
@@ -186,19 +186,17 @@ module Gum
     end
 
     # Returns a copy where every property unset here takes its value from *other*;
-    # margins, padding and size are not inherited.
+    # margins and padding are not inherited.
     def inherit(other : Style) : Style
       s = self
-      {% for name in %w(bold italic underline reverse blink faint strikethrough inline
-                       foreground underline_color tab_width transform
-                       underline_spaces strikethrough_spaces color_whitespace
-                       align_horizontal align_vertical) %}
-        s.assign_{{name.id}}(other.raw_{{name.id}}) if s.raw_{{name.id}}.nil?
-      {% end %}
-      if s.raw_background.nil? && (bg = other.raw_background)
-        s.assign_background(bg)
-        s.assign_margin_background(bg) if s.raw_margin_background.nil?
+      if (bg = other.raw_background) && s.raw_margin_background.nil? && other.raw_margin_background.nil?
+        s.assign_margin_background(bg)
       end
+      {% for ivar in @type.instance_vars %}
+        {% unless ivar.name.starts_with?("padding_") || %w(margin_top margin_right margin_bottom margin_left).includes?(ivar.name.stringify) %}
+          s.assign_{{ivar.name}}(other.raw_{{ivar.name}}) if s.raw_{{ivar.name}}.nil?
+        {% end %}
+      {% end %}
       s
     end
 

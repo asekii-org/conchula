@@ -1,0 +1,212 @@
+module Gum::TUI
+  # An event delivered to `Model#update`.
+  abstract class Msg
+  end
+
+  # A key the user pressed.
+  class KeyMsg < Msg
+    getter key : Key
+
+    def initialize(@key : Key)
+    end
+
+    def to_s(io : IO) : Nil
+      @key.to_s(io)
+    end
+  end
+
+  # Text pasted with bracketed paste.
+  class PasteMsg < Msg
+    getter text : String
+
+    def initialize(@text : String)
+    end
+  end
+
+  # The terminal's size, sent at start and on every resize.
+  class ResizeMsg < Msg
+    getter width : Int32
+    getter height : Int32
+
+    def initialize(@width : Int32, @height : Int32)
+    end
+  end
+
+  # :nodoc:
+  class QuitMsg < Msg
+  end
+
+  # :nodoc:
+  class InterruptMsg < Msg
+  end
+
+  # :nodoc:
+  class TimeoutMsg < Msg
+  end
+
+  # A deferred computation the program runs in its own fiber; its message, if any, goes to `Model#update`.
+  alias Cmd = Proc(Msg?)
+
+  # Ends the program normally.
+  QUIT = ->{ QuitMsg.new.as(Msg?) }
+
+  # Ends the program as aborted; `Program#run` raises `Gum::Aborted`.
+  INTERRUPT = ->{ InterruptMsg.new.as(Msg?) }
+
+  # Returns a command that runs every one of *cmds*.
+  def self.batch(cmds : Enumerable(Cmd?)) : Cmd?
+    list = cmds.compact
+    return nil if list.empty?
+    return list.first if list.size == 1
+    ->{ BatchMsg.new(list).as(Msg?) }
+  end
+
+  # :ditto:
+  def self.batch(*cmds : Cmd?) : Cmd?
+    batch(cmds.to_a)
+  end
+
+  # Returns a command that sends the message *block* builds after *span*.
+  def self.tick(span : Time::Span, &block : -> Msg?) : Cmd
+    ->{
+      sleep span
+      block.call
+    }
+  end
+
+  # :nodoc:
+  class BatchMsg < Msg
+    getter cmds : Array(Cmd)
+
+    def initialize(@cmds : Array(Cmd))
+    end
+  end
+
+  # An interactive component: state updated by messages and drawn as text.
+  abstract class Model
+    # Returns the command to run at start.
+    def init : Cmd?
+      nil
+    end
+
+    # Updates the state for *msg* and returns a command to run, if any.
+    abstract def update(msg : Msg) : Cmd?
+
+    # Returns the current frame.
+    abstract def view : String
+  end
+
+  # Runs a `Model` on the terminal: reads keys, redraws inline on *output* and stops on `QUIT`.
+  #
+  # `#run` raises `Gum::Aborted` on `INTERRUPT` or SIGINT and `Gum::TimedOut` when *timeout* elapses.
+  class Program
+    getter model : Model
+
+    @channel = Channel(Msg).new(64)
+    @done = false
+
+    def initialize(@model : Model, *, @timeout : Time::Span = Time::Span.zero, @output : IO::FileDescriptor = STDERR,
+                   @alt_screen : Bool = false)
+    end
+
+    # Sends *msg* to the model from another fiber.
+    def send(msg : Msg) : Nil
+      @channel.send(msg) unless @done
+    end
+
+    def run : Nil
+      tty = Term.open_input
+      renderer = Renderer.new(@output, alt_screen: @alt_screen)
+      reason = nil
+      begin
+        tty.try(&.raw!)
+        renderer.start
+        Signal::WINCH.trap { send_size(tty) }
+        Signal::INT.trap { @channel.send(InterruptMsg.new) }
+        Signal::TERM.trap { @channel.send(InterruptMsg.new) }
+        spawn_reader(tty) if tty
+        if @timeout > Time::Span.zero
+          span = @timeout
+          spawn do
+            sleep span
+            @channel.send(TimeoutMsg.new) unless @done
+          end
+        end
+        send_size(tty)
+        execute(@model.init)
+        renderer.render(@model.view)
+        reason = loop_messages(renderer)
+      ensure
+        @done = true
+        Signal::WINCH.reset
+        Signal::INT.reset
+        Signal::TERM.reset
+        renderer.stop(reason == :quit ? @model.view : "")
+        tty.try do |t|
+          t.cooked!
+          t.close
+        end
+      end
+      case reason
+      when :interrupt then raise Aborted.new
+      when :timeout   then raise TimedOut.new
+      end
+    end
+
+    private def loop_messages(renderer : Renderer) : Symbol
+      loop do
+        msg = @channel.receive
+        case msg
+        when QuitMsg      then return :quit
+        when InterruptMsg then return :interrupt
+        when TimeoutMsg   then return :timeout
+        when BatchMsg
+          msg.cmds.each { |c| execute(c) }
+          next
+        end
+        cmd = @model.update(msg)
+        return :quit if cmd == QUIT
+        return :interrupt if cmd == INTERRUPT
+        execute(cmd)
+        renderer.render(@model.view)
+      end
+    end
+
+    private def execute(cmd : Cmd?) : Nil
+      return unless cmd
+      if cmd == QUIT
+        @channel.send(QuitMsg.new)
+        return
+      end
+      if cmd == INTERRUPT
+        @channel.send(InterruptMsg.new)
+        return
+      end
+      spawn do
+        msg = cmd.call
+        @channel.send(msg) if msg && !@done
+      end
+    end
+
+    private def send_size(tty : IO::FileDescriptor?) : Nil
+      size = Term.size(@output) || tty.try { |t| Term.size(t) } || {80, 24}
+      @channel.send(ResizeMsg.new(size[0], size[1])) unless @done
+    end
+
+    private def spawn_reader(tty : IO::FileDescriptor) : Nil
+      spawn do
+        parser = InputParser.new
+        buf = Bytes.new(4096)
+        until @done
+          n = begin
+            tty.read(buf)
+          rescue IO::Error
+            0
+          end
+          break if n == 0
+          parser.feed(buf[0, n]).each { |m| @channel.send(m) unless @done }
+        end
+      end
+    end
+  end
+end

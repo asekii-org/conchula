@@ -39,6 +39,13 @@ module Gum
       nil
     end
 
+    # Returns the controlling terminal opened non-blocking for reading keys, or nil when there is none.
+    def self.open_input : IO::FileDescriptor?
+      fd = LibC.open("/dev/tty", LibC::O_RDWR | 0o400 | LibC::O_CLOEXEC | LibC::O_NONBLOCK)
+      return nil if fd < 0
+      IO::FileDescriptor.new(fd)
+    end
+
     # Returns the width of the terminal on *io*, or *fallback* when it is no terminal.
     def self.width(io : IO, fallback : Int32 = 80) : Int32
       return fallback unless io.is_a?(IO::FileDescriptor)
