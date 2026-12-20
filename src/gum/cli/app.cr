@@ -238,7 +238,10 @@ module Gum::CLI
     private def resolve(command : Command) : Hash(String, Value)
       values = {} of String => Value
       command.flags.each do |flag|
-        value = @given[flag.name]? || from_env(flag, command) || default_value(flag, command)
+        value = @given.fetch(flag.name) do
+          env = from_env(flag, command)
+          env.nil? ? default_value(flag, command) : env
+        end
         if (choices = flag.choices) && value.is_a?(String) && !choices.includes?(value)
           list = choices.join(',') { |c| c.inspect }
           raise ParseError.new("--#{flag.name} must be one of #{list} but got #{value.inspect}", command)
