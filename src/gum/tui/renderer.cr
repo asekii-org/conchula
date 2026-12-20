@@ -32,7 +32,10 @@ module Gum::TUI
       cols, rows = Term.size(@io) || {0, 0}
       lines = @profile.convert(view).split('\n')
       lines = lines.map { |l| Ansi.truncate(l, cols) } if cols > 0
-      lines = lines[(lines.size - rows)..] if rows > 0 && lines.size > rows
+      if rows > 0 && lines.size > rows
+        # The alternate screen clips the frame at the bottom; inline frames drop lines from the top.
+        lines = @alt_screen ? lines[0, rows] : lines[(lines.size - rows)..]
+      end
       frame = String.build do |buf|
         rewind(buf)
         lines.each_with_index do |line, i|

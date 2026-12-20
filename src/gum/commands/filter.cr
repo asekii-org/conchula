@@ -41,7 +41,7 @@ module Gum::Commands
       end
 
       height = v.int("height")
-      model = Model.new(input, Widgets::Viewport.new(height),
+      model = Model.new(input, Widgets::Viewport.new(height, v.int("width")),
         choices: choices, filtering: filtering, matches: matches,
         indicator: v.string("indicator"), header: v.string("header"),
         styles: Model::Styles.new(
@@ -49,7 +49,7 @@ module Gum::Commands
           unselected_prefix: v.style("unselected-prefix."), match: v.style("match."),
           header: v.style("header."), text: v.style("text."), cursor_text: v.style("cursor-text.")),
         selected_prefix: v.string("selected-prefix"), unselected_prefix: v.string("unselected-prefix"),
-        height: height, width: v.int("width"), padding: CLI.spacing(v.string("padding")), limit: limit,
+        height: height, padding: CLI.spacing(v.string("padding")), limit: limit,
         reverse: v.bool("reverse"), fuzzy: fuzzy, sort: v.bool("sort") && v.bool("fuzzy-sort"),
         strict: v.bool("strict"), show_help: v.bool("show-help"))
 
@@ -134,7 +134,7 @@ module Gum::Commands
                      @choices : Hash(String, String), @filtering : Array(String), @matches : Array(Fuzzy::Match),
                      @indicator : String, @header : String, @styles : Styles,
                      @selected_prefix : String, @unselected_prefix : String,
-                     @height : Int32, @width : Int32, @padding : {Int32, Int32, Int32, Int32}, @limit : Int32,
+                     @height : Int32, @padding : {Int32, Int32, Int32, Int32}, @limit : Int32,
                      @reverse : Bool, @fuzzy : Bool, @sort : Bool, @strict : Bool, @show_help : Bool)
         multi = @limit > 1
         @toggle_and_next = Widgets::Binding.new(%w(tab), "tab", "toggle", enabled: multi)
@@ -157,8 +157,8 @@ module Gum::Commands
           @viewport.height -= (@styles.header.render(@header)).count('\n') + 1 unless @header.empty?
           @viewport.height -= (help_view).count('\n') + 1 if @show_help
           @viewport.height -= @padding[0] + @padding[2]
-          @width = msg.width - @padding[1] - @padding[3]
-          @input.width = @width
+          @viewport.width = msg.width - @padding[1] - @padding[3]
+          @input.width = @viewport.width
           if @reverse
             @viewport.y_offset = (@matches.size - @viewport.height).clamp(0, @matches.size)
           end
@@ -254,7 +254,7 @@ module Gum::Commands
           end
         end
         @viewport.content = content
-        list = @viewport.framed_view(@width)
+        list = @viewport.render
         header = @styles.header.render(@header)
         body = if @reverse
                  s = list

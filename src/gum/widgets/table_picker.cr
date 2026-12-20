@@ -1,80 +1,4 @@
 module Gum::Widgets
-  # Scrolls a range of pre-rendered lines with a vertical offset.
-  class Viewport
-    getter height : Int32
-    getter y_offset : Int32 = 0
-    getter lines : Array(String) = [] of String
-
-    def initialize(@height : Int32)
-    end
-
-    def height=(h : Int32) : Nil
-      @height = h
-      self.y_offset = @y_offset
-    end
-
-    # Replaces the content with *text*.
-    def content=(text : String) : Nil
-      @lines = text.split('\n')
-      @lines.clear if @lines.size == 1 && Ansi.width(@lines[0]) == 0
-      self.y_offset = @y_offset
-    end
-
-    def y_offset=(n : Int32) : Nil
-      @y_offset = n.clamp(0, max_y_offset)
-    end
-
-    def max_y_offset : Int32
-      Math.max(0, @lines.size - @height)
-    end
-
-    def at_top? : Bool
-      @y_offset <= 0
-    end
-
-    def at_bottom? : Bool
-      @y_offset >= max_y_offset
-    end
-
-    # Returns the lines between the offset and the height.
-    def visible_lines : Array(String)
-      return [] of String if @height <= 0
-      top = Math.min(@y_offset, @lines.size)
-      bottom = (top + @height).clamp(top, @lines.size)
-      @lines[top...bottom]
-    end
-
-    def view : String
-      visible_lines.join('\n')
-    end
-
-    # Returns the visible lines cut to *width* and padded to *width* by `#height` cells; empty when either is 0.
-    def framed_view(width : Int32) : String
-      return "" if width <= 0 || @height <= 0
-      lines = visible_lines
-      if @lines.any? { |l| Ansi.width(l) > width }
-        lines = lines.map { |l| Ansi.cut(l, 0, width) }
-      end
-      Style.new.width(width).height(@height).render(lines.join('\n'))
-    end
-
-    def scroll_up(n : Int32) : Nil
-      self.y_offset = @y_offset - n unless at_top?
-    end
-
-    def scroll_down(n : Int32) : Nil
-      self.y_offset = @y_offset + n unless at_bottom?
-    end
-
-    def goto_top : Nil
-      self.y_offset = 0
-    end
-
-    def goto_bottom : Nil
-      self.y_offset = max_y_offset
-    end
-  end
-
   # The interactive table of `gum table`: moves a cursor over rows and returns the chosen one.
   class TablePicker < TUI::Model
     NAVIGATE = Binding.new(%w(up down), "↓↑", "navigate")
@@ -106,7 +30,7 @@ module Gum::Widgets
                    height : Int32? = nil, @show_help : Bool = true, @hide_count : Bool = false,
                    @padding : {Int32, Int32, Int32, Int32} = {0, 0, 0, 0})
       @viewport = Viewport.new(20)
-      @viewport.height = height - Style.lines(headers_view).size if height
+      @viewport.height = height - (headers_view.count('\n') + 1) if height
       update_viewport
     end
 
