@@ -125,7 +125,7 @@ module Gum::CLI
       if command = @command
         args = command.args
         filled = filled_args(command)
-        if filled >= args.size
+        if filled >= args.size && !args.last?.try(&.cumulative?)
           raise ParseError.new("unexpected argument #{token}", command)
         end
         @positionals << token
@@ -163,7 +163,7 @@ module Gum::CLI
       end
       flag ||= raise ParseError.new(CLI.candidates(name, candidates, "unknown flag #{name}"), @command)
       if flag.bool?
-        value = has_inline ? CLI.parse_bool(flag, inline) : true
+        value = has_inline ? CLI.parse_bool(flag, inline, @command) : true
         store(flag, negated ? !value : value)
       else
         store(flag, convert(flag, has_inline ? inline : next_value(flag)))
@@ -282,7 +282,7 @@ module Gum::CLI
     private def from_env(flag : Flag, command : Command) : Value?
       raw = env_value(flag.envs) || return nil
       if flag.bool?
-        CLI.parse_bool(flag, raw)
+        CLI.parse_bool(flag, raw, command)
       else
         CLI.convert(flag.name, flag.kind, raw, command)
       end
@@ -291,7 +291,7 @@ module Gum::CLI
     private def default_value(flag : Flag, command : Command) : Value
       if raw = flag.default
         return CLI.convert(flag.name, flag.kind, raw, command) unless flag.bool?
-        return CLI.parse_bool(flag, raw)
+        return CLI.parse_bool(flag, raw, command)
       end
       case flag.kind
       in .bool?     then false
@@ -332,12 +332,12 @@ module Gum::CLI
   end
 
   # Returns *raw* as a bool the way kong's bool mapper reads it.
-  def self.parse_bool(flag : Flag, raw : String) : Bool
+  def self.parse_bool(flag : Flag, raw : String, command : Command? = nil) : Bool
     case raw.downcase
     when "true", "1", "yes", "t" then true
     when "false", "0", "no", "f" then false
     else
-      raise ParseError.new(%(--#{flag.name}: bool value must be true, 1, yes, false, 0 or no but got #{raw.inspect}))
+      raise ParseError.new(%(--#{flag.name}: bool value must be true, 1, yes, false, 0 or no but got #{raw.inspect}), command)
     end
   end
 
