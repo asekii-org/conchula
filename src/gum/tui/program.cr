@@ -47,6 +47,17 @@ module Gum::TUI
   # A deferred computation the program runs in its own fiber; its message, if any, goes to `Model#update`.
   alias Cmd = Proc(Msg?)
 
+  # Asks the program to hand the terminal to *argv* and to send `#callback`'s message when it exits.
+  #
+  # *callback* receives whether the process exited successfully.
+  class ExecMsg < Msg
+    getter argv : Array(String)
+    getter callback : Proc(Bool, Msg?)
+
+    def initialize(@argv : Array(String), &@callback : Bool -> Msg?)
+    end
+  end
+
   # Ends the program normally.
   QUIT = ->{ QuitMsg.new.as(Msg?) }
 
@@ -104,6 +115,7 @@ module Gum::TUI
 
     @channel = Channel(Msg).new(64)
     @done = false
+    @tty : IO::FileDescriptor? = nil
 
     def initialize(@model : Model, *, @timeout : Time::Span = Time::Span.zero, @output : IO::FileDescriptor = STDERR,
                    @alt_screen : Bool = false, @input : Bool = true)
@@ -115,13 +127,13 @@ module Gum::TUI
     end
 
     def run : Nil
-      tty = @input ? Term.open_input : nil
+      @tty = tty = @input ? Term.open_input : nil
       renderer = Renderer.new(@output, alt_screen: @alt_screen)
       reason = nil
       begin
         tty.try(&.raw!)
         renderer.start
-        Signal::WINCH.trap { send_size(tty) }
+        Signal::WINCH.trap { send_size(@tty) }
         Signal::INT.trap { @channel.send(InterruptMsg.new) }
         Signal::TERM.trap { @channel.send(InterruptMsg.new) }
         spawn_reader(tty) if tty
@@ -142,7 +154,8 @@ module Gum::TUI
         Signal::INT.reset
         Signal::TERM.reset
         renderer.stop(reason == :quit ? @model.view : "")
-        tty.try do |t|
+        @tty.try do |t|
+          next if t.closed?
           t.cooked!
           t.close
         end
@@ -163,6 +176,8 @@ module Gum::TUI
         when BatchMsg
           msg.cmds.each { |c| execute(c) }
           next
+        when ExecMsg
+          msg = exec(msg, renderer) || next
         end
         cmd = @model.update(msg)
         return :quit if cmd == QUIT
@@ -170,6 +185,30 @@ module Gum::TUI
         execute(cmd)
         renderer.render(@model.view)
       end
+    end
+
+    # Releases the terminal, runs the process in the foreground, then takes the terminal back.
+    private def exec(msg : ExecMsg, renderer : Renderer) : Msg?
+      renderer.stop("")
+      @tty.try do |t|
+        t.cooked!
+        t.close
+      end
+      success = begin
+        status = Process.run(msg.argv[0], msg.argv[1..], input: Process::Redirect::Inherit,
+          output: Process::Redirect::Inherit, error: Process::Redirect::Inherit)
+        status.success?
+      rescue IO::Error | File::Error
+        false
+      end
+      if @input
+        @tty = tty = Term.open_input
+        tty.try(&.raw!)
+        spawn_reader(tty) if tty
+      end
+      renderer.start
+      renderer.render(@model.view)
+      msg.callback.call(success)
     end
 
     private def execute(cmd : Cmd?) : Nil
@@ -197,7 +236,7 @@ module Gum::TUI
       spawn do
         parser = InputParser.new
         buf = Bytes.new(4096)
-        until @done
+        until @done || tty.closed?
           n = begin
             tty.read(buf)
           rescue IO::Error
