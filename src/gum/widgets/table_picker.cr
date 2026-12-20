@@ -47,6 +47,32 @@ module Gum::Widgets
     def view : String
       visible_lines.join('\n')
     end
+
+    # Returns the visible lines cut to *width* and padded to *width* by `#height` cells; empty when either is 0.
+    def framed_view(width : Int32) : String
+      return "" if width <= 0 || @height <= 0
+      lines = visible_lines
+      if @lines.any? { |l| Ansi.width(l) > width }
+        lines = lines.map { |l| Ansi.cut(l, 0, width) }
+      end
+      Style.new.width(width).height(@height).render(lines.join('\n'))
+    end
+
+    def scroll_up(n : Int32) : Nil
+      self.y_offset = @y_offset - n unless at_top?
+    end
+
+    def scroll_down(n : Int32) : Nil
+      self.y_offset = @y_offset + n unless at_bottom?
+    end
+
+    def goto_top : Nil
+      self.y_offset = 0
+    end
+
+    def goto_bottom : Nil
+      self.y_offset = max_y_offset
+    end
   end
 
   # The interactive table of `gum table`: moves a cursor over rows and returns the chosen one.
