@@ -1,0 +1,10 @@
+Usage: gum version-check <constraint> [flags]
+
+Semver check current gum version
+
+Arguments:
+  <constraint>    Semantic version constraint
+
+Flags:
+  -h, --help       Show context-sensitive help.
+  -v, --version    Print the version number

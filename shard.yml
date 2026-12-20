@@ -1,0 +1,30 @@
+name: gum
+version: 0.1.0
+
+description: |
+  A tool for glamorous shell scripts: a Crystal port of charmbracelet/gum.
+
+authors:
+  - shpeckman
+
+crystal: ">= 1.23.0"
+
+license: MIT
+
+targets:
+  gum:
+    main: src/main.cr
+
+dependencies:
+  unicode_width:
+    github: asekii-org/unicode_width
+    version: ~> 1.0
+  termutil:
+    github: asekii-org/termutil
+    version: ~> 0.3.5
+  treesitter:
+    github: asekii-org/treesitter
+    version: ~> 0.12.0
+  markd:
+    github: icyleaf/markd
+    version: ~> 0.6.0

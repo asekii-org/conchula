@@ -1,0 +1,18 @@
+version: 2.0
+shards:
+  markd:
+    git: https://github.com/icyleaf/markd.git
+    version: 0.6.0
+
+  termutil:
+    git: https://github.com/asekii-org/termutil.git
+    version: 0.3.5
+
+  treesitter:
+    git: https://github.com/asekii-org/treesitter.git
+    version: 0.12.0
+
+  unicode_width:
+    git: https://github.com/asekii-org/unicode_width.git
+    version: 1.0.1
+
