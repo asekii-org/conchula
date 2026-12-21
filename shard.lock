@@ -1,8 +1,8 @@
 version: 2.0
 shards:
-  markd:
-    git: https://github.com/icyleaf/markd.git
-    version: 0.6.0
+  docutil:
+    git: https://github.com/asekii-org/docutil.git
+    version: 0.2.1+git.commit.a355eea02ce24ad094eb418f8d11df8741bb8a6a
 
   termutil:
     git: https://github.com/asekii-org/termutil.git

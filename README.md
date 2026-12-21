@@ -12,7 +12,7 @@ shards build --release
 bin/gum --help
 ```
 
-Needs Crystal 1.23 or later. `markdown` highlighting uses tree-sitter grammars through the `treesitter` shard.
+Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard and highlights code with tree-sitter grammars through the `treesitter` shard.
 
 ## Commands
 
@@ -49,6 +49,8 @@ gum format -t template '{{ Bold "done" }} in {{ printf "%.1fs" 1.25 }}'
 - `gum --version` prints the port's version; `version-check` compares against gum 2.0.2, the version the port follows.
 - `format -t template` runs a port of Go's `text/template` without data, so field access on `.` yields `<no value>` as in gum; complex number constants are not supported.
 - The interactive `table` shows its rows, where gum 2.0.2 renders an empty viewport.
+- `format` renders Markdown in glamour's themes but reads it with docutil: HTML blocks and inline HTML, link reference definitions, definition lists and footnotes show as plain text.
+- Code is highlighted by tree-sitter grammars mapped onto chroma's token types, so some tokens get other colors than chroma's lexers give them; a language without an installed grammar is plain text.
 
 ## Development
 

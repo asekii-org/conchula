@@ -2,3 +2,4 @@ lib/
 bin/
 .shards/
 *.dwarf
+/shard.override.yml
