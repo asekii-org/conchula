@@ -11,4 +11,4 @@ echo "less opens here on a terminal; q closes it"
 gum term -- less "$(dirname "$0")/README.md"
 echo "less exited with $?"
 echo "the right pane is a shell: try gum choose a b c there"
-until gum confirm "End the session?"; do :; done
+gum confirm "End the session?" || true
