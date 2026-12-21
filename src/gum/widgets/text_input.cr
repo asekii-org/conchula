@@ -1,3 +1,4 @@
+require "base64"
 module Gum::Widgets
   # A single-line text field with Emacs-style editing keys.
   class TextInput
@@ -317,8 +318,15 @@ module Gum::Widgets
     end
   end
 
-  # Reads the system clipboard through the platform's clipboard tool.
+  # Reads and writes the system clipboard through the platform's clipboard tool.
   module Clipboard
+    WRITE_COMMANDS = [
+      {"wl-copy", [] of String},
+      {"xclip", ["-in", "-selection", "clipboard"]},
+      {"xsel", ["--input", "--clipboard"]},
+      {"pbcopy", [] of String},
+    ]
+
     COMMANDS = [
       {"wl-paste", ["--no-newline"]},
       {"xclip", ["-out", "-selection", "clipboard"]},
@@ -335,6 +343,23 @@ module Gum::Widgets
         return out_io.to_s if status.success?
       end
       nil
+    end
+
+    # Puts *text* on the clipboard and returns whether a clipboard tool took it.
+    def self.write(text : String) : Bool
+      WRITE_COMMANDS.each do |cmd, args|
+        next unless Process.find_executable(cmd)
+        status = Process.run(cmd, args, input: IO::Memory.new(text), output: Process::Redirect::Close,
+          error: Process::Redirect::Close)
+        return true if status.success?
+      end
+      false
+    end
+
+    # Returns the OSC 52 sequence that asks the terminal to put *text* on the clipboard, for when no clipboard
+    # tool runs, as over SSH.
+    def self.osc52(text : String) : String
+      "\e]52;c;#{Base64.strict_encode(text)}\a"
     end
   end
 end

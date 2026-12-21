@@ -196,17 +196,21 @@ module Gum::TUI
       end
     end
 
-    # Decodes an SGR mouse report, `ESC [ < code ; x ; y M` (`m` on release), or returns nil for motion.
+    # Decodes an SGR mouse report, `ESC [ < code ; x ; y M` (`m` on release), or returns nil for motion without a
+    # button held.
     private def mouse(params : String, release : Bool) : MouseMsg?
       code, x, y = params[1..].split(';').map(&.to_i?)
-      return nil unless code && x && y && code & 32 == 0
+      return nil unless code && x && y
+      motion = code & 32 != 0
+      return nil if motion && (code & 64 != 0 || code & 3 == 3)
       button = if code & 64 != 0
                  {MouseMsg::Button::WheelUp, MouseMsg::Button::WheelDown,
                   MouseMsg::Button::WheelLeft, MouseMsg::Button::WheelRight}[code & 3]
                else
                  {MouseMsg::Button::Left, MouseMsg::Button::Middle, MouseMsg::Button::Right, MouseMsg::Button::None}[code & 3]
                end
-      MouseMsg.new(button, x - 1, y - 1, release: release, shift: code & 4 != 0, alt: code & 8 != 0, ctrl: code & 16 != 0)
+      MouseMsg.new(button, x - 1, y - 1, release: release, shift: code & 4 != 0, alt: code & 8 != 0, ctrl: code & 16 != 0,
+        motion: motion)
     rescue IndexError
       nil
     end

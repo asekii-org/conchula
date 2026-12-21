@@ -23,8 +23,8 @@ module Gum::TUI
     end
   end
 
-  # A mouse button press or release, or a wheel turn, at a cell counted from 0; sent when the program tracks the
-  # mouse.
+  # A mouse button press or release, a wheel turn, or a move with a button held, at a cell counted from 0; sent
+  # when the program tracks the mouse.
   class MouseMsg < Msg
     enum Button
       None
@@ -44,9 +44,11 @@ module Gum::TUI
     getter? shift : Bool
     getter? alt : Bool
     getter? ctrl : Bool
+    # Whether the pointer moved with `#button` held, reported only when the program tracks drags.
+    getter? motion : Bool
 
     def initialize(@button : Button, @x : Int32, @y : Int32, *, @release = false, @shift = false, @alt = false,
-                   @ctrl = false)
+                   @ctrl = false, @motion = false)
     end
 
     # Returns whether the wheel turned.
@@ -151,11 +153,13 @@ module Gum::TUI
 
     MOUSE_ON  = "\e[?1000h\e[?1006h"
     MOUSE_OFF = "\e[?1006l\e[?1000l"
+    DRAG_ON   = "\e[?1002h\e[?1006h"
+    DRAG_OFF  = "\e[?1006l\e[?1002l"
 
-    # *mouse* reports button presses and the wheel as `MouseMsg`; the terminal then selects text only with shift
-    # held.
+    # *mouse* reports button presses and the wheel as `MouseMsg`, and *drag* adds moves with a button held; the
+    # terminal then selects text only with shift held.
     def initialize(@model : Model, *, @timeout : Time::Span = Time::Span.zero, @output : IO::FileDescriptor = STDERR,
-                   @alt_screen : Bool = false, @input : Bool = true, @mouse : Bool = false)
+                   @alt_screen : Bool = false, @input : Bool = true, @mouse : Bool = false, @drag : Bool = false)
     end
 
     # Sends *msg* to the model from another fiber.
@@ -170,7 +174,7 @@ module Gum::TUI
       begin
         tty.try(&.raw!)
         renderer.start
-        @output << MOUSE_ON if @mouse && tty
+        @output << (@drag ? DRAG_ON : MOUSE_ON) if @mouse && tty
         Signal::WINCH.trap { send_size(@tty) }
         Signal::INT.trap { @channel.send(InterruptMsg.new) }
         Signal::TERM.trap { @channel.send(InterruptMsg.new) }
@@ -191,7 +195,7 @@ module Gum::TUI
         Signal::WINCH.reset
         Signal::INT.reset
         Signal::TERM.reset
-        @output << MOUSE_OFF if @mouse && tty
+        @output << (@drag ? DRAG_OFF : MOUSE_OFF) if @mouse && tty
         renderer.stop(reason == :quit ? @model.view : "")
         @tty.try do |t|
           next if t.closed?

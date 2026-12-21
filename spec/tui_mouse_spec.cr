@@ -12,10 +12,15 @@ describe "Gum::TUI mouse input" do
     {m.x, m.y}.should eq({9, 3})
   end
 
-  it "decodes presses and releases and skips motion" do
+  it "decodes presses and releases" do
     feed("\e[<0;1;1M").first.as(Gum::TUI::MouseMsg).button.left?.should be_true
     feed("\e[<0;1;1m").first.as(Gum::TUI::MouseMsg).release?.should be_true
-    feed("\e[<32;5;5M").should be_empty
+  end
+
+  it "decodes drags and skips moves without a button" do
+    m = feed("\e[<32;5;5M").first.as(Gum::TUI::MouseMsg)
+    {m.button.left?, m.motion?, m.x, m.y}.should eq({true, true, 4, 4})
+    feed("\e[<35;5;5M").should be_empty
   end
 
   it "keeps keys after a report" do
