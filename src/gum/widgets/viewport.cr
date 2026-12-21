@@ -23,6 +23,8 @@ module Gum::Widgets
     property gutter : Proc(Int32, String)? = nil
     # The width of what `#gutter` returns.
     property gutter_width : Int32 = 0
+    # Whether the lines scroll sideways.
+    property? horizontal : Bool = true
 
     @longest = 0
 
@@ -52,6 +54,7 @@ module Gum::Widgets
 
     # The largest `#x_offset`: the longest line's end at the right edge.
     def max_x_offset : Int32
+      return 0 unless @horizontal
       Math.max(0, @longest - (@gutter ? max_width - @gutter_width : @width))
     end
 
