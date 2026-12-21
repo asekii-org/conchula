@@ -6,6 +6,10 @@ module Gum::Widgets
   # mouse reports the pane gets.
   #
   # The model quits when the program ends; `#status` then holds how it ended.
+  #
+  # The mouse selects text unless the program reads it, or with alt held: a drag selects characters, a double click
+  # words and a triple click lines, and letting go copies the selection to the clipboard. The wheel scrolls the
+  # history.
   class Terminal < TUI::Model
     # Output of the program of terminal *id*.
     class OutputMsg < TUI::Msg
@@ -57,6 +61,13 @@ module Gum::Widgets
     # Rows the wheel scrolls the history by.
     WHEEL_ROWS = 3
 
+    # How close in time presses must come to count as a double or triple click.
+    CLICK_TIME = 400.milliseconds
+
+    # What a first, second and third click in a row select.
+    CLICK_KINDS = [TermUtil::Terminal::SelectionKind::Chars, TermUtil::Terminal::SelectionKind::Words,
+                   TermUtil::Terminal::SelectionKind::Lines]
+
     @@ids = 0
 
     getter id : Int32
@@ -65,13 +76,17 @@ module Gum::Widgets
     getter process : Process
     # How the program ended, once it has.
     getter status : Process::Status? = nil
-    # Rows the view is scrolled back into the history.
-    getter scroll = 0
     # The name `#title` falls back to, in place of the command.
     property label : String? = nil
     @pty : Term::Pty
     @focused = true
     @buffer = Bytes.new(65_536)
+    # Whether a press started a selection the button still holds, and whether it has grown past one cell.
+    @selecting = false
+    @dragged = false
+    # The cell and time of the last press, and how many came in a row there.
+    @last_press : {Int32, Int32, Time::Instant}? = nil
+    @clicks = 0
 
     # Starts *argv* on a terminal of *cols* by *rows* cells, keeping *history* rows that scroll off, with *env*
     # added to the command's environment.
@@ -111,6 +126,16 @@ module Gum::Widgets
       !@status.nil?
     end
 
+    # Returns the rows the view is scrolled back into the history.
+    def scroll : Int32
+      @term.view_offset
+    end
+
+    # Returns the selected text, or nil when nothing is selected.
+    def selected : String?
+      @term.selected_text.presence
+    end
+
     def init : TUI::Cmd?
       read
     end
@@ -135,13 +160,12 @@ module Gum::Widgets
         nil
       when TUI::PasteMsg
         return nil if exited?
-        @scroll = 0
+        @term.scroll_to_bottom
         @term.paste(msg.text)
         answer
         nil
       when TUI::MouseMsg
         mouse(msg)
-        nil
       end
     end
 
@@ -180,16 +204,19 @@ module Gum::Widgets
       TermUtil::KeyEvent.new(code: char.ord.to_u32, mods: mods)
     end
 
-    # Returns the program's screen as lines of styled text, scrolled back by `#scroll` rows, with the cursor
-    # reversed while the pane has focus.
+    # Returns the program's screen as lines of styled text, scrolled back by `#scroll` rows, with the selection
+    # and, while the pane has focus, the cursor reversed.
     def view : String
       cols = @term.cols
       cx, cy = @term.cursor
-      cursor = @focused && @scroll == 0 && @term.cursor_visible?
+      offset = @term.view_offset
+      cursor = @focused && offset == 0 && @term.cursor_visible?
+      selection = @term.selection?
       String.build do |io|
         @term.rows.times do |y|
           io << '\n' if y > 0
-          row = y - @scroll
+          row = y - offset
+          span = selection ? @term.selection_span(@term.view_ref(y)) : nil
           last = ""
           x = 0
           while x < cols
@@ -198,7 +225,9 @@ module Gum::Widgets
               x += 1
               next
             end
-            sgr = Terminal.sgr(cell, cursor && x == cx && y == cy)
+            invert = cursor && x == cx && y == cy
+            invert = !invert if span && span[0] <= x <= span[1]
+            sgr = Terminal.sgr(cell, invert)
             if sgr != last
               io << "\e[0" << sgr << 'm'
               last = sgr
@@ -215,16 +244,16 @@ module Gum::Widgets
       end
     end
 
-    # Returns the SGR parameters after a reset that draw *cell*, reversed when it is the *cursor*; each starts
-    # with `;`.
-    def self.sgr(cell : TermUtil::Cell, cursor : Bool = false) : String
+    # Returns the SGR parameters after a reset that draw *cell*, with its colors swapped when *invert* is set, as
+    # for the cursor and the selection; each starts with `;`.
+    def self.sgr(cell : TermUtil::Cell, invert : Bool = false) : String
       attr = cell.attr
-      return cursor ? ";7" : "" if attr.none? && cell.fg == TermUtil::Palette::FOREGROUND &&
+      return invert ? ";7" : "" if attr.none? && cell.fg == TermUtil::Palette::FOREGROUND &&
                                    cell.bg == TermUtil::Palette::BACKGROUND
       String.build do |io|
         ATTRS.each do |flag, param|
           on = attr.includes?(flag)
-          on = !on if flag.reverse? && cursor
+          on = !on if flag.reverse? && invert
           io << ';' << param if on
         end
         color(io, cell.fg, 30, 90, 38, TermUtil::Palette::FOREGROUND)
@@ -269,24 +298,24 @@ module Gum::Widgets
       return if width == @term.cols && height == @term.rows
       @term.resize(width, height)
       @pty.resize(width, height) unless exited?
-      @scroll = @scroll.clamp(0, @term.history_size)
       answer
     end
 
     private def key(key : TUI::Key) : Nil
       return if exited?
       event = Terminal.event(key) || return
-      @scroll = 0
+      @term.clear_selection
+      @term.scroll_to_bottom
       @term.key(event)
       answer
     end
 
-    private def mouse(msg : TUI::MouseMsg) : Nil
+    private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
       mods = TermUtil::Mods::None
       mods |= TermUtil::Mods::Shift if msg.shift?
       mods |= TermUtil::Mods::Alt if msg.alt?
       mods |= TermUtil::Mods::Control if msg.ctrl?
-      if @term.mouse_tracking? && !exited? && @scroll == 0
+      if @term.mouse_tracking? && !exited? && !msg.alt? && !@selecting && @term.view_offset == 0
         if msg.wheel?
           dy = msg.button.wheel_up? ? -1.0 : msg.button.wheel_down? ? 1.0 : 0.0
           dx = msg.button.wheel_left? ? -1.0 : msg.button.wheel_right? ? 1.0 : 0.0
@@ -296,13 +325,49 @@ module Gum::Widgets
           @term.mouse(action, BUTTONS[msg.button]? || 0, msg.x, msg.y, mods, held: msg.motion?)
         end
         answer
-        return
+        return nil
       end
-      if msg.button.wheel_up?
-        @scroll = Math.min(@scroll + WHEEL_ROWS, @term.history_size)
-      elsif msg.button.wheel_down?
-        @scroll = Math.max(@scroll - WHEEL_ROWS, 0)
+      if msg.wheel?
+        @term.scroll_view(WHEEL_ROWS) if msg.button.wheel_up?
+        @term.scroll_view(-WHEEL_ROWS) if msg.button.wheel_down?
+        @term.extend_selection(msg.x, msg.y) if @selecting
+        return nil
       end
+      drag(msg)
+    end
+
+    # Starts, grows or ends a selection with the left button, and copies it when the button goes up.
+    private def drag(msg : TUI::MouseMsg) : TUI::Cmd?
+      x = msg.x.clamp(0, @term.cols - 1)
+      if msg.release?
+        return nil unless @selecting
+        @selecting = false
+        unless @dragged
+          @term.clear_selection
+          return nil
+        end
+        text = selected || return nil
+        return ->{ Widgets::Clipboard.copy(text); nil.as(TUI::Msg?) }
+      end
+      if msg.motion?
+        return nil unless @selecting
+        # Dragging past an edge scrolls the history that way.
+        @term.scroll_view(1) if msg.y < 0
+        @term.scroll_view(-1) if msg.y >= @term.rows
+        @term.extend_selection(x, msg.y.clamp(0, @term.rows - 1))
+        @dragged = true
+        return nil
+      end
+      return nil unless msg.button.left?
+      y = msg.y.clamp(0, @term.rows - 1)
+      now = Time.instant
+      last = @last_press
+      @clicks = last && last[0] == x && last[1] == y && now - last[2] < CLICK_TIME ? @clicks % CLICK_KINDS.size + 1 : 1
+      @last_press = {x, y, now}
+      @term.select(x, y, CLICK_KINDS[@clicks - 1])
+      @selecting = true
+      @dragged = @clicks > 1
+      nil
     end
   end
 end

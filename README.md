@@ -81,6 +81,7 @@ gum session stop
 - Inside a session, `gum` sends its arguments, pane, working directory, environment and its stdin, stdout and stderr over the session socket, and the server runs the command in a pane; `gum` exits with its status. Calling `gum-service` directly skips the session.
 - A pane whose name starts with `term` runs `$SHELL` on a terminal while no gum command uses it, so `row(log, term:50%)` puts a shell beside the log; the gum commands run there draw in the session's panes. ctrl+c goes to the shell.
 - `gum term -- htop` runs a program on a terminal in its pane, as `gum term` without a session does on the whole screen, and exits with its status. A command that hands over the terminal, such as `write` opening `$EDITOR`, runs that program on a terminal in its pane too.
+- In a terminal, wherever it runs, a drag selects text, a double click a word and a triple click a line; letting go copies the selection to the clipboard (`wl-copy`, `xclip`, `xsel` or `pbcopy`, else OSC 52). A program that reads the mouse gets it instead, unless alt is held. The wheel scrolls the history, a key goes back to the bottom.
 
 ### Shell
 

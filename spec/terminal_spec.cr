@@ -73,3 +73,49 @@ describe Gum::Widgets::Terminal do
     Gum::Ansi.strip(term.view.split('\n')[0]).strip.should eq "6"
   end
 end
+
+private def mouse(button, x, y, *, release = false, motion = false, alt = false) : Gum::TUI::MouseMsg
+  Gum::TUI::MouseMsg.new(button, x, y, release: release, motion: motion, alt: alt)
+end
+
+private LEFT = Gum::TUI::MouseMsg::Button::Left
+
+describe "Gum::Widgets::Terminal selection" do
+  it "selects a drag, shows it reversed and copies it on release" do
+    term = Terminal.new(["sh", "-c", "printf 'hello world'"], 20, 2)
+    drain(term)
+    term.update(mouse(LEFT, 1, 0)).should be_nil
+    term.update(mouse(LEFT, 3, 0, motion: true))
+    term.selected.should eq "ell"
+    term.view.should contain "\e[0;7mell"
+    term.update(mouse(LEFT, 3, 0, release: true)).should_not be_nil # copies; not run here
+    term.selected.should eq "ell"
+  end
+
+  it "selects words on a double click and lines on a triple click" do
+    term = Terminal.new(["sh", "-c", "printf 'hello world\\nnext'"], 20, 3)
+    drain(term)
+    term.update(mouse(LEFT, 7, 0))
+    term.update(mouse(LEFT, 7, 0, release: true)).should be_nil
+    term.selected.should be_nil
+    term.update(mouse(LEFT, 7, 0))
+    term.selected.should eq "world"
+    term.update(mouse(LEFT, 7, 0, release: true))
+    term.update(mouse(LEFT, 7, 0))
+    term.selected.should eq "hello world"
+  end
+
+  it "leaves the mouse to a program that reads it, unless alt is held" do
+    term = Terminal.new(["sh", "-c", "printf 'abc\\033[?1000h'; sleep 0.3"], 10, 2)
+    msg = term.init.not_nil!.call.not_nil!
+    term.update(msg)
+    term.term.mouse_tracking?.should be_true
+    term.update(mouse(LEFT, 0, 0))
+    term.selected.should be_nil
+    term.update(mouse(LEFT, 0, 0, release: true))
+    term.update(mouse(LEFT, 0, 0, alt: true))
+    term.update(mouse(LEFT, 2, 0, motion: true, alt: true))
+    term.selected.should eq "abc"
+    term.close
+  end
+end
