@@ -1,0 +1,200 @@
+[
+ {
+  "template": "{{- \" a \" -}}  b",
+  "stdout": " a b",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ printf \"%d-%s-%5.2f|%q|%x\" 3 \"s\" 3.14159 \"q\" 255 }}",
+  "stdout": "3-s- 3.14|\"q\"|ff",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{/* c */}}ok",
+  "stdout": "ok",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ .x }}",
+  "stdout": "<no value>",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ if eq 1 1 }}yes{{ else }}no{{ end }}",
+  "stdout": "yes",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ if and 1 0 }}y{{ else if or 0 \"s\" }}or{{ end }}",
+  "stdout": "or",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ $x := \"v\" }}{{ $x }}{{ $x = \"w\" }}{{ $x }}",
+  "stdout": "vw",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ range $i, $e := 3 }}{{ $i }}{{ $e }},{{ end }}",
+  "stdout": "",
+  "stderr": "template: tpl:1:19: executing \"tpl\" at <3>: can't use 3 to iterate over more than one variable",
+  "status": 1
+ },
+ {
+  "template": "{{ range 3 }}{{ if eq . 1 }}{{ continue }}{{ end }}{{ . }}{{ end }}",
+  "stdout": "02",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ range 5 }}{{ if eq . 2 }}{{ break }}{{ end }}{{ . }}{{ end }}",
+  "stdout": "01",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ range 0 }}x{{ else }}empty{{ end }}",
+  "stdout": "empty",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ define \"t\" }}T{{ . }}{{ end }}{{ template \"t\" \"arg\" }}",
+  "stdout": "Targ",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ block \"b\" \"z\" }}B{{ . }}{{ end }}",
+  "stdout": "Bz",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ with \"w\" }}{{ . }}{{ end }}{{ with \"\" }}no{{ else }}else{{ end }}",
+  "stdout": "welse",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ len \"héllo\" }} {{ index \"abc\" 1 }} {{ slice \"abcdef\" 1 3 }}",
+  "stdout": "6 98 bc",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ html \"<a href=\\\"x\\\">&</a>\" }}|{{ js \"a'b<c>\" }}|{{ urlquery \"a b&c=d/é\" }}",
+  "stdout": "&lt;a href=&#34;x&#34;&gt;&amp;&lt;/a&gt;|a\\'b\\u003Cc\\u003E|a+b%26c%3Dd%2F%C3%A9",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ print 1 2 \"a\" \"b\" 3 }}|{{ println 1 \"x\" }}|",
+  "stdout": "1 2ab3|1 x\n|",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ ne 1 2 }} {{ le 2 2 }} {{ gt 3 2 }} {{ ge 1 2 }}",
+  "stdout": "true true true false",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ 1.5 }} {{ 1e3 }} {{ 0x1F }} {{ 0b101 }} {{ 0o17 }} {{ 'a' }} {{ 1_000 }} {{ -2 }}",
+  "stdout": "1.5 1000 31 5 15 97 1000 -2",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ 3 | printf \"%d %d\" 4 }}",
+  "stdout": "4 3",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ printf \"%T %T %T %T\" 1 1.0 \"s\" true }}",
+  "stdout": "int float64 string bool",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "{{ printf \"%6.2f|%-5d|%05d|%+d|%x|%X|%o|%b|%c|%U|%e|%g\" 3.14159 42 42 42 \"hi\" 255 8 5 65 9731 1234.5678 0.000012 }}",
+  "stdout": "  3.14|42   |00042|+42|6869|FF|10|101|A|U+2603|1.234568e+03|1.2e-05",
+  "stderr": "",
+  "status": 0
+ },
+ {
+  "template": "x {{ nil }}",
+  "stdout": "",
+  "stderr": "template: tpl:1:5: executing \"tpl\" at <nil>: nil is not a command",
+  "status": 1
+ },
+ {
+  "template": "{{ Foo \"a\" }}",
+  "stdout": "",
+  "stderr": "unable to parse template: template: tpl:1: function \"Foo\" not defined",
+  "status": 1
+ },
+ {
+  "template": "{{ Bold }}",
+  "stdout": "",
+  "stderr": "template: tpl:1:3: executing \"tpl\" at <Bold>: error calling Bold: runtime error: index out of range [0] with length 0",
+  "status": 1
+ },
+ {
+  "template": "{{ /* c */ }}",
+  "stdout": "",
+  "stderr": "unable to parse template: template: tpl:1: unexpected \"/\" in command",
+  "status": 1
+ },
+ {
+  "template": "{{ range \"ab\" }}x{{ end }}",
+  "stdout": "",
+  "stderr": "template: tpl:1:9: executing \"tpl\" at <\"ab\">: range can't iterate over ab",
+  "status": 1
+ },
+ {
+  "template": "{{ Bold 3 }}",
+  "stdout": "",
+  "stderr": "template: tpl:1:3: executing \"tpl\" at <Bold 3>: error calling Bold: interface conversion: interface {} is int, not string",
+  "status": 1
+ },
+ {
+  "template": "{{",
+  "stdout": "",
+  "stderr": "unable to parse template: template: tpl:1: unclosed action",
+  "status": 1
+ },
+ {
+  "template": "{{ end }}",
+  "stdout": "",
+  "stderr": "unable to parse template: template: tpl:1: unexpected {{end}}",
+  "status": 1
+ },
+ {
+  "template": "{{ eq \"a\" 1 }}",
+  "stdout": "",
+  "stderr": "template: tpl:1:3: executing \"tpl\" at <eq \"a\" 1>: error calling eq: incompatible types for comparison: string and int",
+  "status": 1
+ },
+ {
+  "template": "{{ template \"nope\" }}",
+  "stdout": "",
+  "stderr": "template: tpl:1:12: executing \"tpl\" at <{{template \"nope\"}}>: template \"nope\" not defined",
+  "status": 1
+ },
+ {
+  "template": "{{ index \"abc\" 5 }}",
+  "stdout": "",
+  "stderr": "template: tpl:1:3: executing \"tpl\" at <index \"abc\" 5>: error calling index: index out of range: 5",
+  "status": 1
+ }
+]
