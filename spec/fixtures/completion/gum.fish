@@ -28,6 +28,7 @@ complete -c gum -f -n '__fish_seen_subcommand_from choose' -x -l output-delimite
 complete -c gum -f -n '__fish_seen_subcommand_from choose' -x -l label-delimiter -d "Allows to set a delimiter, so options can be set as label:value"
 complete -c gum -f -n '__fish_seen_subcommand_from choose' -l strip-ansi -d "Strip ANSI sequences when reading from STDIN"
 complete -c gum -f -n '__fish_seen_subcommand_from choose' -x -l padding -d "Padding"
+complete -c gum -f -n '__fish_seen_subcommand_from choose' -l quiet-empty -d "Do not print diagnostics if no options are selected"
 complete -c gum -f -n '__fish_seen_subcommand_from choose' -x -l cursor.foreground -d "Foreground Color"
 complete -c gum -f -n '__fish_seen_subcommand_from choose' -x -l cursor.background -d "Background Color"
 complete -c gum -f -n '__fish_seen_subcommand_from choose' -x -l header.foreground -d "Foreground Color"
@@ -126,6 +127,7 @@ complete -c gum -f -n '__fish_seen_subcommand_from filter' -x -l input-delimiter
 complete -c gum -f -n '__fish_seen_subcommand_from filter' -x -l output-delimiter -d "Option delimiter when writing to STDOUT"
 complete -c gum -f -n '__fish_seen_subcommand_from filter' -l strip-ansi -d "Strip ANSI sequences when reading from STDIN"
 complete -c gum -f -n '__fish_seen_subcommand_from filter' -x -l padding -d "Padding"
+complete -c gum -f -n '__fish_seen_subcommand_from filter' -l quiet-empty -d "Do not print diagnostics if no options are selected"
 
 # format
 complete -c gum -f -n '__fish_use_subcommand' -a format -d 'Format a string using a template'

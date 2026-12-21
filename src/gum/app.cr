@@ -36,6 +36,7 @@ module Gum
       .flag("label-delimiter", :string, "Allows to set a delimiter, so options can be set as label:value", default: "", env: "GUM_CHOOSE_LABEL_DELIMITER")
       .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: "GUM_CHOOSE_STRIP_ANSI")
       .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: "GUM_CHOOSE_PADDING")
+      .flag("quiet-empty", :bool, "Do not print diagnostics if no options are selected", default: "false", negatable: true, env: "GUM_CHOOSE_QUIET_EMPTY")
       .styles("cursor.", "GUM_CHOOSE_CURSOR_", {"foreground" => "212"})
       .styles("header.", "GUM_CHOOSE_HEADER_", {"foreground" => "99"})
       .styles("item.", "GUM_CHOOSE_ITEM_")
@@ -110,6 +111,7 @@ module Gum
       .flag("output-delimiter", :string, "Option delimiter when writing to STDOUT", default: "\n", env: "GUM_FILTER_OUTPUT_DELIMITER")
       .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: "GUM_FILTER_STRIP_ANSI")
       .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: "GUM_FILTER_PADDING")
+      .flag("quiet-empty", :bool, "Do not print diagnostics if no options are selected", default: "false", negatable: true, env: "GUM_FILTER_QUIET_EMPTY")
       .flag("sort", :bool, "Sort fuzzy results by their scores", default: "true", negatable: true, env: "GUM_FILTER_FUZZY_SORT", hidden: true)
 
     app.command("format", "Format a string using a template") { |v| Commands::Format.run(v) }

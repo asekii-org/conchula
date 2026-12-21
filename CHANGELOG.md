@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.9.0] - 2026-12-21
+
+### Added
+
+- add --quiet-empty to choose and filter
+
 ## [0.8.0] - 2026-12-21
 
 ### Breaking

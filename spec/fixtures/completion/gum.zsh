@@ -22,6 +22,7 @@ _gum_choose() {
         "--label-delimiter=[Allows to set a delimiter, so options can be set as label:value]:allows to set a delimiter, so options can be set as label:value:" \
         "--strip-ansi[Strip ANSI sequences when reading from STDIN]" \
         "--padding=[Padding]:padding:" \
+        "--quiet-empty[Do not print diagnostics if no options are selected]" \
         "--cursor.foreground=[Foreground Color]:foreground color:" \
         "--cursor.background=[Background Color]:background color:" \
         "--header.foreground=[Foreground Color]:foreground color:" \
@@ -124,6 +125,7 @@ _gum_filter() {
         "--output-delimiter=[Option delimiter when writing to STDOUT]:option delimiter when writing to stdout:" \
         "--strip-ansi[Strip ANSI sequences when reading from STDIN]" \
         "--padding=[Padding]:padding:" \
+        "--quiet-empty[Do not print diagnostics if no options are selected]" \
 
 }
 
