@@ -1,5 +1,8 @@
 module Gum::Commands
   # `gum pager`: scrolls through text with line numbers and regex search.
+  #
+  # Content that reads as a document (`Markdown.document?`) is rendered in the theme `GUM_FORMAT_THEME` names
+  # (`pink` by default), wrapped to the pager's width and rendered again when the width changes.
   module Pager
     def self.run(v : CLI::Values) : Nil
       content = v.string("content")
@@ -11,11 +14,19 @@ module Gum::Commands
       style = v.style
       viewport = Widgets::Viewport.new(style.height || 0, style.width || 0)
       viewport.style = style
-      model = Model.new(viewport, content,
+      model = Model.new(viewport, content, document(content),
         show_line_numbers: v.bool("show-line-numbers"), line_number_style: v.style("line-number."),
         soft_wrap: v.bool("soft-wrap"), match_style: v.style("match."),
         match_highlight_style: v.style("match-highlight."))
       TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: true).run
+    end
+
+    # Returns a renderer of *content* at a given width when it reads as a document, else nil.
+    def self.document(content : String) : Proc(Int32, String)?
+      return nil unless Markdown.document?(content)
+      styles = Markdown.styles(ENV["GUM_FORMAT_THEME"]?.presence || "pink")
+      root = Markdown.parse(content)
+      ->(width : Int32) { Markdown.render(root, styles, width).rstrip('\n') }
     end
 
     # The viewport over the content, with a search prompt.
@@ -45,10 +56,13 @@ module Gum::Commands
       @match_rendered = ""
       @match_string = ""
       @max_width = 0
+      @rendered_width = -1
       @content : String
 
-      def initialize(@viewport : Widgets::Viewport, @original : String, *, @show_line_numbers : Bool,
-                     @line_number_style : Style, @soft_wrap : Bool, @match_style : Style, @match_highlight_style : Style)
+      # *render* returns the content laid out for a width, for content rendered as a document.
+      def initialize(@viewport : Widgets::Viewport, @original : String, @render : Proc(Int32, String)?, *,
+                     @show_line_numbers : Bool, @line_number_style : Style, @soft_wrap : Bool, @match_style : Style,
+                     @match_highlight_style : Style)
         @content = @original
       end
 
@@ -126,6 +140,7 @@ module Gum::Commands
         @viewport.height = height - (help_view.count('\n') + 1)
         @viewport.width = width
         text_style = Style.new.width(width)
+        rerender(width)
         @max_width = width
         if @soft_wrap
           @max_width -= @viewport.style.horizontal_border_size + @viewport.style.horizontal_margins + @viewport.style.horizontal_padding
@@ -153,6 +168,22 @@ module Gum::Commands
           text += @line_number_style.render("   ~ │ " + "\n   ~ │ " * (diff - 1))
         end
         @viewport.content = text
+      end
+
+      # Renders the document again for the text width of a viewport *width* columns wide, dropping the search.
+      private def rerender(width : Int32) : Nil
+        render = @render || return
+        frame = @viewport.style.horizontal_border_size + @viewport.style.horizontal_margins +
+                @viewport.style.horizontal_padding + (@show_line_numbers ? GUTTER : 0)
+        text_width = Math.max(width - frame, 1)
+        return if text_width == @rendered_width
+        @rendered_width = text_width
+        @original = render.call(text_width)
+        @content = @original
+        @query = nil
+        @match_index = -1
+        @match_rendered = ""
+        @match_string = ""
       end
 
       private def begin_search : Nil

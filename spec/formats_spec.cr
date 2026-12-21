@@ -28,6 +28,9 @@ describe "Gum::Markdown.detect" do
     ":toc: left\n\n# Not adoc\n"                               => Language::Markdown,
     "Run\n~~~\nmake\n~~~\n"                                    => Language::Markdown,
     "Title\n~~~~~\n\ntext\n\nMore\n~~~~\n\nend\n"              => Language::RestructuredText,
+    "== Conduct\n\nRead https://a.b/c[the code].\n"               => Language::AsciiDoc,
+    "=== stage one\nok\n=== stage two\nok\n"                     => Language::Markdown,
+    "====\nAVERAGE TIME\n" + "=" * 60 + "\n"                     => Language::Markdown,
   }.each do |input, language|
     it "reads #{input.inspect} as #{language}" do
       Gum::Markdown.detect(input).should eq(language)
@@ -52,5 +55,33 @@ describe "Gum::Markdown.markdown" do
   it "letters and numbers reStructuredText enumerations" do
     Gum::Markdown.enumerate(28, DocUtil::Enumerator::LowerAlpha).should eq("ab")
     Gum::Markdown.enumerate(1994, DocUtil::Enumerator::UpperRoman).should eq("MCMXCIV")
+  end
+end
+
+describe "Gum::Markdown.document?" do
+  {
+    "# Changelog\n\n## [1.0.0]\n\n- add things\n"                     => true,
+    "Read [the guide](https://example.com) and **this**.\n"            => true,
+    "Intro\n\n```sh\nmake\n```\n"                                      => true,
+    "| a | b |\n|---|---|\n| 1 | 2 |\n\nTable above, *see* it.\n"      => true,
+    "Title\n*****\n\ntext\n"                                           => true,
+    ".TH LS 1\n.SH NAME\nls\n"                                         => true,
+    "= Guide\n\ntext\n"                                                => true,
+    "just a line of text\n"                                            => false,
+    "# TODO\n"                                                         => false,
+    "\e[1mstyled\e[m [a](https://b.c) **x**\n"                         => false,
+    "#!/bin/sh\n# Section\n\n- [x](https://a.b)\n"                     => false,
+    "{\"text\": \"# Title\\n\\n- item\"}\n"                            => false,
+    "<!DOCTYPE html>\n<h1>x</h1>\n\n- [a](https://b.c)\n"              => false,
+    "diff --git a/x b/x\n--- a/x\n+++ b/x\n"                           => false,
+    "# Settings\n\nname: x\nlist:\n  - a\n  - b\nkey: `v`\nother: 1\n" => false,
+    "# Helpers\n\nimport os\n\ndef f(x):\n    return `x`\n\n- y\n"     => false,
+    "Notes\n=====\n\n- one\n- two\n"                              => true,
+    "text before\n" + "-" * 70 + "\n\n1. item\n"                   => false,
+    ("captured 1/9\n" * 20) + "## Report\n\n| a | b |\n|---|---|\n" => false,
+  }.each do |input, document|
+    it "#{document ? "renders" : "keeps"} #{input.inspect}" do
+      Gum::Markdown.document?(input).should eq(document)
+    end
   end
 end
