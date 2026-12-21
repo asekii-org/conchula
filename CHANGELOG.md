@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.4.0] - 2026-12-21
+
+### Added
+
+- pager: open files, toggle wrapping, scroll sideways and use the mouse
+
 ## [0.3.0] - 2026-12-21
 
 ### Added

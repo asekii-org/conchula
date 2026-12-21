@@ -1,14 +1,19 @@
+require "compress/gzip"
+
 module Gum::Commands
   # `gum pager`: scrolls through text with line numbers and regex search.
   #
-  # Content that reads as a document (`Markdown.document?`) is rendered in the theme `GUM_FORMAT_THEME` names
-  # (`pink` by default), wrapped to the pager's width and rendered again when the width changes.
+  # A *content* argument naming a file shows that file, gunzipped when its name ends in `.gz`. Content that
+  # reads as a document (`Markdown.document?`) is rendered in the theme `GUM_FORMAT_THEME` names (`pink` by
+  # default), wrapped to the pager's width and rendered again when the width changes.
   module Pager
     def self.run(v : CLI::Values) : Nil
       content = v.string("content")
       if content.empty?
         text = Stdin.read || raise Error.new("unable to read stdin")
         raise Error.new("provide some content to display") if text.empty?
+        content = text.gsub(/.\x08/, "")
+      elsif text = file(content)
         content = text.gsub(/.\x08/, "")
       end
       style = v.style
@@ -18,7 +23,23 @@ module Gum::Commands
         show_line_numbers: v.bool("show-line-numbers"), line_number_style: v.style("line-number."),
         soft_wrap: v.bool("soft-wrap"), match_style: v.style("match."),
         match_highlight_style: v.style("match-highlight."))
-      TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: true).run
+      TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: true, mouse: true).run
+    end
+
+    # Returns the text of the file *path* names, gunzipped when it ends in `.gz`, or nil when *path* names no
+    # file.
+    #
+    # Raises `Error` when the file cannot be read.
+    def self.file(path : String) : String?
+      return nil if path.includes?('\n') || !File.file?(path)
+      text = File.open(path) do |f|
+        path.ends_with?(".gz") ? Compress::Gzip::Reader.open(f, &.gets_to_end) : f.gets_to_end
+      end
+      text.valid_encoding? ? text : text.scrub
+    rescue e : File::Error
+      raise Error.new("unable to read #{path}: #{e.os_error.try(&.message.try(&.downcase)) || e.message}")
+    rescue e : IO::Error | Compress::Gzip::Error
+      raise Error.new("unable to read #{path}: #{path.ends_with?(".gz") ? "invalid gzip data" : e.message}")
     end
 
     # Returns a renderer of *content* at a given width when it reads as a document, else nil.
@@ -39,6 +60,10 @@ module Gum::Commands
       QUIT          = Widgets::Binding.new(%w(q esc), "esc", "quit")
       CONFIRM       = Widgets::Binding.new(%w(enter), "enter", "confirm")
       CANCEL_SEARCH = Widgets::Binding.new(%w(ctrl+c ctrl+d esc), "ctrl+c", "cancel")
+      WRAP          = Widgets::Binding.new(%w(w), "w", "wrap")
+      SCROLL        = Widgets::Binding.new(%w(left right), "←→", "scroll")
+      LINE_START    = Widgets::Binding.new(%w(0), "0", "line start")
+      LINE_END      = Widgets::Binding.new(%w($), "$", "line end")
 
       # The width of the line number gutter, `"     │ "`.
       GUTTER = 7
@@ -57,6 +82,8 @@ module Gum::Commands
       @match_string = ""
       @max_width = 0
       @rendered_width = -1
+      # The content line each row of the laid-out text shows.
+      @row_lines = [] of Int32
       @content : String
 
       # *render* returns the content laid out for a width, for content rendered as a document.
@@ -76,6 +103,9 @@ module Gum::Commands
           process_text(msg.height, msg.width)
         when TUI::KeyMsg
           return handle_key(msg)
+        when TUI::MouseMsg
+          @viewport.update(msg) unless @searching
+          return nil
         end
         @prev_match.enabled = @next_match.enabled = !@query.nil?
         @input.update(msg)
@@ -87,7 +117,9 @@ module Gum::Commands
       end
 
       private def help_view : String
-        @help.short_view([NAVIGATE, QUIT, SEARCH, @next_match, @prev_match].select(&.enabled?))
+        keys = [NAVIGATE, QUIT, SEARCH, @next_match, @prev_match, WRAP]
+        keys << SCROLL unless @soft_wrap
+        @help.short_view(keys.select(&.enabled?))
       end
 
       private def handle_key(msg : TUI::KeyMsg) : TUI::Cmd?
@@ -127,9 +159,32 @@ module Gum::Commands
           return TUI::QUIT
         when ABORT
           return TUI::INTERRUPT
+        when WRAP
+          toggle_wrap
+          return nil
+        when LINE_START
+          @viewport.goto_line_start
+        when LINE_END
+          @viewport.goto_line_end
         end
         @viewport.update(msg)
         nil
+      end
+
+      # Switches soft wrapping, keeping the line at the top in view.
+      private def toggle_wrap : Nil
+        rows = @row_lines.size
+        top = @row_lines[@viewport.y_offset]? || 0
+        lines = @row_lines.last?.try(&.+(1)) || 1
+        @soft_wrap = !@soft_wrap
+        document = !@render.nil?
+        relayout
+        @viewport.x_offset = 0
+        if document
+          @viewport.y_offset = rows == 0 ? 0 : (@viewport.y_offset.to_f * @row_lines.size / rows).round.to_i
+        else
+          @viewport.y_offset = @row_lines.index(top) || (top * @row_lines.size // lines)
+        end
       end
 
       private def relayout : Nil
@@ -146,20 +201,25 @@ module Gum::Commands
           @max_width -= @viewport.style.horizontal_border_size + @viewport.style.horizontal_margins + @viewport.style.horizontal_padding
           @max_width -= GUTTER if @show_line_numbers
         end
+        @row_lines.clear
+        return layout_unwrapped unless @soft_wrap
+        @viewport.gutter = nil
         text = String.build do |io|
           @content.split('\n').each_with_index do |line, i|
             line = line.gsub('\t', "    ")
             io << @line_number_style.render("#{(i + 1).to_s.rjust(4)} │ ") if @show_line_numbers
             w = Ansi.width(line)
-            if @soft_wrap && w > @max_width
+            if w > @max_width
               idx = 0
               while w > idx
                 io << @line_number_style.render("     │ ") if @show_line_numbers && idx != 0
                 io << text_style.render(Ansi.cut(line, idx, @max_width + idx)) << '\n'
+                @row_lines << i
                 idx += @max_width
               end
             else
               io << text_style.render(line) << '\n'
+              @row_lines << i
             end
           end
         end
@@ -170,12 +230,29 @@ module Gum::Commands
         @viewport.content = text
       end
 
+      # Lays the content out one line per row, for scrolling sideways, with line numbers in the viewport's
+      # gutter.
+      private def layout_unwrapped : Nil
+        lines = @content.split('\n').map(&.gsub('\t', "    "))
+        lines.size.times { |i| @row_lines << i }
+        count = lines.size
+        if @show_line_numbers
+          style = @line_number_style
+          @viewport.gutter = ->(i : Int32) { style.render(i < count ? "#{(i + 1).to_s.rjust(4)} │ " : "   ~ │ ") }
+          @viewport.gutter_width = GUTTER
+          (@viewport.max_height - count).times { lines << "" }
+        else
+          @viewport.gutter = nil
+        end
+        @viewport.content = lines.join('\n') + "\n"
+      end
+
       # Renders the document again for the text width of a viewport *width* columns wide, dropping the search.
       private def rerender(width : Int32) : Nil
         render = @render || return
         frame = @viewport.style.horizontal_border_size + @viewport.style.horizontal_margins +
                 @viewport.style.horizontal_padding + (@show_line_numbers ? GUTTER : 0)
-        text_width = Math.max(width - frame, 1)
+        text_width = @soft_wrap ? Math.max(width - frame, 1) : 0
         return if text_width == @rendered_width
         @rendered_width = text_width
         @original = render.call(text_width)
@@ -252,6 +329,18 @@ module Gum::Commands
           if line > @viewport.y_offset - 1 + @viewport.visible_lines.size - 1 || line < @viewport.y_offset
             @viewport.y_offset = line
           end
+          reveal_column(wrapped, index) unless @soft_wrap
+        end
+      end
+
+      # Scrolls sideways to show the match starting at byte *index* of *text*.
+      private def reveal_column(text : String, index : Int32) : Nil
+        before = String.new(text.to_slice[0, index])
+        column = Ansi.width(before[((before.rindex('\n') || -1) + 1)..])
+        cols = @viewport.max_width - (@viewport.gutter ? @viewport.gutter_width : 0)
+        width = Ansi.width(@match_rendered)
+        if column < @viewport.x_offset || column + width > @viewport.x_offset + cols
+          @viewport.x_offset = column - @viewport.horizontal_step
         end
       end
 
