@@ -208,7 +208,7 @@ complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l history -d "Hist
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l scrollback -d "Output lines to keep"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l max-lines -d "Lines the prompt grows to"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l block-height -d "Height of a command's output box (0 for none)"
-complete -c gum -f -n '__fish_seen_subcommand_from shell' -xa 'auto all none' -l fold -d "How command output starts: auto boxes it but shows failures whole"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -xa 'auto all none' -l fold -d "How command output starts: auto boxes it but shows failures whole, all boxes every block, none boxes nothing"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l command.foreground -d "Foreground Color"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l command.background -d "Background Color"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l status.foreground -d "Foreground Color"

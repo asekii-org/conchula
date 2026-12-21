@@ -177,12 +177,12 @@ module Gum
       .flag("shell", :string, "Shell that runs each command (default $SHELL)", default: "", env: "GUM_SHELL_SHELL")
       .flag("prompt", :string, "Prompt to display", default: "> ", env: "GUM_SHELL_PROMPT")
       .styles("prompt.", "GUM_SHELL_PROMPT_", {"foreground" => "212"})
-      .flag("placeholder", :string, "Placeholder value", default: "Type a command, ! for a full screen one", env: "GUM_SHELL_PLACEHOLDER")
+      .flag("placeholder", :string, "Placeholder value", default: "Type a command, ! for full screen, / for gum's", env: "GUM_SHELL_PLACEHOLDER")
       .flag("history", :string, "History file (- for none)", default: "", env: "GUM_SHELL_HISTORY")
       .flag("scrollback", :int, "Output lines to keep", default: "10000", env: "GUM_SHELL_SCROLLBACK")
       .flag("max-lines", :int, "Lines the prompt grows to", default: "10", env: "GUM_SHELL_MAX_LINES")
       .flag("block-height", :int, "Height of a command's output box (0 for none)", default: "15", env: "GUM_SHELL_BLOCK_HEIGHT")
-      .flag("fold", :string, "How command output starts: auto boxes it but shows failures whole", default: "auto",
+      .flag("fold", :string, "How command output starts: auto boxes it but shows failures whole, all boxes every block, none boxes nothing", default: "auto",
         env: "GUM_SHELL_FOLD", choices: %w(auto all none))
       .styles("command.", "GUM_SHELL_COMMAND_", {"foreground" => "212", "bold" => "true"})
       .styles("status.", "GUM_SHELL_STATUS_", {"foreground" => "241"})
