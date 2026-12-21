@@ -190,6 +190,25 @@ module Gum::Commands
       @screen_of_line = [] of Int32
       @top = 0
       @x = 0
+      # The buffer lines a fold spans, the first of them its box shows, and the fold of each buffer line.
+      @fold_rows = [] of {Int32, Int32}
+      @fold_tops = [] of Int32
+      @line_fold = [] of Int32
+
+      # Keys handled before the pager's own, by key name; each gets the count typed before it.
+      property extra_keys = {} of String => Proc(Int32, TUI::Cmd?)
+      # Text objects added to those after `alt+i` and `alt+a`, by the character that names them; each gets whether
+      # the object is inner and returns the content lines to select, or nil for none.
+      property extra_objects = {} of Char => Proc(Bool, Range(Int32, Int32)?)
+      # Sections the help pane lists after the pager's own: a title, then key and description pairs.
+      property extra_help = [] of {String, Array({String, String})}
+      # The keys the footer lists.
+      property footer_keys : Array(Widgets::Binding) = FOOTER
+      # Ranges of content lines, from 0, that show in a box of at most `#fold_height` rows scrolling with the
+      # cursor; a change shows with the next `#content=`.
+      property folds = [] of Range(Int32, Int32)
+      # The most rows the box of a fold shows; 0 for half the view.
+      property fold_height = 0
 
       # *render* returns *source* rendered as a document for a width and code fit; the pager starts *rendered* or
       # raw.
@@ -215,6 +234,40 @@ module Gum::Commands
         return unless tail && !@plain.empty?
         guard { select_only(Calamus::Selection.new(Calamus::Coord.new(@plain.size - 1))) }
         follow
+      end
+
+      # Shows *text* in the footer until the next key.
+      def message=(text : String?) : Nil
+        @message = text
+      end
+
+      # Returns the content line of the main cursor, from 0.
+      def content_line : Int32
+        @row_lines[cursor.line.to_i]? || 0
+      end
+
+      # Moves the cursor to the start of content line *line*, from 0, and brings it into view.
+      def goto_content(line : Int32) : Nil
+        return if @plain.empty?
+        guard { select_only(Calamus::Selection.new(Calamus::Coord.new(row_of(line + 1)))) }
+        follow
+      end
+
+      # Selects the content lines *lines*, from 0, whole.
+      def select_content(lines : Range(Int32, Int32)) : Nil
+        return if @plain.empty?
+        first = row_of(lines.begin + 1)
+        last = Math.max(last_row_of(lines.end), first)
+        guard do
+          select_only(Calamus::Selection.new(Calamus::Coord.new(first), Calamus::Coord.new(last, @plain[last].bytesize)))
+        end
+        follow
+      end
+
+      # Returns the content line row *y* of the pane shows, or nil for none.
+      def content_line_at(y : Int32) : Int32?
+        row = row_at(y) || return nil
+        row.line >= 0 ? @row_lines[row.line]? : nil
       end
 
       # Returns the text of each selection, in buffer order.
@@ -283,7 +336,7 @@ module Gum::Commands
         end
         hint = @count > 0 ? " #{@count}" : ""
         hint = " #{@pending_count > 0 ? @pending_count : ""}…" if @pending
-        @help.short_view(FOOTER) + hint
+        @help.short_view(@footer_keys) + hint
       end
 
       # Returns the pane listing every key in as many columns as fit the screen, from row `@help_top`, with the
@@ -292,11 +345,13 @@ module Gum::Commands
         key_style = Style.new.foreground("212")
         text_style = Style.new.foreground("250")
         title_style = Style.new.bold
-        sections = SECTIONS.map do |(title, entries)|
-          shown = entries.reject(&.label.empty?)
-          width = shown.max_of { |e| Ansi.width(e.label) }
-          [title_style.render(title)] + shown.map do |e|
-            key_style.render(e.label.ljust(width)) + "  " + text_style.render(help_text(e))
+        own = SECTIONS.map do |(title, entries)|
+          {title, entries.reject(&.label.empty?).map { |e| {e.label, help_text(e)} }}
+        end
+        sections = (own + @extra_help).map do |(title, pairs)|
+          width = pairs.max_of? { |(label, _)| Ansi.width(label) } || 0
+          [title_style.render(title)] + pairs.map do |(label, help)|
+            key_style.render(label.ljust(width)) + "  " + text_style.render(help)
           end
         end
         frame = Style.new.border(Border::ROUNDED).border_foreground("212").padding(0, 2)
@@ -356,6 +411,9 @@ module Gum::Commands
           return nil
         end
         count, @count = @count, 0
+        if extra = @extra_keys[key.to_s]?
+          return extra.call(count)
+        end
         effect = KEYS[key.to_s]? || return nil
         case effect
         in Command
@@ -382,6 +440,11 @@ module Gum::Commands
             run(Calamus::Actions::Goto.new(target, pending.goto_extend?))
           end
         in CharAct
+          inner = pending == KEYS["alt+i"]?
+          if (object = @extra_objects[c]?) && (inner || pending == KEYS["alt+a"]?)
+            object.call(inner).try { |lines| select_content(lines) }
+            return nil
+          end
           pending.call(count, c).try { |action| run(action) }
         end
         nil
@@ -521,7 +584,9 @@ module Gum::Commands
           if sideways
             scroll_sideways(back ? -@viewport.horizontal_step : @viewport.horizontal_step, row_at(msg.y))
           else
-            scroll(back ? -@viewport.wheel_delta : @viewport.wheel_delta)
+            delta = back ? -@viewport.wheel_delta : @viewport.wheel_delta
+            row = row_at(msg.y)
+            scroll(delta) unless row && row.fold >= 0 && scroll_fold(row.fold, delta)
           end
           return
         end
@@ -548,6 +613,23 @@ module Gum::Commands
         col = Math.max(x - style.margin_left - style.border_left_size - style.padding_left - gutter, 0)
         col = wide? ? col + @x : row.buffer_column(col)
         Calamus::Coord.new(row.line, Pager.byte_at(@plain[row.line], col))
+      end
+
+      # Scrolls the box of *fold* *n* rows, back when negative; returns false when it cannot go further.
+      private def scroll_fold(fold : Int32, n : Int32) : Bool
+        first, last = @fold_rows[fold]
+        limit = Math.max(last - first + 1 - fold_box, 0)
+        top = @fold_tops[fold].clamp(0, limit)
+        moved = (top + n).clamp(0, limit)
+        return false if moved == top
+        @fold_tops[fold] = moved
+        build_screen
+        true
+      end
+
+      # Returns the last buffer line of content line *n*, counted from 0.
+      private def last_row_of(n : Int32) : Int32
+        (@row_lines.bsearch_index { |line| line > n } || @row_lines.size) - 1
       end
 
       # Returns the first buffer line of content line *n*, counted from 1.
@@ -661,6 +743,15 @@ module Gum::Commands
             @tops[block] = top
           end
         end
+        if (fold = @line_fold[line]? || -1) >= 0
+          first, last = @fold_rows[fold]
+          height = fold_box
+          index = line - first
+          top = @fold_tops[fold].clamp(0, Math.max(last - first + 1 - height, 0))
+          top = index if index < top
+          top = index - height + 1 if index >= top + height
+          @fold_tops[fold] = top
+        end
         build_screen
         row = @screen_of_line[line]
         @top = row if row < @top
@@ -677,11 +768,30 @@ module Gum::Commands
         Math.max(page // 2, 3)
       end
 
+      # The most rows the box of a fold shows.
+      private def fold_box : Int32
+        @fold_height > 0 ? @fold_height : box_height
+      end
+
       private def build_screen : Nil
         @screen.clear
         @screen_of_line = Array.new(@plain.size, -1)
         i = 0
         while i < @plain.size
+          fold = @line_fold[i]? || -1
+          if fold >= 0 && i == @fold_rows[fold][0]
+            first, last = @fold_rows[fold]
+            size = last - first + 1
+            height = fold_box
+            if size > height
+              top = @fold_tops[fold] = @fold_tops[fold].clamp(0, size - height)
+              frame = Style.new.faint.render("── #{top + 1}–#{top + height} of #{size} ──")
+              @screen << ScreenRow.new(-1, 0, 0, 0, frame: frame, fold: fold)
+              height.times { |k| add_row(i + top + k, fold) }
+              i = last + 1
+              next
+            end
+          end
           block = @line_block[i]
           if block >= 0 && @code_mode.box? && @blocks[block].lines.size > box_height
             lines = @blocks[block].lines
@@ -697,7 +807,7 @@ module Gum::Commands
         end
       end
 
-      private def add_row(line : Int32) : Nil
+      private def add_row(line : Int32, fold : Int32 = -1) : Nil
         @screen_of_line[line] = @screen.size
         block = @line_block[line]
         @screen << if block >= 0 && (code = @line_code[line])
@@ -705,7 +815,7 @@ module Gum::Commands
           shift = @code_mode.cut? && line != cursor.line.to_i ? 0 : @shifts[block]
           ScreenRow.new(line, code.prefix_width, shift, code.room, block)
         else
-          ScreenRow.new(line, 0, 0, Int32::MAX)
+          ScreenRow.new(line, 0, 0, Int32::MAX, fold: fold)
         end
       end
 
@@ -847,6 +957,13 @@ module Gum::Commands
 
       # Lays the content out for the screen: the rendering or the raw text, one row per buffer line.
       private def lay_out : Nil
+        # A fold keeps its place in its box; one showing its last rows keeps showing them as it grows.
+        kept = {} of Int32 => Int32
+        @fold_rows.each_with_index do |(first, last), f|
+          key = @row_lines[first]? || next
+          top = @fold_tops[f]
+          kept[key] = top + fold_box >= last - first + 1 ? Int32::MAX : top
+        end
         @viewport.height = Math.max(@term_height - 1, 0)
         @viewport.width = @term_width
         @viewport.gutter = nil
@@ -905,6 +1022,19 @@ module Gum::Commands
         end
         @shifts = Array.new(@blocks.size, 0)
         @tops = Array.new(@blocks.size, 0)
+        @line_fold = Array.new(@styled.size, -1)
+        @fold_rows = [] of {Int32, Int32}
+        @fold_tops = [] of Int32
+        return if @rendered
+        lines = @row_lines.last? || -1
+        @folds.each do |fold|
+          next if fold.begin > fold.end || fold.begin < 0 || fold.end > lines
+          first, last = row_of(fold.begin + 1), last_row_of(fold.end)
+          next if (first..last).any? { |l| @line_fold[l] >= 0 }
+          (first..last).each { |l| @line_fold[l] = @fold_rows.size }
+          @fold_rows << {first, last}
+          @fold_tops << (kept[fold.begin]? || Int32::MAX)
+        end
       end
     end
   end

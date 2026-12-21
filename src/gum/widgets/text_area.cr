@@ -87,6 +87,9 @@ module Gum::Widgets
     getter row : Int32 = 0
     getter col : Int32 = 0
     getter? focused : Bool = false
+    # Whether long lines wrap; when they do not, the view scrolls sideways to the cursor.
+    getter? soft_wrap : Bool = true
+    @x_offset = 0
 
     @value : Array(Array(Char)) = [[] of Char]
     @last_char_offset = 0
@@ -109,6 +112,19 @@ module Gum::Widgets
     def value=(text : String) : Nil
       reset
       insert(text)
+      follow_x
+    end
+
+    def soft_wrap=(value : Bool) : Nil
+      @soft_wrap = value
+      @wrap_cache.clear
+      @x_offset = 0
+      follow_x
+    end
+
+    # Returns the number of lines the text takes on screen, wrapped lines counting each of their rows.
+    def rows : Int32
+      @value.sum { |l| wrapped(l).size }
     end
 
     # Returns the line the cursor is on, from 0.
@@ -205,6 +221,7 @@ module Gum::Widgets
         cursor_cmd = @cursor.reset_blink
       end
       reposition_view
+      follow_x
       TUI.batch(cmd, cursor_cmd)
     end
 
@@ -501,6 +518,17 @@ module Gum::Widgets
       end
     end
 
+    # Scrolls sideways so the cursor is in view, with wrapping off.
+    private def follow_x : Nil
+      if @soft_wrap
+        @x_offset = 0
+        return
+      end
+      at = UnicodeWidth.of(@value[@row][0, @col].join)
+      @x_offset = at if at < @x_offset
+      @x_offset = at - @width + 1 if at >= @x_offset + @width
+    end
+
     private def scroll_to(offset : Int32) : Nil
       @y_offset = offset.clamp(0, Math.max(0, @vp_lines.size - @height))
     end
@@ -516,7 +544,10 @@ module Gum::Widgets
       return "" if @vp_width == 0 || @height == 0
       top = Math.min(@y_offset, @vp_lines.size)
       lines = @vp_lines[top, Math.min(@height, @vp_lines.size - top)]
-      if lines.any? { |l| Ansi.width(l) > @vp_width }
+      if !@soft_wrap
+        lead = @vp_width - @width
+        lines = lines.map { |l| Ansi.cut(l, 0, lead) + Ansi.cut(l, lead + @x_offset, lead + @x_offset + @width) }
+      elsif lines.any? { |l| Ansi.width(l) > @vp_width }
         lines = lines.map { |l| Ansi.cut(l, 0, @vp_width) }
       end
       Style.new.width(@vp_width).height(@height).render(lines.join('\n'))
@@ -546,7 +577,7 @@ module Gum::Widgets
             text = wrapped_line.join
             str_width = UnicodeWidth.of(text)
             padding = @width - str_width
-            if str_width > @width
+            if str_width > @width && @soft_wrap
               text = text.rchop(' ')
               padding = 0
             end
@@ -617,6 +648,7 @@ module Gum::Widgets
     end
 
     private def wrapped(line : Array(Char)) : Array(Array(Char))
+      return [line] unless @soft_wrap
       key = {line.join, @width}
       @wrap_cache[key] ||= begin
         @wrap_cache.clear if @wrap_cache.size > 1000
