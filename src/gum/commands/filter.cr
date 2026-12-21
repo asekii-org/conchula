@@ -155,9 +155,12 @@ module Gum::Commands
         cmd = @input.update(msg)
         case msg
         when TUI::ResizeMsg
-          if @height == 0 || @height > msg.height
-            @viewport.height = msg.height - ((@input.view).count('\n') + 1)
-          end
+          # Starts from the asked or the window height each time, so repeated resizes don't shrink the list.
+          @viewport.height = if @height == 0 || @height > msg.height
+                               msg.height - ((@input.view).count('\n') + 1)
+                             else
+                               @height
+                             end
           @viewport.height -= (@styles.header.render(@header)).count('\n') + 1 unless @header.empty?
           @viewport.height -= (help_view).count('\n') + 1 if @show_help
           @viewport.height -= @padding[0] + @padding[2]

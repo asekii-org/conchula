@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.12.3] - 2026-12-21
+
+### Fixed
+
+- redraw inline prompts after resizes, keep filter height, order clipboard
+
 ## [0.12.2] - 2026-12-21
 
 ### Fixed
