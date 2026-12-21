@@ -90,7 +90,10 @@ module Gum::Commands
         item_style: v.style("item."), selected_item_style: v.style("selected."),
         show_help: v.bool("show-help"), toggle: no_limit || limit > 1, toggle_all: no_limit)
       TUI::Program.new(model, timeout: v.duration("timeout")).run
-      raise Error.new("nothing selected") unless model.submitted?
+      unless model.submitted?
+        raise Exit.new(1) if v.bool("quiet-empty")
+        raise Error.new("nothing selected")
+      end
 
       chosen = model.items
       chosen = chosen.sort_by(&.order) if v.bool("ordered") && limit > 1

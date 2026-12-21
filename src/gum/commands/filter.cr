@@ -69,7 +69,10 @@ module Gum::Commands
       end
 
       TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: height == 0).run
-      raise Error.new("nothing selected") unless model.submitted?
+      unless model.submitted?
+        raise Exit.new(1) if v.bool("quiet-empty")
+        raise Error.new("nothing selected")
+      end
       if !model.selected.empty?
         Gum.puts(model.selected.keys.join(v.string("output-delimiter")))
       elsif (match = model.matches[model.cursor]?) && model.cursor >= 0

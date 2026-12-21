@@ -30,6 +30,7 @@ Flags:
       --input-delimiter="\n"         Option delimiter when reading from STDIN ($GUM_FILTER_INPUT_DELIMITER)
       --output-delimiter="\n"        Option delimiter when writing to STDOUT ($GUM_FILTER_OUTPUT_DELIMITER)
       --[no-]strip-ansi              Strip ANSI sequences when reading from STDIN ($GUM_FILTER_STRIP_ANSI)
+      --[no-]quiet-empty             Do not print diagnostics if no options are selected ($GUM_FILTER_QUIET_EMPTY)
 
 Style Flags
   --indicator.foreground="212"             Foreground Color ($GUM_FILTER_INDICATOR_FOREGROUND)
