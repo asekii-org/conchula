@@ -168,6 +168,8 @@ module Gum::Widgets
 
     def height=(h : Int32) : Nil
       @height = @max_height > 0 ? h.clamp(MIN_HEIGHT, @max_height) : Math.max(h, MIN_HEIGHT)
+      # A taller area shows the lines above it held back.
+      @y_offset = Math.min(@y_offset, Math.max(0, rows - @height))
       reposition_view
     end
 

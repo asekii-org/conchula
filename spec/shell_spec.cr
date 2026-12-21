@@ -2,20 +2,59 @@ require "./spec_helper"
 
 private alias Shell = Gum::Commands::Shell
 
-private def shell_model : Shell::Model
+private def shell_model(fold : Shell::FoldPolicy = Shell::FoldPolicy::Auto) : Shell::Model
   model = Shell::Model.new(shell: "/bin/sh", prompt: "> ", prompt_style: Gum::Style.new, placeholder: "",
     command_style: Gum::Style.new, status_style: Gum::Style.new, history_path: nil, scrollback: 100,
-    match_style: Gum::Style.new, match_highlight_style: Gum::Style.new)
-  model.update(Gum::TUI::ResizeMsg.new(40, 10))
+    match_style: Gum::Style.new, match_highlight_style: Gum::Style.new, block_height: 3, fold: fold)
+  model.update(Gum::TUI::ResizeMsg.new(60, 20))
   model
 end
 
-private def press(model : Shell::Model, *names : String) : Nil
-  names.each { |n| model.update(Gum::TUI::KeyMsg.new(Gum::TUI::Key.new(n))) }
+private def key(name : String) : Gum::TUI::KeyMsg
+  Gum::TUI::KeyMsg.new(name.size == 1 ? Gum::TUI::Key.new(name, name) : Gum::TUI::Key.new(name))
+end
+
+private def press(model : Shell::Model, *names : String) : Gum::TUI::Cmd?
+  cmd = nil
+  names.each { |n| cmd = model.update(key(n)) }
+  cmd
 end
 
 private def type(model : Shell::Model, text : String) : Nil
   text.each_char { |c| model.update(Gum::TUI::KeyMsg.new(Gum::TUI::Key.new(c.to_s, c.to_s))) }
+end
+
+private def launch(channel : Channel(Gum::TUI::Msg), cmd : Gum::TUI::Cmd?) : Nil
+  return unless cmd
+  spawn do
+    if msg = cmd.call
+      if msg.is_a?(Gum::TUI::BatchMsg)
+        msg.cmds.each { |c| launch(channel, c) }
+      else
+        channel.send(msg)
+      end
+    end
+  end
+end
+
+# Runs *line* at the prompt and feeds the model the messages its commands send until the command ends.
+private def run_line(model : Shell::Model, line : String) : Nil
+  model.area.value = line
+  channel = Channel(Gum::TUI::Msg).new(64)
+  launch(channel, press(model, "enter"))
+  deadline = Time.instant + 5.seconds
+  while model.job
+    select
+    when msg = channel.receive
+      launch(channel, model.update(msg))
+    when timeout(deadline - Time.instant)
+      fail "#{line} did not end"
+    end
+  end
+end
+
+private def content(model : Shell::Model) : Array(String)
+  model.output.view.lines.map { |l| Gum::Ansi.strip(l).rstrip }
 end
 
 describe Shell::Scrollback do
@@ -57,43 +96,182 @@ describe Gum::Term::Pty do
   end
 end
 
+describe "Gum::Commands::Shell.incomplete?" do
+  it "reads finished commands as complete" do
+    ["echo done", "if true; then echo; fi", "for i in 1 2; do echo $i; done", "echo 'a b'", "a | b",
+     "echo # (", "f() { echo; }", "for i in 1 2\ndo echo $i\ndone", "while true; do :; done", "cat <<EOF\nx\nEOF", "echo \"fi\"", "echo if"].each do |text|
+      Shell.incomplete?(text).should be_false, text
+    end
+  end
+
+  it "reads unfinished commands as going on" do
+    ["echo \\", "echo 'a", "echo \"a", "a |", "a &&", "a ||", "(a", "if true; then", "case x in",
+     "while true; do", "for i in 1 2", "until false", "f() {", "cat <<EOF\nx", "cat <<-'END'\n\tx"].each do |text|
+      Shell.incomplete?(text).should be_true, text
+    end
+  end
+
+  it "ends a heredoc at its line only" do
+    Shell.incomplete?("cat <<-END\n\tEND").should be_false
+    Shell.incomplete?("cat <<END\n\tEND").should be_true
+  end
+end
+
+describe "Gum::Commands::Shell history entries" do
+  it "keeps lines of an entry together" do
+    lines = [Shell.history_entry("ls"), Shell.history_entry("if a\nthen b\nfi")].join('\n').split('\n')
+    Shell.history_entries(lines).should eq(["ls", "if a\nthen b\nfi"])
+  end
+end
+
+describe "Gum::Commands::Shell.duration" do
+  it "shows milliseconds, seconds or minutes" do
+    Shell.duration(12.milliseconds).should eq("12ms")
+    Shell.duration(1500.milliseconds).should eq("1.5s")
+    Shell.duration(65.seconds).should eq("1m05s")
+  end
+end
+
 describe Shell::Model do
-  it "exports and unsets variables" do
+  it "exports and unsets variables, each in a block" do
     model = shell_model
-    type(model, "export GUM_SHELL_SPEC=yes")
-    press(model, "enter")
+    run_line(model, "export GUM_SHELL_SPEC=yes")
     ENV["GUM_SHELL_SPEC"]?.should eq("yes")
-    type(model, "unset GUM_SHELL_SPEC")
-    press(model, "enter")
+    run_line(model, "unset GUM_SHELL_SPEC")
     ENV["GUM_SHELL_SPEC"]?.should be_nil
-    model.scrollback.lines.should eq(["> export GUM_SHELL_SPEC=yes", "> unset GUM_SHELL_SPEC"])
+    model.blocks.map(&.command).should eq(["export GUM_SHELL_SPEC=yes", "unset GUM_SHELL_SPEC"])
+    model.blocks.none?(&.failed?).should be_true
   end
 
   it "browses the history with up and down" do
     model = shell_model
-    type(model, "export A=1")
-    press(model, "enter")
-    type(model, "export B=2")
-    press(model, "enter")
+    run_line(model, "export A=1")
+    run_line(model, "export B=2")
     type(model, "draft")
     press(model, "up")
-    model.panes["prompt"].model.as(Shell::Prompt).field.value.should eq("export B=2")
+    model.area.value.should eq("export B=2")
     press(model, "up", "up", "down")
-    model.panes["prompt"].model.as(Shell::Prompt).field.value.should eq("export B=2")
+    model.area.value.should eq("export B=2")
     press(model, "down")
-    model.panes["prompt"].model.as(Shell::Prompt).field.value.should eq("draft")
+    model.area.value.should eq("draft")
   ensure
     ENV.delete("A")
     ENV.delete("B")
   end
 
-  it "sends esc to the output and q back to the prompt" do
+  it "shows a command's output under its header" do
     model = shell_model
+    run_line(model, "echo one; echo two")
+    block = model.blocks.last
+    block.lines.should eq(["one", "two"])
+    block.failed?.should be_false
+    lines = content(model)
+    lines.any? { |l| l.starts_with?("✓ > echo one; echo two") }.should be_true
+    lines.should contain("one")
+  end
+
+  it "shows a failed command whole with its exit code" do
+    model = shell_model
+    run_line(model, "seq 1 8; exit 3")
+    block = model.blocks.last
+    block.failed?.should be_true
+    block.note.should eq("exit 3")
+    block.fold.should eq(Shell::Fold::Full)
+    content(model).should contain("8")
+  end
+
+  it "boxes long output and folds a block with o" do
+    model = shell_model
+    run_line(model, "seq 1 8")
+    model.blocks.last.fold.should eq(Shell::Fold::Box)
+    content(model).should_not contain("1")
     press(model, "esc")
     model.panes.focused.try(&.name).should eq("output")
-    cmd = model.update(Gum::TUI::KeyMsg.new(Gum::TUI::Key.new("q")))
-    msg = cmd.not_nil!.call.not_nil!
-    model.update(msg)
+    press(model, "o")
+    model.blocks.last.fold.should eq(Shell::Fold::Full)
+    content(model).should contain("8")
+    press(model, "o")
+    model.blocks.last.fold.should eq(Shell::Fold::Header)
+    content(model).any?(&.includes?("▸ 8 lines")).should be_true
+  end
+
+  it "selects a command's output with alt+i o" do
+    model = shell_model(Shell::FoldPolicy::None)
+    run_line(model, "printf 'a\\nb\\n'")
+    press(model, "esc", "alt+i", "o")
+    model.output.copied.should eq("a\nb")
+  end
+
+  it "recalls a command with R and drops it with d" do
+    model = shell_model
+    run_line(model, "echo x")
+    press(model, "esc", "d", "i")
+    model.blocks.should be_empty
+    run_line(model, "echo y")
+    press(model, "esc", "R")
     model.panes.focused.try(&.name).should eq("prompt")
+    model.area.value.should eq("echo y")
+  end
+
+  it "goes on to a new line when the command is unfinished" do
+    model = shell_model
+    model.area.value = "if true; then"
+    press(model, "enter")
+    model.area.value.should eq("if true; then\n")
+    model.blocks.should be_empty
+  end
+
+  it "quits with q in the output" do
+    model = shell_model
+    press(model, "esc")
+    cmd = press(model, "q").not_nil!
+    msg = cmd.call.not_nil!
+    quit = model.update(msg).not_nil!
+    quit.call.should be_a(Gum::TUI::QuitMsg)
+  end
+end
+
+describe "Gum::Commands::Shell::Model folds" do
+  it "keeps a box that shows its last lines through later layouts" do
+    model = shell_model
+    run_line(model, "seq 1 30")
+    run_line(model, "ls /nope")
+    press(model, "pgup", "esc", "ctrl+p", "ctrl+p", "o", "o", "o")
+    model.blocks.first.fold.should eq(Shell::Fold::Box)
+    content(model).should contain("30")
+  end
+end
+
+describe "Gum::Commands::Shell::Model r" do
+  it "runs a command again with its output" do
+    model = shell_model
+    run_line(model, "echo again")
+    press(model, "esc")
+    channel = Channel(Gum::TUI::Msg).new(64)
+    launch(channel, press(model, "r"))
+    deadline = Time.instant + 5.seconds
+    while model.blocks.size < 2 || model.job
+      select
+      when msg = channel.receive
+        launch(channel, model.update(msg))
+      when timeout(deadline - Time.instant)
+        fail "r did not end"
+      end
+    end
+    model.blocks.last.lines.should eq(["again"])
+    model.blocks.last.running?.should be_false
+  end
+end
+
+describe "Gum::Commands::Shell::Model prompt" do
+  it "grows with its lines and keeps the first in view" do
+    model = shell_model
+    model.area.value = "for i in 1 2"
+    press(model, "enter")
+    type(model, "do echo $i")
+    press(model, "enter")
+    view = model.view.lines.map { |l| Gum::Ansi.strip(l).rstrip }
+    view.should contain("> for i in 1 2")
+    view.should contain("> do echo $i")
   end
 end

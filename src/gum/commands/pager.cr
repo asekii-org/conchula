@@ -253,14 +253,14 @@ module Gum::Commands
         follow
       end
 
-      # Selects the content lines *lines*, from 0, whole.
+      # Selects the content lines *lines*, from 0, without the last line break.
       def select_content(lines : Range(Int32, Int32)) : Nil
         return if @plain.empty?
         first = row_of(lines.begin + 1)
         last = Math.max(last_row_of(lines.end), first)
-        guard do
-          select_only(Calamus::Selection.new(Calamus::Coord.new(first), Calamus::Coord.new(last, @plain[last].bytesize)))
-        end
+        text = @plain[last]
+        column = text.empty? ? 0 : text.bytesize - text[-1].bytesize
+        guard { select_only(Calamus::Selection.new(Calamus::Coord.new(first), Calamus::Coord.new(last, column))) }
         follow
       end
 
@@ -962,7 +962,7 @@ module Gum::Commands
         @fold_rows.each_with_index do |(first, last), f|
           key = @row_lines[first]? || next
           top = @fold_tops[f]
-          kept[key] = top + fold_box >= last - first + 1 ? Int32::MAX : top
+          kept[key] = top >= last - first + 1 - fold_box ? Int32::MAX : top
         end
         @viewport.height = Math.max(@term_height - 1, 0)
         @viewport.width = @term_width
