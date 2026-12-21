@@ -1,0 +1,63 @@
+# gum (Crystal)
+
+A Crystal port of [charmbracelet/gum](https://github.com/charmbracelet/gum) v2.0.2: a tool for glamorous shell scripts.
+
+The binary is `gum`. Commands, flags, `GUM_*` environment variables, output, key bindings and exit codes follow gum v2.0.2; the port's output is compared byte for byte with the Go binary.
+
+## Build
+
+```sh
+shards install
+shards build --release
+bin/gum --help
+```
+
+Needs Crystal 1.23 or later. `markdown` highlighting uses tree-sitter grammars through the `treesitter` shard.
+
+## Commands
+
+| Command | Does |
+|---|---|
+| `choose` | Choose an option from a list of choices |
+| `confirm` | Ask a user to confirm an action |
+| `file` | Pick a file from a folder |
+| `filter` | Filter items from a list |
+| `format` | Format markdown, code, emoji shortcodes or a Go template |
+| `input` | Prompt for some input |
+| `join` | Join text vertically or horizontally |
+| `pager` | Scroll through a file |
+| `spin` | Display spinner while running a command |
+| `style` | Apply coloring, borders, spacing to text |
+| `table` | Render a table of data |
+| `write` | Prompt for long-form text |
+| `log` | Log messages to output |
+| `version-check` | Semver check current gum version |
+| `completion bash\|zsh\|fish` | Print a shell completion script (hidden) |
+| `man` | Print the roff man page (hidden) |
+
+Results go to stdout, the interface to stderr, and keys are read from `/dev/tty` when stdin is piped. Ctrl+C exits with status 130, `--timeout` with 124, errors with 1, flag errors with 80.
+
+```sh
+TYPE=$(gum choose fix feat docs)
+SCOPE=$(gum input --placeholder scope)
+gum confirm "Commit?" && git commit -m "$TYPE($SCOPE): $(gum write)"
+gum format -t template '{{ Bold "done" }} in {{ printf "%.1fs" 1.25 }}'
+```
+
+## Differences from gum
+
+- `gum --version` prints the port's version; `version-check` compares against gum 2.0.2, the version the port follows.
+- `format -t template` runs a port of Go's `text/template` without data, so field access on `.` yields `<no value>` as in gum; complex number constants are not supported.
+- The interactive `table` shows its rows, where gum 2.0.2 renders an empty viewport.
+
+## Development
+
+```sh
+crystal spec
+```
+
+Help pages, completion scripts, the man page and template results are checked against fixtures captured from gum 2.0.2.
+
+## License
+
+MIT. The port follows gum's design and text; gum's copyright notice is in `LICENSE.gum`.
