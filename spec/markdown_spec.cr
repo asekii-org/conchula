@@ -69,3 +69,44 @@ describe "Gum::Markdown.linkify" do
     spans.compact_map(&.target).should eq ["https://x.io/a.b", "http://www.y.org", "mailto:a@b.co"]
   end
 end
+
+describe "Gum::Markdown::Renderer#layout" do
+  doc = "Prose.\n\n```\n#{"x" * 50}\nshort\n```\n\n> ```\n> #{"q" * 50}\n> ```\n"
+
+  it "wraps code at its room, each row led by the block's indent" do
+    styles = Gum::Markdown.styles("dark")
+    layout = Gum::Markdown::Renderer.new(styles, 40, fit: :wrap).layout(Gum::Markdown.parse(doc))
+    rows = layout.text.split('\n').map { |l| Gum::Ansi.strip(l) }
+    rows.each { |r| Gum::Ansi.width(r).should be <= 40 }
+    code = rows.select(&.includes?('x'))
+    code.size.should eq(2)
+    code.each(&.starts_with?("    x").should(be_true))
+    rows.select(&.includes?('q')).each(&.starts_with?("  │   q").should(be_true))
+    layout.blocks.map(&.lines.size).should eq([2, 1])
+  end
+
+  it "keeps code lines whole and locates their rows" do
+    styles = Gum::Markdown.styles("dark")
+    layout = Gum::Markdown::Renderer.new(styles, 40, fit: :keep).layout(Gum::Markdown.parse(doc))
+    rows = layout.text.split('\n')
+    block = layout.blocks.first
+    block.lines.map(&.width).should eq([50, 5])
+    block.lines.each { |l| Gum::Ansi.strip(rows[l.row]).should eq(Gum::Ansi.strip(l.prefix) + Gum::Ansi.strip(l.code) + " " * Math.max(0, l.room - l.width)) }
+    block.max_x.should eq(50 - block.lines.first.room)
+  end
+
+  it "flows code at a width of 0" do
+    styles = Gum::Markdown.styles("dark")
+    layout = Gum::Markdown::Renderer.new(styles, 0, fit: :wrap).layout(Gum::Markdown.parse(doc))
+    layout.blocks.should be_empty
+    layout.text.should eq(Gum::Markdown.render(Gum::Markdown.parse(doc), styles, 0))
+  end
+
+  it "flows code when the text holds the placeholder itself" do
+    styles = Gum::Markdown.styles("dark")
+    source = "A \u{E000} glyph.\n\n```\ncode\n```\n"
+    layout = Gum::Markdown::Renderer.new(styles, 40, fit: :keep).layout(Gum::Markdown.parse(source))
+    layout.blocks.should be_empty
+    layout.text.should eq(Gum::Markdown.render(Gum::Markdown.parse(source), styles, 40))
+  end
+end

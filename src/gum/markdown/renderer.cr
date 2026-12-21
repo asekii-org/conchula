@@ -68,7 +68,9 @@ module Gum::Markdown
     @code_lines = [] of String
     @code_sizes = [] of Int32
 
+    # Code flows at a *word_wrap* of 0: nothing pads the rows, so they give no room to measure.
     def initialize(@styles : StyleConfig, @word_wrap : Int32, @emoji : Bool = false, @fit : CodeFit = CodeFit::Flow)
+      @fit = CodeFit::Flow if @word_wrap <= 0
     end
 
     # Returns *root* rendered.
@@ -82,6 +84,10 @@ module Gum::Markdown
     def layout(root : Node) : Layout
       text = render(root)
       return Layout.new(text) if @fit.flow?
+      # A `TOKEN` the source itself holds would shift every code line after it.
+      if text.count(TOKEN) != @code_lines.size
+        return Layout.new(Renderer.new(@styles, @word_wrap, @emoji).render(root))
+      end
       rows = [] of String
       blocks = [] of CodeBlock
       lines = [] of CodeLine
@@ -90,7 +96,7 @@ module Gum::Markdown
       left = 0
       text.split('\n').each do |line|
         index = line.index(TOKEN)
-        if index.nil? || code >= @code_lines.size
+        unless index
           rows << line
           next
         end
