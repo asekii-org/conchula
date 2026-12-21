@@ -123,14 +123,26 @@ module Gum::TUI
     end
   end
 
-  # Children laid out along an `Axis`, with a one-cell divider between each two.
+  # Children laid out along an `Axis`, with a one-cell divider between each two, optionally inside a box.
   class Split < Node
     getter axis : Axis
     getter children : Array(Node)
+    # The box drawn around the children; with one, the dividers join its edges.
+    property frame : Border
+    # The text set into the top edge of the `#frame`.
+    property heading : String = ""
+    # The text set into the bottom edge of the `#frame`; it may carry styles.
+    property caption : String = ""
+    # The style of the `#frame` and dividers, or nil for the `Panes#divider_style`.
+    property frame_style : Style? = nil
 
-    def initialize(@axis : Axis, @children : Array(Node), size : Size = Size.fill)
+    def initialize(@axis : Axis, @children : Array(Node), size : Size = Size.fill, *, @frame : Border = Border::NONE)
       super(size)
       @children.each(&.parent = self)
+    end
+
+    def framed? : Bool
+      !@frame.none?
     end
 
     def title : String
@@ -172,14 +184,14 @@ module Gum::TUI
     Leaf.new(name, model, size, closable: closable)
   end
 
-  # Returns a `Split` laying *nodes* out side by side.
-  def self.row(*nodes : Node, size : Size = Size.fill) : Split
-    Split.new(Axis::Row, nodes.to_a.map(&.as(Node)), size)
+  # Returns a `Split` laying *nodes* out side by side, inside *frame* titled *heading*.
+  def self.row(*nodes : Node, size : Size = Size.fill, frame : Border = Border::NONE, heading : String = "") : Split
+    Split.new(Axis::Row, nodes.to_a.map(&.as(Node)), size, frame: frame).tap(&.heading = heading)
   end
 
-  # Returns a `Split` laying *nodes* out one above the other.
-  def self.column(*nodes : Node, size : Size = Size.fill) : Split
-    Split.new(Axis::Column, nodes.to_a.map(&.as(Node)), size)
+  # Returns a `Split` laying *nodes* out one above the other, inside *frame* titled *heading*.
+  def self.column(*nodes : Node, size : Size = Size.fill, frame : Border = Border::NONE, heading : String = "") : Split
+    Split.new(Axis::Column, nodes.to_a.map(&.as(Node)), size, frame: frame).tap(&.heading = heading)
   end
 
   # Returns a `Stack` of *nodes*.
@@ -637,6 +649,7 @@ module Gum::TUI
       when Leaf
         shown << node unless rect.empty?
       when Split
+        rect = Rect.new(rect.x + 1, rect.y + 1, Math.max(0, rect.width - 2), Math.max(0, rect.height - 2)) if node.framed?
         row = node.axis.row?
         lengths = Panes.lengths(node.children.map(&.size), row ? rect.width : rect.height)
         offset = 0
@@ -689,25 +702,71 @@ module Gum::TUI
       when Leaf
         Panes.fit(node.model.view, r.width, r.height)
       when Split
-        parts = node.children.map { |c| draw(c) }
-        if node.axis.column?
-          line = @divider_style.render("─" * r.width)
-          parts.each_with_index.flat_map { |p, i| i == 0 ? p : [line] + p }.to_a
-        else
-          bar = @divider_style.render("│")
-          (0...r.height).map do |y|
-            String.build do |io|
-              parts.each_with_index do |p, i|
-                io << bar if i > 0
-                io << (p[y]? || " " * node.children[i].rect.width)
-              end
-            end
-          end
-        end
+        draw_split(node)
       else
         stack = node.as(Stack)
         body = stack.children[stack.active]?.try { |c| draw(c) } || Panes.fit("", r.width, r.height)
         stack.bar? ? [tab_bar(stack)] + body : body
+      end
+    end
+
+    private def draw_split(node : Split) : Array(String)
+      style = node.frame_style || @divider_style
+      framed = node.framed?
+      f = node.frame
+      parts = node.children.map { |c| draw(c) }
+      r = node.rect
+      inner_w = framed ? Math.max(0, r.width - 2) : r.width
+      inner_h = framed ? Math.max(0, r.height - 2) : r.height
+      if node.axis.column?
+        line = framed ? style.render(f.middle_left + f.top * inner_w + f.middle_right) : style.render("─" * inner_w)
+        side = ->(l : String) { framed ? "#{style.render(f.left)}#{l}#{style.render(f.right)}" : l }
+        body = [] of String
+        parts.each_with_index do |p, i|
+          body << line if i > 0
+          p.each { |l| body << side.call(l) }
+        end
+        joints = [] of Int32
+      else
+        bar = style.render(framed ? f.left : "│")
+        joints = [] of Int32
+        x = 0
+        node.children.each_with_index do |c, i|
+          joints << x if i > 0
+          x += c.rect.width + 1
+        end
+        joints.map! { |j| j - 1 }
+        body = (0...inner_h).map do |y|
+          l = String.build do |io|
+            parts.each_with_index do |p, i|
+              io << bar if i > 0
+              io << (p[y]? || " " * node.children[i].rect.width)
+            end
+          end
+          framed ? "#{style.render(f.left)}#{l}#{style.render(f.right)}" : l
+        end
+      end
+      return body unless framed && r.height >= 2 && r.width >= 2
+      top = edge(f.top, f.top_left, f.top_right, f.middle_top, joints, inner_w, node.heading.empty? ? "" : " #{node.heading} ", style)
+      bottom = edge(f.bottom, f.bottom_left, f.bottom_right, f.middle_bottom, joints, inner_w, node.caption.empty? ? "" : " #{node.caption} ", style)
+      [top] + body + [bottom]
+    end
+
+    # Returns a box edge *width* cells wide between its corners, joined at *joints*, with *text* set in after one
+    # cell.
+    private def edge(fill : String, left : String, right : String, joint : String, joints : Array(Int32),
+                     width : Int32, text : String, style : Style) : String
+      text = Ansi.truncate(text, Math.max(0, width - 2)) if Ansi.width(text) > width - 2
+      used = text.empty? ? 0 : Ansi.width(text) + 1
+      String.build do |io|
+        io << style.render(left)
+        unless text.empty?
+          io << style.render(fill) << text << "\e[0m"
+        end
+        rest = String.build do |e|
+          (used...width).each { |x| e << (joints.includes?(x) ? joint : fill) }
+        end
+        io << style.render(rest) << style.render(right)
       end
     end
 
