@@ -26,7 +26,7 @@ Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard a
 | `format` | Format markdown (or reStructuredText, man pages, AsciiDoc), code, emoji shortcodes or a Go template |
 | `input` | Prompt for some input |
 | `join` | Join text vertically or horizontally |
-| `pager` | Scroll through a file |
+| `pager` | Scroll through a file; documents are rendered |
 | `spin` | Display spinner while running a command |
 | `style` | Apply coloring, borders, spacing to text |
 | `table` | Render a table of data |
@@ -51,6 +51,7 @@ gum format -t template '{{ Bold "done" }} in {{ printf "%.1fs" 1.25 }}'
 - `format -t template` runs a port of Go's `text/template` without data, so field access on `.` yields `<no value>` as in gum; complex number constants are not supported.
 - The interactive `table` shows its rows, where gum 2.0.2 renders an empty viewport.
 - `format` also renders reStructuredText, man and mdoc pages and AsciiDoc in glamour's themes. It tells them from Markdown by content: roff requests with a `.TH` or `.Dd` make a man page; a `= Title` or attribute line at the start, or AsciiDoc block attributes, make AsciiDoc; directives, `..` comments, roles, `::` literal blocks or section underlines Markdown cannot write make reStructuredText. Anything else stays Markdown, and a Markdown heading or backtick fence keeps the weaker signals from switching. Links in reStructuredText and AsciiDoc show their text without the URL.
+- `pager` renders content that reads as a document (Markdown, reStructuredText, a man page or AsciiDoc) in the theme `GUM_FORMAT_THEME` names, `pink` by default, wrapped to its width and reflowed on resize; search runs over the rendered text. Markdown counts when it shows a closed code fence, a table, or two kinds of other construct (headings, lists, links, emphasis, code spans). Text with escape sequences (such as `gum format` output), HTML, scripts, JSON, diffs, source code, configuration and logs is shown as is.
 - `format` renders Markdown in glamour's themes but reads it with docutil: HTML blocks and inline HTML, link reference definitions, definition lists and footnotes show as plain text.
 - Code is highlighted by tree-sitter grammars mapped onto chroma's token types, so some tokens get other colors than chroma's lexers give them; a language without an installed grammar is plain text.
 
