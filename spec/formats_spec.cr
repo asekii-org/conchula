@@ -23,6 +23,11 @@ describe "Gum::Markdown.detect" do
     "text\n\n[source,ruby]\n----\nx\n----\n"                   => Language::AsciiDoc,
     "# Title\n\n== not adoc\n"                                 => Language::Markdown,
     ".so man1/other.1\n"                                       => Language::Markdown,
+    ":sparkles: Features\n\n## Added\n\n- **x**\n"             => Language::Markdown,
+    ":tada: Released\n"                                        => Language::Markdown,
+    ":toc: left\n\n# Not adoc\n"                               => Language::Markdown,
+    "Run\n~~~\nmake\n~~~\n"                                    => Language::Markdown,
+    "Title\n~~~~~\n\ntext\n\nMore\n~~~~\n\nend\n"              => Language::RestructuredText,
   }.each do |input, language|
     it "reads #{input.inspect} as #{language}" do
       Gum::Markdown.detect(input).should eq(language)
