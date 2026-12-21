@@ -1,5 +1,5 @@
 name: gum
-version: 0.1.0
+version: 0.1.1
 
 description: |
   A tool for glamorous shell scripts: a Crystal port of charmbracelet/gum.
@@ -27,4 +27,4 @@ dependencies:
     version: ~> 0.12.0
   docutil:
     github: asekii-org/docutil
-    branch: link-targets
+    version: ~> 0.3.0
