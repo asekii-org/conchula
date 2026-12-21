@@ -15,6 +15,11 @@ make install        # bin/gum and bin/gum-service into ~/.local/bin, with bash, 
 
 `make install PREFIX=/usr/local` installs elsewhere; `make uninstall` takes the same `PREFIX`. `make spec` builds the client and runs the specs.
 
+`make package` builds `dist/gum-VERSION.tar.gz` and a self-installing `dist/gum-VERSION.run` with
+[Packager](https://github.com/shpeckman/Packager) from `packager.json`: both binaries, completions, the man page and
+the docs under `share/doc/gum`. `./gum-VERSION.run --prefix ~/.local` installs it; `--verify` and `--list` check it
+first. `gum-service` links `libgc`, `libpcre2-8` and `libz` dynamically, so the target needs those.
+
 Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard and highlights code with tree-sitter grammars through the `treesitter` shard; `pager` and `shell` move through text with the `calamus` shard.
 
 ## Commands

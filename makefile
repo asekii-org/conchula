@@ -6,12 +6,8 @@ CC ?= cc
 CFLAGS ?= -O2 -Wall -Wextra
 BINDIR = $(DESTDIR)$(PREFIX)/bin
 SHAREDIR = $(DESTDIR)$(PREFIX)/share
-BASHDIR = $(SHAREDIR)/bash-completion/completions
-ZSHDIR = $(SHAREDIR)/zsh/site-functions
-FISHDIR = $(SHAREDIR)/fish/vendor_completions.d
-MANDIR = $(SHAREDIR)/man/man1
 
-.PHONY: build service client install uninstall spec docs examples clean
+.PHONY: build service client share package install uninstall spec docs examples clean
 
 build: service client
 
@@ -26,18 +22,31 @@ bin/$(NAME): client/gum.c
 	@mkdir -p bin
 	$(CC) $(CFLAGS) -s -o $@ client/gum.c
 
-install: build
+# Completions and the man page, laid out as under PREFIX/share.
+STAGE = build/share
+SHARED = bash-completion/completions/$(NAME) zsh/site-functions/_$(NAME) \
+	fish/vendor_completions.d/$(NAME).fish man/man1/$(NAME).1
+
+share: build
+	install -d $(STAGE)/bash-completion/completions $(STAGE)/zsh/site-functions \
+		$(STAGE)/fish/vendor_completions.d $(STAGE)/man/man1
+	bin/$(NAME) completion bash > $(STAGE)/bash-completion/completions/$(NAME)
+	bin/$(NAME) completion zsh > $(STAGE)/zsh/site-functions/_$(NAME)
+	bin/$(NAME) completion fish > $(STAGE)/fish/vendor_completions.d/$(NAME).fish
+	bin/$(NAME) man > $(STAGE)/man/man1/$(NAME).1
+
+# Builds dist/gum-VERSION.tar.gz and .run from packager.json; packager runs `make share` first.
+package:
+	packager build .
+
+install: share
 	install -Dm755 bin/$(SERVICE) $(BINDIR)/$(SERVICE)
 	install -Dm755 bin/$(NAME) $(BINDIR)/$(NAME)
-	install -d $(BASHDIR) $(ZSHDIR) $(FISHDIR) $(MANDIR)
-	bin/$(NAME) completion bash > $(BASHDIR)/$(NAME)
-	bin/$(NAME) completion zsh > $(ZSHDIR)/_$(NAME)
-	bin/$(NAME) completion fish > $(FISHDIR)/$(NAME).fish
-	bin/$(NAME) man > $(MANDIR)/$(NAME).1
+	for f in $(SHARED); do install -Dm644 $(STAGE)/$$f $(SHAREDIR)/$$f || exit 1; done
 	@echo "installed $(BINDIR)/$(NAME) and $(BINDIR)/$(SERVICE)"
 
 uninstall:
-	rm -f $(BINDIR)/$(NAME) $(BINDIR)/$(SERVICE) $(BASHDIR)/$(NAME) $(ZSHDIR)/_$(NAME) $(FISHDIR)/$(NAME).fish $(MANDIR)/$(NAME).1
+	rm -f $(BINDIR)/$(NAME) $(BINDIR)/$(SERVICE) $(addprefix $(SHAREDIR)/,$(SHARED))
 
 spec: client
 	crystal spec
@@ -50,4 +59,4 @@ docs:
 	crystal docs
 
 clean:
-	rm -rf bin docs
+	rm -rf bin build dist docs

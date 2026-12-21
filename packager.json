@@ -1,0 +1,48 @@
+{
+  "$schema": "./packager.schema.json",
+  "name": "gum",
+  "version": "0.10.1",
+  "description": "A Crystal port of charmbracelet/gum: glamorous shell scripts, with panes and sessions",
+  "license": "MIT",
+  "formats": [
+    "tar.gz",
+    "run"
+  ],
+  "files": [
+    "bin/gum",
+    "bin/gum-service"
+  ],
+  "dependencies": {
+    "bundle": true,
+    "files": [
+      {
+        "source": "build/share",
+        "destination": "share"
+      },
+      {
+        "source": "README.md",
+        "destination": "share/doc/gum/README.md"
+      },
+      {
+        "source": "LICENSE",
+        "destination": "share/doc/gum/LICENSE"
+      },
+      {
+        "source": "LICENSE.gum",
+        "destination": "share/doc/gum/LICENSE.gum"
+      }
+    ]
+  },
+  "entrypoint": "bin/gum",
+  "installer": {
+    "prefix": "/usr/local"
+  },
+  "actions": {
+    "pre-packaging": [
+      [
+        "make",
+        "share"
+      ]
+    ]
+  }
+}
