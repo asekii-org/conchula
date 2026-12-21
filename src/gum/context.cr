@@ -37,11 +37,16 @@ module Gum
     # Returns the color profile of standard output.
     getter profile : Ansi::Profile { Ansi::Profile.detect(@stdout, env) }
 
-    # Starts *argv* in this context; `Process::Redirect::Inherit` stands for the context's own stream.
+    # Starts *argv* in this context, found on the context's `PATH`; `Process::Redirect::Inherit` stands for the
+    # context's own stream.
     def process(argv : Array(String), *, input : Process::Stdio = Process::Redirect::Inherit,
                 output : Process::Stdio = Process::Redirect::Inherit,
                 error : Process::Stdio = Process::Redirect::Inherit) : Process
-      Process.new(argv[0], argv[1..], env: @vars, clear_env: !@vars.nil?, chdir: @dir,
+      command = argv[0]
+      if (vars = @vars) && !command.includes?('/')
+        command = Process.find_executable(command, vars["PATH"]?, @dir || Dir.current) || command
+      end
+      Process.new(command, argv[1..], env: @vars, clear_env: !@vars.nil?, chdir: @dir,
         input: input == Process::Redirect::Inherit ? @stdin : input,
         output: output == Process::Redirect::Inherit ? @stdout : output,
         error: error == Process::Redirect::Inherit ? @stderr : error)

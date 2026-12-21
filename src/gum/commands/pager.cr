@@ -591,8 +591,8 @@ module Gum::Commands
         @message = "copied #{list.size} selection#{list.size == 1 ? "" : "s"}"
         -> do
           unless Widgets::Clipboard.write(text)
-            STDERR.print(Widgets::Clipboard.osc52(text))
-            STDERR.flush
+            # The terminal itself, which is not stderr when the pager runs in a session's pane.
+            File.open("/dev/tty", "w", &.print(Widgets::Clipboard.osc52(text))) rescue nil
           end
           nil.as(TUI::Msg?)
         end

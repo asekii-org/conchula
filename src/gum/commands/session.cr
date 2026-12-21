@@ -250,6 +250,7 @@ module Gum::Commands
       Interrupt
       Timeout
       Gone
+      Crash
     end
 
     # A model a client's command runs in a pane, with the command's context.
@@ -262,6 +263,8 @@ module Gum::Commands
       # The pane the client asked for, nil for the focused one.
       getter pane : String?
       getter done = Channel(Outcome).new(1)
+      # Why the model failed, when it raised.
+      getter error : String? = nil
       @over = false
 
       def initialize(@model : TUI::Model, @context : Context, @pane : String?, *, @mouse : Bool, @input : Bool)
@@ -278,16 +281,31 @@ module Gum::Commands
         @over
       end
 
+      # Ends the guest as failed with *ex*.
+      def crash(ex : Exception) : Nil
+        @error ||= ex.message || ex.class.name
+        finish(Outcome::Crash)
+      end
+
       def init : TUI::Cmd?
         Gum.with_context(@context) { @model.init }
+      rescue ex
+        crash(ex)
+        nil
       end
 
       def update(msg : TUI::Msg) : TUI::Cmd?
         Gum.with_context(@context) { @model.update(msg) }
+      rescue ex
+        crash(ex)
+        nil
       end
 
       def view : String
         Gum.with_context(@context) { @model.view }
+      rescue ex
+        crash(ex)
+        ""
       end
 
       def focused=(value : Bool) : Nil
@@ -301,6 +319,14 @@ module Gum::Commands
       getter msg : TUI::Msg
 
       def initialize(@guest : Guest, @msg : TUI::Msg)
+      end
+    end
+
+    # A guest's command raised *error*.
+    class CrashMsg < TUI::Msg
+      getter error : Exception
+
+      def initialize(@error : Exception)
       end
     end
 
@@ -330,6 +356,12 @@ module Gum::Commands
       end
 
       def update(msg : TUI::Msg) : TUI::Cmd?
+        cmd = handle(msg)
+        # A guest that failed gives the pane back.
+        (guest = @guest) && guest.over? ? TUI::QUIT : cmd
+      end
+
+      private def handle(msg : TUI::Msg) : TUI::Cmd?
         case msg
         when TUI::ResizeMsg
           @width = msg.width
@@ -353,6 +385,9 @@ module Gum::Commands
             TUI::QUIT
           when TUI::InterruptMsg
             guest.finish(Outcome::Interrupt)
+            TUI::QUIT
+          when CrashMsg
+            guest.crash(inner.error)
             TUI::QUIT
           when TUI::BatchMsg
             TUI.batch(inner.cmds.map { |c| wrap(guest, c).as(TUI::Cmd?) })
@@ -393,6 +428,8 @@ module Gum::Commands
               msg = msg.callback.call(false)
             end
             msg ? GuestMsg.new(guest, msg).as(TUI::Msg?) : nil
+          rescue ex
+            GuestMsg.new(guest, CrashMsg.new(ex)).as(TUI::Msg?)
           end
         }
       end
@@ -408,26 +445,45 @@ module Gum::Commands
       getter context : Context
       # The guest the command runs now, if any.
       getter guest : Guest? = nil
-      @flags : Array(Int32)
       @finished = false
+      @gone = false
 
-      # Takes the client's *fds* (stdin, stdout, stderr) for the command; pipes and sockets turn non-blocking so
-      # a read waits without stopping the server, until `#finish` restores them.
+      # Takes the client's *fds* (stdin, stdout, stderr) for the command.
       def initialize(@socket : UNIXSocket, @argv : Array(String), @pane : String?, fds : Array(Int32),
                      vars : Hash(String, String), dir : String?, @inbox : Channel(TUI::Msg))
-        @flags = fds.map { |fd| LibC.fcntl(fd, LibC::F_GETFL) }
-        streams = fds.map do |fd|
-          io = IO::FileDescriptor.new(handle: fd, close_on_finalize: false)
-          type = io.info.type rescue nil
-          LibC.fcntl(fd, LibC::F_SETFL, LibC.fcntl(fd, LibC::F_GETFL) | LibC::O_NONBLOCK) if type.try { |t| t.pipe? || t.socket? }
-          io
-        end
+        streams = fds.map { |fd| IO::FileDescriptor.new(handle: Run.own(fd), close_on_finalize: false) }
         @context = Context.new(streams[0], streams[1], streams[2], vars, dir)
         @context.host = self
       end
 
+      # Returns a descriptor for *fd* the server can wait on without stopping: on Linux a pipe opens again,
+      # non-blocking, through `/proc` (a new open file description, so the script's own stays as it was); other
+      # descriptors stay blocking.
+      def self.own(fd : Int32) : Int32
+        {% if flag?(:linux) %}
+          stat = uninitialized LibC::Stat
+          if LibC.fstat(fd, pointerof(stat)) == 0 && stat.st_mode & LibC::S_IFMT == LibC::S_IFIFO
+            mode = LibC.fcntl(fd, LibC::F_GETFL) & 3 # O_ACCMODE
+            copy = LibC.open("/proc/self/fd/#{fd}", mode | LibC::O_NONBLOCK | LibC::O_CLOEXEC)
+            if copy >= 0
+              LibC.close(fd)
+              return copy
+            end
+          end
+        {% end %}
+        fd
+      end
+
+      # Marks the client as gone: a command still reading its input stops, and one not yet in a pane never gets
+      # one.
+      def gone! : Nil
+        @gone = true
+        @context.stdin.close rescue nil
+      end
+
       # Runs *program*'s model in a pane of the session until it quits.
       def run(program : TUI::Program) : Nil
+        raise Aborted.new if @gone
         guest = Guest.new(program.model, @context, @pane, mouse: program.mouse?, input: program.input?)
         @guest = guest
         @inbox.send(StartMsg.new(guest))
@@ -446,6 +502,7 @@ module Gum::Commands
         case outcome
         when .interrupt?, .gone? then raise Aborted.new
         when .timeout?           then raise TimedOut.new
+        when .crash?             then raise Error.new(guest.error || "failed")
         end
       end
 
@@ -459,10 +516,7 @@ module Gum::Commands
           @socket.flush
         rescue IO::Error
         end
-        [@context.stdin, @context.stdout, @context.stderr].each_with_index do |io, i|
-          LibC.fcntl(io.fd, LibC::F_SETFL, @flags[i]) if @flags[i] >= 0
-          io.close rescue nil
-        end
+        [@context.stdin, @context.stdout, @context.stderr].each { |io| io.close rescue nil }
         @socket.close rescue nil
       end
 
@@ -607,7 +661,12 @@ module Gum::Commands
         when EndMsg
           end_guest(msg.guest, msg.outcome)
         when GoneMsg
-          msg.run.guest.try { |g| end_guest(g, Outcome::Gone) }
+          if guest = msg.run.guest
+            end_guest(guest, Outcome::Gone)
+          else
+            msg.run.gone!
+            nil
+          end
         when LogMsg
           if text = msg.text
             @scrollback << text

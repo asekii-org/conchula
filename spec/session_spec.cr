@@ -31,6 +31,8 @@ private class Fake < Gum::TUI::Model
       @size = {msg.width, msg.height}
     when Gum::TUI::KeyMsg
       return Gum::TUI::QUIT if msg.key.to_s == "enter"
+      raise "boom" if msg.key.to_s == "x"
+      return Gum::TUI::Cmd.new { raise "late boom" } if msg.key.to_s == "y"
       @keys << msg.key.to_s
     end
     nil
@@ -187,6 +189,22 @@ describe Session::Server do
   ensure
     listener.try &.close
     path.try { |p| File.delete?(p) }
+  end
+
+  {"x" => "boom", "y" => "late boom"}.each do |name, error|
+    it "ends a guest whose model raises (#{error}) and keeps serving" do
+      model, listener, path = server
+      g = guest("menu")
+      pump(model, model.update(Session::StartMsg.new(g)))
+      pump(model, model.update(key(name)))
+      outcome(g).should eq(Session::Outcome::Crash)
+      g.error.should eq(error)
+      model.panes.focused.try(&.name).should eq("log")
+      model.view.lines.first.should_not contain("GUEST")
+    ensure
+      listener.try &.close
+      path.try { |p| File.delete?(p) }
+    end
   end
 
   it "leaves the focus where it is for guests that read no keys" do
