@@ -3,6 +3,9 @@
 Small scripts that show gum's commands at work. Run them from anywhere with `gum` on your `PATH`; the ones that
 read keys need a terminal.
 
+`make examples` builds gum and lists the examples by their first comment line: mark some with `x`, press enter, and
+they run in turn with the gum from `bin/` first on `PATH`. [`run.sh`](run.sh) is that list, and runs with any gum.
+
 | Script | Shows |
 |---|---|
 | [`banner.sh`](banner.sh) | `style` boxes laid out side by side with `join` |

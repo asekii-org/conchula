@@ -11,11 +11,13 @@ ZSHDIR = $(SHAREDIR)/zsh/site-functions
 FISHDIR = $(SHAREDIR)/fish/vendor_completions.d
 MANDIR = $(SHAREDIR)/man/man1
 
-.PHONY: build service client install uninstall spec docs clean
+.PHONY: build service client install uninstall spec docs examples clean
 
 build: service client
 
-service:
+service: bin/$(SERVICE)
+
+bin/$(SERVICE): shard.yml shard.lock $(shell find src -name '*.cr')
 	shards build --release --no-debug $(SERVICE)
 
 client: bin/$(NAME)
@@ -39,6 +41,10 @@ uninstall:
 
 spec: client
 	crystal spec
+
+# Runs the examples picked from a list, with the gum built here first on PATH.
+examples: build
+	PATH="$(CURDIR)/bin:$$PATH" examples/run.sh
 
 docs:
 	crystal docs

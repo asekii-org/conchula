@@ -88,7 +88,8 @@ gum session stop
 
 ### Examples
 
-[`examples/`](examples/) holds small scripts for each command and for sessions, in bash and fish.
+[`examples/`](examples/) holds small scripts for each command and for sessions, in bash and fish. `make examples` lets you pick
+some from a list and runs them with the gum you just built.
 
 ## Differences from gum
 
