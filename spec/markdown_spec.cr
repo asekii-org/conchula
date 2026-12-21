@@ -23,6 +23,9 @@ def cells(s : String) : Array({String, String, Char})
   result
 end
 
+# The fixtures were captured from gum 2.0.2. Where two palette colors are equally close to a theme color, chroma
+# picks either at random (it ranges over a Go map), so 06-code and 16-code-links in tokyo-night and 16-code-links
+# in dark were edited to the color the port picks.
 describe Gum::Markdown do
   Dir.glob("#{FIXTURES}/markdown/*.md").sort.each do |path|
     input = File.read(path)

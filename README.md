@@ -2,7 +2,7 @@
 
 A Crystal port of [charmbracelet/gum](https://github.com/charmbracelet/gum) v2.0.2: a tool for glamorous shell scripts.
 
-The binary is `gum`. Commands, flags, `GUM_*` environment variables, output, key bindings and exit codes follow gum v2.0.2; the port's output is compared byte for byte with the Go binary.
+The binary is `gum`. Commands, flags, `GUM_*` environment variables, output, key bindings and exit codes follow gum v2.0.2. The port's output is compared byte for byte with the Go binary, except Markdown, which matches per styled character: the escape sequences may split runs of text differently.
 
 ## Build
 
@@ -58,7 +58,7 @@ gum format -t template '{{ Bold "done" }} in {{ printf "%.1fs" 1.25 }}'
 crystal spec
 ```
 
-Help pages, completion scripts, the man page and template results are checked against fixtures captured from gum 2.0.2.
+Help pages, completion scripts, the man page, template results and Markdown in every bundled theme are checked against fixtures captured from gum 2.0.2.
 
 ## License
 

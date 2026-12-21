@@ -2,7 +2,7 @@ version: 2.0
 shards:
   docutil:
     git: https://github.com/asekii-org/docutil.git
-    version: 0.2.1+git.commit.a355eea02ce24ad094eb418f8d11df8741bb8a6a
+    version: 0.2.1+git.commit.9d5501fec160ba9d105d6609c4e6f0160175f448
 
   termutil:
     git: https://github.com/asekii-org/termutil.git
