@@ -1,0 +1,18 @@
+version: 2.0
+shards:
+  docutil:
+    git: https://github.com/asekii-org/docutil.git
+    version: 0.2.1+git.commit.9d5501fec160ba9d105d6609c4e6f0160175f448
+
+  termutil:
+    git: https://github.com/asekii-org/termutil.git
+    version: 0.3.5
+
+  treesitter:
+    git: https://github.com/asekii-org/treesitter.git
+    version: 0.12.0
+
+  unicode_width:
+    git: https://github.com/asekii-org/unicode_width.git
+    version: 1.0.1
+

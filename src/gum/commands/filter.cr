@@ -1,0 +1,406 @@
+module Gum::Commands
+  # `gum filter`: narrows a list with a fuzzy search and picks from the matches.
+  module Filter
+    def self.run(v : CLI::Values) : Nil
+      input = Widgets::TextInput.new
+      input.prompt = v.string("prompt")
+      input.prompt_style = v.style("prompt.")
+      input.placeholder_style = v.style("placeholder.")
+      input.placeholder = v.string("placeholder")
+      input.width = v.int("width")
+
+      options = v.strings("options")
+      if options.empty?
+        text = Stdin.read(strip_ansi: v.bool("strip-ansi"))
+        options = text && !text.empty? ? text.split(v.string("input-delimiter")) : list_files
+      end
+      raise Error.new("no options provided, see `gum filter --help`") if options.empty?
+
+      value = v.string("value")
+      input.value = value unless value.empty?
+
+      choices = {} of String => String
+      filtering = options.map do |opt|
+        stripped = Ansi.strip(opt)
+        choices[stripped] = opt
+        stripped
+      end
+      fuzzy = v.bool("fuzzy")
+      matches = if value.empty?
+                  Model.match_all(filtering)
+                elsif fuzzy
+                  Fuzzy.find(value, filtering)
+                else
+                  Model.exact_matches(value, filtering)
+                end
+
+      limit = v.bool("no-limit") ? options.size : v.int("limit")
+      if v.bool("select-if-one") && matches.size == 1
+        Gum.puts(matches[0].str)
+        return
+      end
+
+      height = v.int("height")
+      model = Model.new(input, Widgets::Viewport.new(height, v.int("width")),
+        choices: choices, filtering: filtering, matches: matches,
+        indicator: v.string("indicator"), header: v.string("header"),
+        styles: Model::Styles.new(
+          indicator: v.style("indicator."), selected_prefix: v.style("selected-indicator."),
+          unselected_prefix: v.style("unselected-prefix."), match: v.style("match."),
+          header: v.style("header."), text: v.style("text."), cursor_text: v.style("cursor-text.")),
+        selected_prefix: v.string("selected-prefix"), unselected_prefix: v.string("unselected-prefix"),
+        height: height, padding: CLI.spacing(v.string("padding")), limit: limit,
+        reverse: v.bool("reverse"), fuzzy: fuzzy, sort: v.bool("sort") && v.bool("fuzzy-sort"),
+        strict: v.bool("strict"), show_help: v.bool("show-help"))
+
+      preselected = v.strings("selected")
+      unless preselected.empty?
+        select_all = preselected.size == 1 && preselected[0] == "*"
+        count = 0
+        matches.each_with_index do |match, i|
+          next if count >= limit || (!select_all && !preselected.includes?(match.str))
+          if limit == 1
+            model.cursor = i
+          else
+            count += 1
+          end
+          model.selected[match.str] = true
+        end
+      end
+
+      TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: height == 0).run
+      raise Error.new("nothing selected") unless model.submitted?
+      if !model.selected.empty?
+        Gum.puts(model.selected.keys.join(v.string("output-delimiter")))
+      elsif (match = model.matches[model.cursor]?) && model.cursor >= 0
+        Gum.puts(match.str)
+      end
+    end
+
+    # Returns the files below the current directory, skipping `node_modules`, `.git` and dot paths.
+    def self.list_files : Array(String)
+      files = [] of String
+      walk(".", files)
+      files
+    end
+
+    private def self.walk(dir : String, files : Array(String)) : Nil
+      entries = Dir.children(dir).sort! rescue return
+      entries.each do |name|
+        path = dir == "." ? name : File.join(dir, name)
+        next if path.starts_with?("node_modules") || path.starts_with?(".git") || path.starts_with?('.')
+        info = File.info?(path, follow_symlinks: false) || next
+        if info.directory?
+          walk(path, files)
+        else
+          files << path
+        end
+      end
+    end
+
+    # The search input over the scrolling list of matches.
+    class Model < TUI::Model
+      # Styles of the parts of a match line.
+      record Styles, indicator : Style, selected_prefix : Style, unselected_prefix : Style,
+        match : Style, header : Style, text : Style, cursor_text : Style
+
+      NAVIGATE = Widgets::Binding.new(%w(up down), "↓↑", "navigate")
+
+      getter matches : Array(Fuzzy::Match)
+      getter selected = {} of String => Bool
+      property cursor = 0
+      getter? submitted = false
+
+      @num_selected = 0
+      @quitting = false
+      @help = Widgets::Help.new
+      @focus_in = Widgets::Binding.new(%w(/), "/", "search")
+      @focus_out = Widgets::Binding.new(%w(esc), "esc", "blur search")
+      @down = Widgets::Binding.new(%w(down ctrl+j ctrl+n))
+      @up = Widgets::Binding.new(%w(up ctrl+k ctrl+p))
+      @n_down = Widgets::Binding.new(%w(j))
+      @n_up = Widgets::Binding.new(%w(k))
+      @home = Widgets::Binding.new(%w(g home))
+      @last = Widgets::Binding.new(%w(G end))
+      @toggle_and_next : Widgets::Binding
+      @toggle_and_previous : Widgets::Binding
+      @toggle : Widgets::Binding
+      @toggle_all : Widgets::Binding
+      @quit = Widgets::Binding.new(%w(esc), "esc", "quit")
+      @abort = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "abort")
+      @submit = Widgets::Binding.new(%w(enter ctrl+q), "enter", "submit")
+
+      def initialize(@input : Widgets::TextInput, @viewport : Widgets::Viewport, *,
+                     @choices : Hash(String, String), @filtering : Array(String), @matches : Array(Fuzzy::Match),
+                     @indicator : String, @header : String, @styles : Styles,
+                     @selected_prefix : String, @unselected_prefix : String,
+                     @height : Int32, @padding : {Int32, Int32, Int32, Int32}, @limit : Int32,
+                     @reverse : Bool, @fuzzy : Bool, @sort : Bool, @strict : Bool, @show_help : Bool)
+        multi = @limit > 1
+        @toggle_and_next = Widgets::Binding.new(%w(tab), "tab", "toggle", enabled: multi)
+        @toggle_and_previous = Widgets::Binding.new(%w(shift+tab), "shift+tab", "toggle", enabled: multi)
+        @toggle = Widgets::Binding.new(%w(ctrl+@), "ctrl+@", "toggle", enabled: multi)
+        @toggle_all = Widgets::Binding.new(%w(ctrl+a), "ctrl+a", "select all", enabled: multi)
+      end
+
+      def init : TUI::Cmd?
+        @input.focus
+      end
+
+      def update(msg : TUI::Msg) : TUI::Cmd?
+        cmd = @input.update(msg)
+        case msg
+        when TUI::ResizeMsg
+          if @height == 0 || @height > msg.height
+            @viewport.height = msg.height - ((@input.view).count('\n') + 1)
+          end
+          @viewport.height -= (@styles.header.render(@header)).count('\n') + 1 unless @header.empty?
+          @viewport.height -= (help_view).count('\n') + 1 if @show_help
+          @viewport.height -= @padding[0] + @padding[2]
+          @viewport.width = msg.width - @padding[1] - @padding[3]
+          @input.width = @viewport.width
+          if @reverse
+            @viewport.y_offset = (@matches.size - @viewport.height).clamp(0, @matches.size)
+          end
+        when TUI::KeyMsg
+          case msg
+          when @focus_in
+            @input.focus
+          when @focus_out
+            @input.blur
+          when @quit
+            @quitting = true
+            return TUI::QUIT
+          when @abort
+            @quitting = true
+            return TUI::INTERRUPT
+          when @submit
+            @quitting = true
+            @submitted = true
+            return TUI::QUIT
+          when @down, @n_down
+            cursor_down
+          when @up, @n_up
+            cursor_up
+          when @home
+            @cursor = 0
+            @viewport.goto_top
+          when @last
+            @cursor = @choices.size - 1
+            @viewport.goto_bottom
+          when @toggle_and_next
+            unless @limit == 1
+              toggle_selection
+              cursor_down
+            end
+          when @toggle_and_previous
+            unless @limit == 1
+              toggle_selection
+              cursor_up
+            end
+          when @toggle
+            toggle_selection unless @limit == 1
+          when @toggle_all
+            if @limit > 1
+              @num_selected < @matches.size && @num_selected < @limit ? select_all : deselect_all
+            end
+          else
+            refilter
+          end
+        end
+
+        focused = @input.focused?
+        @focus_in.enabled = !focused
+        @focus_out.enabled = focused
+        @n_up.enabled = @n_down.enabled = @home.enabled = @last.enabled = !focused
+        @cursor = @matches.empty? ? 0 : @cursor.clamp(0, @matches.size - 1)
+        cmd
+      end
+
+      def view : String
+        return "" if @quitting
+        content = String.build do |io|
+          if @reverse && @matches.size < @viewport.height
+            io << "\n" * (@viewport.height - @matches.size)
+          end
+          last = @matches.size - 1
+          @matches.size.times do |k|
+            i = @reverse ? last - k : k
+            match = @matches[i]
+            if i == @cursor
+              io << @styles.indicator.render(@indicator)
+              line_style = @styles.cursor_text
+            else
+              io << " " * Ansi.width(@indicator)
+              line_style = @styles.text
+            end
+            if @selected.has_key?(match.str)
+              io << @styles.selected_prefix.render(@selected_prefix)
+            elsif @limit > 1
+              io << @styles.unselected_prefix.render(@unselected_prefix)
+            else
+              io << ' '
+            end
+            styled = @choices[match.str]? || match.str
+            if match.matched_indexes.empty?
+              io << line_style.render(styled) << '\n'
+              next
+            end
+            ranges = Model.matched_ranges(match.matched_indexes).map do |(start, stop)|
+              a, b = Model.visible_range(match.str, start, stop)
+              {a, b + 1, @styles.match}
+            end
+            io << line_style.render(Gum.style_ranges(styled, ranges)) << '\n'
+          end
+        end
+        @viewport.content = content
+        list = @viewport.render
+        header = @styles.header.render(@header)
+        body = if @reverse
+                 s = list
+                 s += "\n" + header unless @header.empty?
+                 s += "\n" + @input.view
+                 s += help_view if @show_help
+                 s
+               else
+                 s = @input.view + "\n" + list
+                 s += help_view if @show_help
+                 s = header + "\n" + s unless @header.empty?
+                 s
+               end
+        Style.new.padding(*@padding).render(body)
+      end
+
+      private def help_view : String
+        bindings = [NAVIGATE, @focus_in, @focus_out, @toggle_and_next, @toggle_all, @submit].select(&.enabled?)
+        "\n\n" + @help.short_view(bindings)
+      end
+
+      private def refilter : Nil
+        offset_from_bottom = @reverse ? Math.max(0, @matches.size - @viewport.y_offset) : 0
+        value = @input.value
+        candidates = @strict ? @filtering : [value] + @filtering
+        @matches = if @fuzzy
+                     @sort ? Fuzzy.find(value, candidates) : Fuzzy.find_no_sort(value, candidates)
+                   else
+                     Model.exact_matches(value, candidates)
+                   end
+        @matches = Model.match_all(@filtering) if value.empty?
+        if @reverse
+          max_offset = Math.max(0, @matches.size - @viewport.height)
+          @viewport.y_offset = (@matches.size - offset_from_bottom).clamp(0, max_offset)
+        end
+      end
+
+      private def cursor_up : Nil
+        n = @matches.size
+        return if n == 0
+        if @reverse
+          @cursor = (@cursor + 1) % n
+          @viewport.scroll_up(1) if n - @cursor <= @viewport.y_offset
+          @viewport.y_offset = n - @viewport.height if n - @cursor > @viewport.height + @viewport.y_offset
+        else
+          @cursor = (@cursor - 1 + n) % n
+          @viewport.scroll_up(1) if @cursor < @viewport.y_offset
+          @viewport.y_offset = n - @viewport.height if @cursor >= @viewport.y_offset + @viewport.height
+        end
+      end
+
+      private def cursor_down : Nil
+        n = @matches.size
+        return if n == 0
+        if @reverse
+          @cursor = (@cursor - 1 + n) % n
+          @viewport.scroll_down(1) if n - @cursor > @viewport.height + @viewport.y_offset
+          @viewport.goto_top if n - @cursor <= @viewport.y_offset
+        else
+          @cursor = (@cursor + 1) % n
+          @viewport.scroll_down(1) if @cursor >= @viewport.y_offset + @viewport.height
+          @viewport.goto_top if @cursor < @viewport.y_offset
+        end
+      end
+
+      private def toggle_selection : Nil
+        match = @matches[@cursor]? || return
+        if @selected.delete(match.str)
+          @num_selected -= 1
+        elsif @num_selected < @limit
+          @selected[match.str] = true
+          @num_selected += 1
+        end
+      end
+
+      private def select_all : Nil
+        @matches.each do |match|
+          break if @num_selected >= @limit
+          next if @selected.has_key?(match.str)
+          @selected[match.str] = true
+          @num_selected += 1
+        end
+      end
+
+      private def deselect_all : Nil
+        @selected.clear
+        @num_selected = 0
+      end
+
+      # Returns every option as an unscored match.
+      def self.match_all(options : Array(String)) : Array(Fuzzy::Match)
+        options.map { |o| Fuzzy::Match.new(o) }
+      end
+
+      # Returns the options containing *search*, ignoring case.
+      def self.exact_matches(search : String, choices : Array(String)) : Array(Fuzzy::Match)
+        search = search.downcase
+        offsets = [] of Int32
+        pos = 0
+        search.each_char do |c|
+          offsets << pos
+          pos += c.bytesize
+        end
+        matches = [] of Fuzzy::Match
+        choices.each_with_index do |choice, i|
+          index = choice.downcase.byte_index(search) || next
+          matches << Fuzzy::Match.new(choice, i, offsets.map(&.+(index)))
+        end
+        matches
+      end
+
+      # Returns runs of consecutive indexes as `{first, last}` pairs.
+      def self.matched_ranges(indexes : Array(Int32)) : Array({Int32, Int32})
+        ranges = [] of {Int32, Int32}
+        return ranges if indexes.empty?
+        first = last = indexes[0]
+        indexes.each_with_index do |i, k|
+          next if k == 0
+          if i == last + 1
+            last = i
+          else
+            ranges << {first, last}
+            first = last = i
+          end
+        end
+        ranges << {first, last}
+      end
+
+      # Returns the cell columns of the byte offsets *start* and *stop* of *str*.
+      def self.visible_range(str : String, start : Int32, stop : Int32) : {Int32, Int32}
+        clusters = [] of {Int32, Int32}
+        UnicodeWidth.each_cluster(str) { |_, size, width| clusters << {size, Math.max(1, width)} }
+        byte_pos = pos = k = 0
+        while start > byte_pos && k < clusters.size
+          byte_pos += clusters[k][0]
+          pos += clusters[k][1]
+          k += 1
+        end
+        first = pos
+        while stop > byte_pos && k < clusters.size
+          byte_pos += clusters[k][0]
+          pos += clusters[k][1]
+          k += 1
+        end
+        {first, pos}
+      end
+    end
+  end
+end

@@ -1,0 +1,253 @@
+module Gum::Commands
+  # `gum pager`: scrolls through text with line numbers and regex search.
+  module Pager
+    def self.run(v : CLI::Values) : Nil
+      content = v.string("content")
+      if content.empty?
+        text = Stdin.read || raise Error.new("unable to read stdin")
+        raise Error.new("provide some content to display") if text.empty?
+        content = text.gsub(/.\x08/, "")
+      end
+      style = v.style
+      viewport = Widgets::Viewport.new(style.height || 0, style.width || 0)
+      viewport.style = style
+      model = Model.new(viewport, content,
+        show_line_numbers: v.bool("show-line-numbers"), line_number_style: v.style("line-number."),
+        soft_wrap: v.bool("soft-wrap"), match_style: v.style("match."),
+        match_highlight_style: v.style("match-highlight."))
+      TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: true).run
+    end
+
+    # The viewport over the content, with a search prompt.
+    class Model < TUI::Model
+      NAVIGATE      = Widgets::Binding.new(%w(up down), "↓↑", "navigate")
+      HOME          = Widgets::Binding.new(%w(g home), "h", "home")
+      END_          = Widgets::Binding.new(%w(G end), "G", "end")
+      SEARCH        = Widgets::Binding.new(%w(/), "/", "search")
+      ABORT         = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "abort")
+      QUIT          = Widgets::Binding.new(%w(q esc), "esc", "quit")
+      CONFIRM       = Widgets::Binding.new(%w(enter), "enter", "confirm")
+      CANCEL_SEARCH = Widgets::Binding.new(%w(ctrl+c ctrl+d esc), "ctrl+c", "cancel")
+
+      # The width of the line number gutter, `"     │ "`.
+      GUTTER = 7
+
+      # Height the help line takes back when the text is laid out again after a search step.
+      HEIGHT_OFFSET = 2
+
+      @prev_match = Widgets::Binding.new(%w(p N), "N", "previous match")
+      @next_match = Widgets::Binding.new(%w(n), "n", "next match")
+      @help = Widgets::Help.new
+      @searching = false
+      @input = Widgets::TextInput.new
+      @query : Regex? = nil
+      @match_index = -1
+      @match_rendered = ""
+      @match_string = ""
+      @max_width = 0
+      @content : String
+
+      def initialize(@viewport : Widgets::Viewport, @original : String, *, @show_line_numbers : Bool,
+                     @line_number_style : Style, @soft_wrap : Bool, @match_style : Style, @match_highlight_style : Style)
+        @content = @original
+      end
+
+      def init : TUI::Cmd?
+        nil
+      end
+
+      def update(msg : TUI::Msg) : TUI::Cmd?
+        case msg
+        when TUI::ResizeMsg
+          process_text(msg.height, msg.width)
+        when TUI::KeyMsg
+          return handle_key(msg)
+        end
+        @prev_match.enabled = @next_match.enabled = !@query.nil?
+        @input.update(msg)
+      end
+
+      def view : String
+        return @viewport.render + "\n " + @input.view if @searching
+        @viewport.render + "\n" + help_view
+      end
+
+      private def help_view : String
+        @help.short_view([NAVIGATE, QUIT, SEARCH, @next_match, @prev_match].select(&.enabled?))
+      end
+
+      private def handle_key(msg : TUI::KeyMsg) : TUI::Cmd?
+        if @searching
+          case msg
+          when CONFIRM
+            if @input.value.empty?
+              search_done
+            else
+              @content = @original
+              execute_search
+              next_match
+              relayout
+            end
+          when CANCEL_SEARCH
+            search_done
+          else
+            return @input.update(msg)
+          end
+          return nil
+        end
+        case msg
+        when HOME
+          @viewport.goto_top
+        when END_
+          @viewport.goto_bottom
+        when SEARCH
+          begin_search
+          return @input.focus
+        when @prev_match
+          prev_match
+          relayout
+        when @next_match
+          next_match
+          relayout
+        when QUIT
+          return TUI::QUIT
+        when ABORT
+          return TUI::INTERRUPT
+        end
+        @viewport.update(msg)
+        nil
+      end
+
+      private def relayout : Nil
+        process_text(@viewport.height + HEIGHT_OFFSET, @viewport.width)
+      end
+
+      private def process_text(height : Int32, width : Int32) : Nil
+        @viewport.height = height - (help_view.count('\n') + 1)
+        @viewport.width = width
+        text_style = Style.new.width(width)
+        @max_width = width
+        if @soft_wrap
+          @max_width -= @viewport.style.horizontal_border_size + @viewport.style.horizontal_margins + @viewport.style.horizontal_padding
+          @max_width -= GUTTER if @show_line_numbers
+        end
+        text = String.build do |io|
+          @content.split('\n').each_with_index do |line, i|
+            line = line.gsub('\t', "    ")
+            io << @line_number_style.render("#{(i + 1).to_s.rjust(4)} │ ") if @show_line_numbers
+            w = Ansi.width(line)
+            if @soft_wrap && w > @max_width
+              idx = 0
+              while w > idx
+                io << @line_number_style.render("     │ ") if @show_line_numbers && idx != 0
+                io << text_style.render(Ansi.cut(line, idx, @max_width + idx)) << '\n'
+                idx += @max_width
+              end
+            else
+              io << text_style.render(line) << '\n'
+            end
+          end
+        end
+        diff = @viewport.height - (text.count('\n') + 1)
+        if diff > 0 && @show_line_numbers
+          text += @line_number_style.render("   ~ │ " + "\n   ~ │ " * (diff - 1))
+        end
+        @viewport.content = text
+      end
+
+      private def begin_search : Nil
+        @input = Widgets::TextInput.new
+        @input.placeholder = "search"
+        @input.prompt = "/"
+        @input.prompt_style = Style.new.foreground("240")
+        @searching = true
+      end
+
+      private def search_done : Nil
+        @searching = false
+        @match_index = -1
+      end
+
+      private def execute_search : Nil
+        value = @input.value
+        query = Regex.new(value) rescue nil
+        @query = nil
+        search_done
+        return unless query
+        template = @match_style.render("$1")
+        @content = @content.gsub(Regex.new("(#{query.source})")) { |_, m| template.gsub("$1", m[1]) }
+        left, _ = padding_of(@match_style)
+        empty = @match_style.render("")
+        pattern = Regex.escape(empty[0, left]) + query.source + Regex.escape(empty[left..])
+        @query = Regex.new(pattern) rescue nil
+      end
+
+      private def next_match : Nil
+        step_match { |count| (@match_index + 1) % count }
+      end
+
+      private def prev_match : Nil
+        step_match do |count|
+          i = (@match_index - 1).remainder(count)
+          i < 0 ? count - 1 : i
+        end
+      end
+
+      private def step_match(& : Int32 -> Int32) : Nil
+        query = @query || return
+        @content = @content.sub(@match_rendered, @match_string) unless @match_rendered.empty?
+        all = [] of {Int32, Int32}
+        pos = 0
+        while (m = query.match_at_byte_index(@content, pos))
+          all << {m.byte_begin(0), m.byte_end(0)}
+          pos = m.byte_end(0) > m.byte_begin(0) ? m.byte_end(0) : m.byte_end(0) + 1
+          break if pos > @content.bytesize
+        end
+        return if all.empty?
+        left, right = padding_of(@match_style)
+        @match_index = yield all.size
+        start, stop = all[@match_index]
+        bytes = @content.to_slice
+        lhs = String.new(bytes[0, start])
+        rhs = String.new(bytes[start..])
+        @match_string = String.new(bytes[start, stop - start])
+        inner = String.new(@match_string.to_slice[left, @match_string.bytesize - right - left])
+        @match_rendered = @match_highlight_style.render(inner)
+        @content = lhs + rhs.sub(@match_string, @match_rendered)
+
+        wrapped = Pager.soft_wrap(@content, @max_width, @soft_wrap)
+        if index = wrapped.byte_index(@match_rendered)
+          line = String.new(wrapped.to_slice[0, index]).count('\n')
+          if line > @viewport.y_offset - 1 + @viewport.visible_lines.size - 1 || line < @viewport.y_offset
+            @viewport.y_offset = line
+          end
+        end
+      end
+
+      # Returns the byte lengths of the style codes *style* puts before and after its text.
+      private def padding_of(style : Style) : {Int32, Int32}
+        rendered = style.render(" ")
+        before = rendered.byte_index(" ") || 0
+        {before, rendered.bytesize - 1 - before}
+      end
+    end
+
+    # Returns *text* with lines wider than *max_width* cut into pieces when *soft_wrap* is on.
+    def self.soft_wrap(text : String, max_width : Int32, soft_wrap : Bool) : String
+      String.build do |io|
+        text.split('\n').each do |line|
+          w = Ansi.width(line)
+          if soft_wrap && w > max_width
+            idx = 0
+            while w > idx
+              io << Ansi.cut(line, idx, max_width + idx) << '\n'
+              idx += max_width
+            end
+          else
+            io << line << '\n'
+          end
+        end
+      end
+    end
+  end
+end

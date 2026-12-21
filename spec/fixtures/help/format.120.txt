@@ -1,0 +1,15 @@
+Usage: gum format [<template> ...] [flags]
+
+Format a string using a template
+
+Arguments:
+  [<template> ...]    Template string to format (can also be provided via stdin)
+
+Flags:
+  -h, --help               Show context-sensitive help.
+  -v, --version            Print the version number
+
+      --theme="pink"       Glamour theme to use for markdown formatting ($GUM_FORMAT_THEME)
+  -l, --language=""        Programming language to parse code ($GUM_FORMAT_LANGUAGE)
+      --[no-]strip-ansi    Strip ANSI sequences when reading from STDIN ($GUM_FORMAT_STRIP_ANSI)
+  -t, --type="markdown"    Format to use (markdown,template,code,emoji) ($GUM_FORMAT_TYPE)
