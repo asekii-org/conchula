@@ -23,6 +23,38 @@ module Gum::TUI
     end
   end
 
+  # A mouse button press or release, or a wheel turn, at a cell counted from 0; sent when the program tracks the
+  # mouse.
+  class MouseMsg < Msg
+    enum Button
+      None
+      Left
+      Middle
+      Right
+      WheelUp
+      WheelDown
+      WheelLeft
+      WheelRight
+    end
+
+    getter button : Button
+    getter x : Int32
+    getter y : Int32
+    getter? release : Bool
+    getter? shift : Bool
+    getter? alt : Bool
+    getter? ctrl : Bool
+
+    def initialize(@button : Button, @x : Int32, @y : Int32, *, @release = false, @shift = false, @alt = false,
+                   @ctrl = false)
+    end
+
+    # Returns whether the wheel turned.
+    def wheel? : Bool
+      button.wheel_up? || button.wheel_down? || button.wheel_left? || button.wheel_right?
+    end
+  end
+
   # The terminal's size, sent at start and on every resize.
   class ResizeMsg < Msg
     getter width : Int32
@@ -117,8 +149,13 @@ module Gum::TUI
     @done = false
     @tty : IO::FileDescriptor? = nil
 
+    MOUSE_ON  = "\e[?1000h\e[?1006h"
+    MOUSE_OFF = "\e[?1006l\e[?1000l"
+
+    # *mouse* reports button presses and the wheel as `MouseMsg`; the terminal then selects text only with shift
+    # held.
     def initialize(@model : Model, *, @timeout : Time::Span = Time::Span.zero, @output : IO::FileDescriptor = STDERR,
-                   @alt_screen : Bool = false, @input : Bool = true)
+                   @alt_screen : Bool = false, @input : Bool = true, @mouse : Bool = false)
     end
 
     # Sends *msg* to the model from another fiber.
@@ -133,6 +170,7 @@ module Gum::TUI
       begin
         tty.try(&.raw!)
         renderer.start
+        @output << MOUSE_ON if @mouse && tty
         Signal::WINCH.trap { send_size(@tty) }
         Signal::INT.trap { @channel.send(InterruptMsg.new) }
         Signal::TERM.trap { @channel.send(InterruptMsg.new) }
@@ -153,6 +191,7 @@ module Gum::TUI
         Signal::WINCH.reset
         Signal::INT.reset
         Signal::TERM.reset
+        @output << MOUSE_OFF if @mouse && tty
         renderer.stop(reason == :quit ? @model.view : "")
         @tty.try do |t|
           next if t.closed?

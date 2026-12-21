@@ -14,9 +14,15 @@ module Gum::Widgets
     property width : Int32 = 0
     property style : Style = Style.new
     property horizontal_step : Int32 = 6
+    # The lines one wheel notch scrolls.
+    property wheel_delta : Int32 = 3
     getter y_offset : Int32 = 0
     getter x_offset : Int32 = 0
     getter lines : Array(String) = [] of String
+    # Returns the prefix drawn before line *index* (counted from 0), fixed while the lines scroll sideways.
+    property gutter : Proc(Int32, String)? = nil
+    # The width of what `#gutter` returns.
+    property gutter_width : Int32 = 0
 
     @longest = 0
 
@@ -41,7 +47,22 @@ module Gum::Widgets
     end
 
     def x_offset=(n : Int32) : Nil
-      @x_offset = n.clamp(0, Math.max(0, @longest - @width))
+      @x_offset = n.clamp(0, max_x_offset)
+    end
+
+    # The largest `#x_offset`: the longest line's end at the right edge.
+    def max_x_offset : Int32
+      Math.max(0, @longest - (@gutter ? max_width - @gutter_width : @width))
+    end
+
+    # Scrolls to the start of the lines.
+    def goto_line_start : Nil
+      self.x_offset = 0
+    end
+
+    # Scrolls to the end of the longest line.
+    def goto_line_end : Nil
+      self.x_offset = max_x_offset
     end
 
     def max_y_offset : Int32
@@ -100,8 +121,12 @@ module Gum::Widgets
       self.y_offset = max_y_offset
     end
 
-    # Scrolls on the default viewport keys.
+    # Scrolls on the default viewport keys and the mouse wheel: shift turns the wheel sideways.
     def update(msg : TUI::Msg) : Nil
+      if msg.is_a?(TUI::MouseMsg)
+        wheel(msg) unless msg.release?
+        return
+      end
       case msg
       when PAGE_DOWN      then page_down
       when PAGE_UP        then page_up
@@ -114,12 +139,30 @@ module Gum::Widgets
       end
     end
 
-    # Returns the lines in view, cut to the width when any line is wider; a width of 0 cuts nothing.
+    private def wheel(msg : TUI::MouseMsg) : Nil
+      case msg.button
+      when .wheel_up?
+        msg.shift? ? (self.x_offset = @x_offset - @horizontal_step) : scroll_up(@wheel_delta)
+      when .wheel_down?
+        msg.shift? ? (self.x_offset = @x_offset + @horizontal_step) : scroll_down(@wheel_delta)
+      when .wheel_left?  then self.x_offset = @x_offset - @horizontal_step
+      when .wheel_right? then self.x_offset = @x_offset + @horizontal_step
+      end
+    end
+
+    # Returns the lines in view, cut to the width when any line is wider and led by the gutter; a width of 0 cuts
+    # nothing.
     def visible_lines : Array(String)
       rows = max_height
       return [] of String if rows == 0
       top = Math.min(@y_offset, @lines.size)
       lines = @lines[top, Math.min(rows, @lines.size - top)]
+      if gutter = @gutter
+        cols = Math.max(0, max_width - @gutter_width)
+        return lines.map_with_index do |l, i|
+          gutter.call(top + i) + (@width == 0 ? l : Ansi.cut(l, @x_offset, @x_offset + cols))
+        end
+      end
       return lines if @width == 0
       cols = max_width
       return [] of String if cols == 0

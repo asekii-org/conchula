@@ -196,6 +196,21 @@ module Gum::TUI
       end
     end
 
+    # Decodes an SGR mouse report, `ESC [ < code ; x ; y M` (`m` on release), or returns nil for motion.
+    private def mouse(params : String, release : Bool) : MouseMsg?
+      code, x, y = params[1..].split(';').map(&.to_i?)
+      return nil unless code && x && y && code & 32 == 0
+      button = if code & 64 != 0
+                 {MouseMsg::Button::WheelUp, MouseMsg::Button::WheelDown,
+                  MouseMsg::Button::WheelLeft, MouseMsg::Button::WheelRight}[code & 3]
+               else
+                 {MouseMsg::Button::Left, MouseMsg::Button::Middle, MouseMsg::Button::Right, MouseMsg::Button::None}[code & 3]
+               end
+      MouseMsg.new(button, x - 1, y - 1, release: release, shift: code & 4 != 0, alt: code & 8 != 0, ctrl: code & 16 != 0)
+    rescue IndexError
+      nil
+    end
+
     private def parse_csi(buf : Bytes, i : Int32, msgs : Array(Msg), flush : Bool) : Int32
       j = i + 2
       while j < buf.size && (0x20..0x3f).includes?(buf[j])
@@ -211,6 +226,10 @@ module Gum::TUI
 
       if final == '~' && params == "200"
         @paste = String::Builder.new
+        return len
+      end
+      if params.starts_with?('<') && final.in?('M', 'm')
+        mouse(params, final == 'm').try { |m| msgs << m }
         return len
       end
       return len if params.starts_with?('<') || params.starts_with?('?') || params.starts_with?('>')
