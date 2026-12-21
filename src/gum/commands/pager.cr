@@ -1,14 +1,19 @@
+require "compress/gzip"
+
 module Gum::Commands
   # `gum pager`: scrolls through text with line numbers and regex search.
   #
-  # Content that reads as a document (`Markdown.document?`) is rendered in the theme `GUM_FORMAT_THEME` names
-  # (`pink` by default), wrapped to the pager's width and rendered again when the width changes.
+  # A *content* argument naming a file shows that file, gunzipped when its name ends in `.gz`. Content that
+  # reads as a document (`Markdown.document?`) is rendered in the theme `GUM_FORMAT_THEME` names (`pink` by
+  # default), wrapped to the pager's width and rendered again when the width changes.
   module Pager
     def self.run(v : CLI::Values) : Nil
       content = v.string("content")
       if content.empty?
         text = Stdin.read || raise Error.new("unable to read stdin")
         raise Error.new("provide some content to display") if text.empty?
+        content = text.gsub(/.\x08/, "")
+      elsif text = file(content)
         content = text.gsub(/.\x08/, "")
       end
       style = v.style
@@ -19,6 +24,22 @@ module Gum::Commands
         soft_wrap: v.bool("soft-wrap"), match_style: v.style("match."),
         match_highlight_style: v.style("match-highlight."))
       TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: true).run
+    end
+
+    # Returns the text of the file *path* names, gunzipped when it ends in `.gz`, or nil when *path* names no
+    # file.
+    #
+    # Raises `Error` when the file cannot be read.
+    def self.file(path : String) : String?
+      return nil if path.includes?('\n') || !File.file?(path)
+      text = File.open(path) do |f|
+        path.ends_with?(".gz") ? Compress::Gzip::Reader.open(f, &.gets_to_end) : f.gets_to_end
+      end
+      text.valid_encoding? ? text : text.scrub
+    rescue e : File::Error
+      raise Error.new("unable to read #{path}: #{e.os_error.try(&.message.try(&.downcase)) || e.message}")
+    rescue e : IO::Error | Compress::Gzip::Error
+      raise Error.new("unable to read #{path}: #{path.ends_with?(".gz") ? "invalid gzip data" : e.message}")
     end
 
     # Returns a renderer of *content* at a given width when it reads as a document, else nil.
