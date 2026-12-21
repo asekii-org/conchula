@@ -197,6 +197,18 @@ describe Gum::Commands::Pager::Model do
     press(model, "enter").should_not be_nil
   end
 
+  it "completes commands and shows what they take" do
+    model = pager_model(CODE_DOC, rendered: true)
+    press(model, ":", "c", "o", "tab")
+    screen(model).should contain(":code ")
+    screen(model).should contain("code [wrap|cut|scroll|box]")
+    press(model, "s", "tab")
+    screen(model).should contain(":code scroll ")
+    press(model, "esc", ":")
+    type(model, "nope")
+    screen(model).should contain("unknown command: nope")
+  end
+
   it "goes to content lines past wrapped ones" do
     model = pager_model("short\n" + "long " * 20 + "\nthird\nfourth\n")
     press(model, "3", "g", "x")
@@ -265,5 +277,37 @@ describe "Gum::Commands::Pager.byte_at" do
     Gum::Commands::Pager.byte_at("a界b", 2).should eq(1)
     Gum::Commands::Pager.byte_at("a界b", 3).should eq(4)
     Gum::Commands::Pager.byte_at("a界b", 9).should eq(5)
+  end
+end
+
+describe Gum::Commands::Pager::CommandTable do
+  table = Gum::Commands::Pager::CommandTable.new
+  ran = [] of Array(String)
+  record_run = ->(args : Array(String)) : Gum::TUI::Cmd? { ran << args; nil }
+  table << Gum::Commands::Pager::CommandSpec.new("fold", "[box|full]", "fold", record_run, choices: %w(box full))
+  table << Gum::Commands::Pager::CommandSpec.new("full", "", "full", record_run)
+  table << Gum::Commands::Pager::CommandSpec.new("quit", "", "quit", record_run, aliases: %w(q))
+
+  it "runs a command by name or alias with its arguments" do
+    ran.clear
+    table.run("fold box 3")
+    table.run("q")
+    ran.should eq([["box", "3"], [] of String])
+    expect_raises(Gum::Commands::Pager::CommandError, "unknown command: nope") { table.run("nope") }
+  end
+
+  it "completes names and choices as far as they agree" do
+    table.complete("f").should eq("f")
+    table.complete("fo").should eq("fold ")
+    table.complete("fold f").should eq("fold full ")
+    table.complete("q").should eq("quit ")
+    table.complete("fold box 3").should eq("fold box 3")
+  end
+
+  it "hints at the commands and choices left" do
+    table.hint("f").should eq("fold full")
+    table.hint("fol").should eq("fold [box|full] — fold")
+    table.hint("fold b").should eq("box")
+    table.hint("x").should eq("no command starts with x")
   end
 end

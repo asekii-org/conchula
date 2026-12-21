@@ -2,6 +2,7 @@ require "compress/gzip"
 require "calamus"
 require "./pager/keymap"
 require "./pager/screen"
+require "./pager/commands"
 
 module Gum::Commands
   # `gum pager`: moves through text with Kakoune's keys: selections, regex search and text objects on a buffer that
@@ -114,6 +115,7 @@ module Gum::Commands
     class Model < TUI::Model
       CONFIRM = Widgets::Binding.new(%w(enter), "enter", "confirm")
       CANCEL  = Widgets::Binding.new(%w(ctrl+c ctrl+d esc), "esc", "cancel")
+      COMPLETE = Widgets::Binding.new(%w(tab), "tab", "complete")
       ABORT   = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "abort")
       CLOSE   = Widgets::Binding.new(%w(f1 q esc), "f1", "close")
       # The keys that scroll the help pane.
@@ -202,6 +204,8 @@ module Gum::Commands
       property extra_objects = {} of Char => Proc(Bool, Range(Int32, Int32)?)
       # Sections the help pane lists after the pager's own: a title, then key and description pairs.
       property extra_help = [] of {String, Array({String, String})}
+      # The commands the `:` prompt runs; others can add theirs or replace the pager's.
+      getter commands = CommandTable.new
       # The keys the footer lists.
       property footer_keys : Array(Widgets::Binding) = FOOTER
       # Ranges of content lines, from 0, that show in a box of at most `#fold_height` rows scrolling with the
@@ -217,6 +221,7 @@ module Gum::Commands
                      @show_line_numbers : Bool, @line_number_style : Style, @soft_wrap : Bool, @match_style : Style,
                      @match_highlight_style : Style, @code_mode : CodeMode = CodeMode::Wrap)
         @view = @editor.open_view(@editor.buffers.create("pager0", "", read_only: true, undo_enabled: false))
+        add_commands
       end
 
       def init : TUI::Cmd?
@@ -330,7 +335,12 @@ module Gum::Commands
       end
 
       private def footer : String
-        return " " + @input.view if @prompt
+        if prompt = @prompt
+          line = " " + @input.view
+          return line unless prompt.prompt?
+          hint = Style.new.faint.render(@commands.hint(@input.value))
+          return Ansi.truncate(line + "   " + hint, Math.max(@term_width, 0))
+        end
         if message = @message
           return " " + @match_style.render(message)
         end
@@ -348,7 +358,8 @@ module Gum::Commands
         own = SECTIONS.map do |(title, entries)|
           {title, entries.reject(&.label.empty?).map { |e| {e.label, help_text(e)} }}
         end
-        sections = (own + @extra_help).map do |(title, pairs)|
+        commands = {"Commands (:)", @commands.help_rows}
+        sections = (own + [commands] + @extra_help).map do |(title, pairs)|
           width = pairs.max_of? { |(label, _)| Ansi.width(label) } || 0
           [title_style.render(title)] + pairs.map do |(label, help)|
             key_style.render(label.ljust(width)) + "  " + text_style.render(help)
@@ -499,6 +510,11 @@ module Gum::Commands
           return finish_prompt(cmd, @input.value, @prompt_count) if cmd
         when CANCEL
           @prompt = nil
+        when COMPLETE
+          if @prompt.try(&.prompt?)
+            @input.value = @commands.complete(@input.value)
+            @input.pos = @input.value.size
+          end
         else
           return @input.update(msg)
         end
@@ -526,30 +542,44 @@ module Gum::Commands
         nil
       end
 
-      # Runs the pager command *line*: `q`, `wrap`, `raw`, `code [wrap|cut|scroll|box]`, `help` or a line number.
+      # Runs the command *line*, reporting what goes wrong in the footer.
       private def execute(line : String) : TUI::Cmd?
-        words = line.split
-        name = words[0]? || return nil
-        case name
-        when "q", "quit" then return TUI::QUIT
-        when "wrap"      then command(Command::Wrap, 0)
-        when "raw"       then command(Command::Raw, 0)
-        when "help"      then command(Command::Help, 0)
-        when "code"
-          if arg = words[1]?
-            mode = CodeMode.parse?(arg) || (@message = "unknown code block mode: #{arg}"; return nil)
-            relayout { @code_mode = mode }
-          else
-            command(Command::CodeMode, 0)
-          end
-        else
-          if n = name.to_i?
-            run(Calamus::Actions::GotoLine.new(row_of(n)))
-          else
-            @message = "unknown command: #{name}"
-          end
-        end
+        @commands.run(line)
+      rescue e : CommandError
+        @message = e.message
         nil
+      end
+
+      # Adds the pager's own commands: `quit`, `wrap`, `raw`, `code`, `help`, and a line number to go to.
+      private def add_commands : Nil
+        @commands << CommandSpec.new("quit", "", "quit", ->(_args : Array(String)) : TUI::Cmd? { TUI::QUIT },
+          aliases: %w(q))
+        @commands << CommandSpec.new("wrap", "", "toggle soft wrapping", ->(_args : Array(String)) : TUI::Cmd? {
+          command(Command::Wrap, 0)
+        })
+        @commands << CommandSpec.new("raw", "", "toggle the rendered view", ->(_args : Array(String)) : TUI::Cmd? {
+          command(Command::Raw, 0)
+        })
+        modes = CodeMode.values.map(&.to_s.downcase)
+        @commands << CommandSpec.new("code", "[#{modes.join('|')}]", "show code blocks so, or the next way",
+          ->(args : Array(String)) : TUI::Cmd? {
+            if arg = args.first?
+              mode = CodeMode.parse?(arg) || raise CommandError.new("unknown code block mode: #{arg}")
+              relayout { @code_mode = mode }
+              @message = "code blocks: #{arg.downcase}"
+              nil
+            else
+              command(Command::CodeMode, 0)
+            end
+          }, choices: modes)
+        @commands << CommandSpec.new("help", "", "show every key and command", ->(_args : Array(String)) : TUI::Cmd? {
+          command(Command::Help, 0)
+        })
+        @commands.fallback = ->(name : String, _args : Array(String)) : TUI::Cmd? {
+          n = name.to_i? || raise CommandError.new("unknown command: #{name}")
+          run(Calamus::Actions::GotoLine.new(row_of(n)))
+          nil
+        }
       end
 
       private def yank : TUI::Cmd
