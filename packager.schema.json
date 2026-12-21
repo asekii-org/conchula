@@ -1,0 +1,155 @@
+{
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "Optional JSON Schema document used by editors",
+      "format": "uri-reference"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "description": "Package name used in artifact filenames"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._+-]*$",
+      "description": "Package version used in artifact filenames"
+    },
+    "description": {
+      "type": "string"
+    },
+    "license": {
+      "type": "string"
+    },
+    "formats": {
+      "type": "array",
+      "description": "Artifact formats to build",
+      "items": {
+        "type": "string",
+        "enum": [
+          "tar.gz",
+          "zip",
+          "run"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "files": {
+      "type": "array",
+      "description": "Project-relative source glob patterns",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "excludes": {
+      "type": "array",
+      "description": "Project-relative glob patterns to omit",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "entrypoint": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string"
+        }
+      ],
+      "description": "Optional selected executable used as the application entrypoint"
+    },
+    "dependencies": {
+      "type": "object",
+      "properties": {
+        "bundle": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Project-local dependency file or directory"
+              },
+              "destination": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Clean relative package destination"
+              }
+            },
+            "required": [
+              "source",
+              "destination"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "installer": {
+      "type": "object",
+      "properties": {
+        "prefix": {
+          "type": "string",
+          "pattern": "^/",
+          "description": "Absolute default installation prefix"
+        }
+      },
+      "additionalProperties": false
+    },
+    "actions": {
+      "type": "object",
+      "properties": {
+        "pre-packaging": {
+          "type": "array",
+          "description": "Argument-array commands run before file collection",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          }
+        },
+        "post-packaging": {
+          "type": "array",
+          "description": "Argument-array commands run after artifacts and checksums",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "name",
+    "version"
+  ],
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Packager manifest",
+  "additionalProperties": false
+}
