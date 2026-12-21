@@ -930,10 +930,17 @@ module Gum::Commands
         size = @plain.size
         key = @row_lines[line]?
         basis = {@rendered, @rendered && @soft_wrap, @rendered ? cols : 0}
+        # Where the selections and the top of the view are in the content, to put them back.
+        spots = @view.selections.map { |sel| {spot(sel.anchor), spot(sel.cursor)} }
+        main = @view.selections.main_index
+        top_row = @screen[@top..]?.try(&.find(&.line.>=(0)))
+        top_spot = top_row.try { |r| spot(Calamus::Coord.new(r.line)) }
+        top_gap = top_row ? (@screen_of_line[top_row.line]? || @top) - @top : 0
         yield
         return if @term_width == 0
         lay_out
-        target = if key && basis == {@rendered, @rendered && @soft_wrap, @rendered ? cols : 0}
+        same = basis == {@rendered, @rendered && @soft_wrap, @rendered ? cols : 0}
+        target = if key && same
                    row_of(key + 1)
                  elsif size > 0
                    (line.to_f * @plain.size / size).round.to_i
@@ -944,10 +951,37 @@ module Gum::Commands
         @view.buffer = new_buffer
         @editor.buffers.delete(old)
         target = target.clamp(0, Math.max(@plain.size - 1, 0))
-        guard { select_only(Calamus::Selection.new(Calamus::Coord.new(target))) }
-        @top = 0
-        @x = 0
+        if same && !@plain.empty? && spots.all? { |(a, c)| a && c } && top_spot
+          kept = spots.map { |(a, c)| Calamus::Selection.new(place(a.not_nil!), place(c.not_nil!)) }
+          guard { @view.selections = Calamus::SelectionList.new(@view.buffer, kept, main_index: main.clamp(0, kept.size - 1)) }
+          build_screen
+          @top = ((@screen_of_line[place(top_spot).line.to_i]? || 0) - top_gap).clamp(0, max_top)
+        else
+          guard { select_only(Calamus::Selection.new(Calamus::Coord.new(target))) }
+          @top = 0
+          @x = 0
+        end
         follow
+      end
+
+      # Returns *coord* as its content line, its row in that line and its byte column.
+      private def spot(coord : Calamus::Coord) : {Int32, Int32, Int32}?
+        row = coord.line.to_i
+        line = @row_lines[row]? || return nil
+        {line, row - row_of(line + 1), coord.column.to_i}
+      end
+
+      # Returns the buffer position of *spot*, kept within the text the content line now has.
+      private def place(spot : {Int32, Int32, Int32}) : Calamus::Coord
+        line, offset, column = spot
+        first = row_of(line + 1)
+        row = (first + offset).clamp(first, Math.max(last_row_of(line), first)).clamp(0, @plain.size - 1)
+        text = @plain[row]
+        column = column.clamp(0, text.bytesize)
+        while column > 0 && column < text.bytesize && (text.byte_at(column) & 0xC0) == 0x80
+          column -= 1
+        end
+        Calamus::Coord.new(row, column)
       end
 
       private def new_buffer : Calamus::Buffer

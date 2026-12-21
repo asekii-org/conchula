@@ -275,3 +275,28 @@ describe "Gum::Commands::Shell::Model prompt" do
     view.should contain("> do echo $i")
   end
 end
+
+describe "Gum::Commands::Shell::Model while a command runs" do
+  it "keeps a selection through output and ticks" do
+    model = shell_model(Shell::FoldPolicy::None)
+    run_line(model, "echo first")
+    model.area.value = "sleep 2"
+    channel = Channel(Gum::TUI::Msg).new(64)
+    launch(channel, press(model, "enter"))
+    press(model, "esc", "ctrl+p", "alt+a", "o")
+    before = model.output.selected
+    before.first.should contain("echo first")
+    model.update(Shell::TickMsg.new(model.job.not_nil!.id))
+    model.output.selected.should eq(before)
+    model.job.not_nil!.session.signal(Signal::INT)
+    deadline = Time.instant + 5.seconds
+    while model.job
+      select
+      when msg = channel.receive
+        launch(channel, model.update(msg))
+      when timeout(deadline - Time.instant)
+        fail "sleep did not end"
+      end
+    end
+  end
+end

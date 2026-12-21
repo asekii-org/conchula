@@ -710,7 +710,7 @@ module Gum::Commands
             refresh
             goto_block(index)
           when .fold_all?
-            fold = block.fold.succ
+            fold = next_fold(block.fold)
             @blocks.each do |b|
               b.fold = fold
               b.folded_by_hand = true
@@ -772,7 +772,11 @@ module Gum::Commands
       end
 
       private def pane_quit(leaf : TUI::Leaf, interrupted : Bool) : TUI::Cmd?
-        return TUI::QUIT if leaf.name == "output" && !interrupted
+        if leaf.name == "output" && !interrupted
+          return TUI::QUIT unless @job
+          @output.message = "a command is still running: ctrl+c interrupts it"
+          return nil
+        end
         @panes.focus(@panes["prompt"])
       end
 
@@ -805,7 +809,7 @@ module Gum::Commands
 
       private def update_hint : Nil
         @prompt.hint = if search = @search
-                         "history search: #{search[0]} • ctrl+r older • esc cancel"
+                         "history holding \"#{search[0]}\" • ctrl+r older • esc back to it"
                        elsif block = running
                          "input goes to #{block.command.lines.first? || ""} • ctrl+c interrupt • ctrl+d end input"
                        else
@@ -917,8 +921,7 @@ module Gum::Commands
 
       private def add_block(command : String) : Block
         @ids += 1
-        fold = @fold.none? ? Fold::Full : Fold::Box
-        block = Block.new(@ids, command, fold, @limit)
+        block = Block.new(@ids, command, @fold.none? ? Fold::Full : boxed, @limit)
         @blocks << block
         block
       end
@@ -927,15 +930,26 @@ module Gum::Commands
       private def settle(block : Block) : Nil
         return if block.folded_by_hand?
         block.fold = case @fold
-                     in .auto? then block.failed? ? Fold::Full : Fold::Box
-                     in .all?  then Fold::Box
+                     in .auto? then block.failed? ? Fold::Full : boxed
+                     in .all?  then boxed
                      in .none? then Fold::Full
                      end
       end
 
       private def cycle(block : Block) : Nil
-        block.fold = block.fold.succ
+        block.fold = next_fold(block.fold)
         block.folded_by_hand = true
+      end
+
+      # Returns the fold after *fold*, past `Fold::Box` when output has no box.
+      private def next_fold(fold : Fold) : Fold
+        fold = fold.succ
+        fold.box? && @block_height <= 0 ? fold.succ : fold
+      end
+
+      # Returns the fold of long output: a box, or whole when output has no box.
+      private def boxed : Fold
+        @block_height > 0 ? Fold::Box : Fold::Full
       end
 
       # Drops the blocks, all but a running one.
