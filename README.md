@@ -37,6 +37,7 @@ Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard a
 | `session run\|start\|stop` | Show the gum commands of a script in panes, beside its output |
 | `shell` | Run commands from a prompt line with their output in a pager |
 | `spin` | Display spinner while running a command |
+| `term` | Run a program on a terminal in gum's screen or a session pane (`gum term -- htop`) |
 | `style` | Apply coloring, borders, spacing to text |
 | `table` | Render a table of data |
 | `write` | Prompt for long-form text |
@@ -78,18 +79,19 @@ gum session stop
 - ctrl+c aborts the gum command of the focused pane (status 130), or interrupts the script when the pane runs none. A session started with `start` ends with `stop` or with the shell that started it.
 - A command that only draws, such as `spin`, leaves the focus where it is. The log terminal takes the log pane's size.
 - Inside a session, `gum` sends its arguments, pane, working directory, environment and its stdin, stdout and stderr over the session socket, and the server runs the command in a pane; `gum` exits with its status. Calling `gum-service` directly skips the session.
-- Commands that hand over the terminal, such as `write` opening `$EDITOR` or `shell` running a `!` line, cannot do so in a pane.
+- A pane whose name starts with `term` runs `$SHELL` on a terminal while no gum command uses it, so `row(log, term:50%)` puts a shell beside the log; the gum commands run there draw in the session's panes. ctrl+c goes to the shell.
+- `gum term -- htop` runs a program on a terminal in its pane, as `gum term` without a session does on the whole screen, and exits with its status. A command that hands over the terminal, such as `write` opening `$EDITOR`, runs that program on a terminal in its pane too.
 
 ### Shell
 
-`gum shell` runs each command line from a prompt in `$SHELL` on a pseudo-terminal and shows it as a block in a pager above the prompt.
+`gum shell` runs each command line from a prompt in `$SHELL` on a pseudo-terminal and shows it as a block in a pager above the prompt, in one box (`--border`, `rounded` by default; `none` drops it) whose top edge shows the working directory and whose bottom edge the keys.
 
 - **Blocks.** A header shows ✓, ✗ or ⋯ (running), `#n`, the exit code or signal, how long it took and the command; the output follows, colours kept. Output longer than `--block-height` lines (15, `0` for no box) sits in a box that shows its end and scrolls. `--fold auto` (the default) boxes output but shows a failed command's whole, `all` boxes every block and `none` none.
 - **Prompt.** It grows to `--max-lines` lines (10). Enter runs the text, or goes on to a new line while it reads as unfinished (a trailing `\`, `|` or `&&`, an open quote, bracket, `if`, loop, `case`, `{` or heredoc); enter on an empty last line runs it as it is. alt+enter or ctrl+j adds a line, ctrl+w toggles wrapping, `up`/`down` on the first or last line walk the history in `$XDG_STATE_HOME/gum/shell_history`, and ctrl+r brings back the latest entry holding the text typed so far (again for older ones, esc for the text). alt+up/alt+down and shift+pgup/shift+pgdown move through the output, ctrl+o folds the last block, ctrl+c interrupts the running command, and ctrl+d on an empty prompt quits.
 - **Output.** esc moves there; the pager's keys work, and `ctrl+n`/`ctrl+p` move between commands, `o` folds one (box, whole, header only), `O` folds all, `r` runs it again, `R` puts it in the prompt, `d` drops it, and `alt+i o`/`alt+a o` select a command's output or all of it. `i`, `a` or esc go back to the prompt and `q` quits. A click on a header folds the block, a double click puts its command in the prompt.
 - **Commands.** `/` on an empty prompt takes a command instead (`//` types a `/`): `fold [box|full|header] [n|all]`, `clear`, `drop [n]`, `rerun [n]`, `recall [n]`, `history [text]`, `help`, `quit` and the pager's `wrap`. `n` is the `#n` a header shows; without one a command acts on the block at the output's cursor, or the last block from the prompt. `tab` completes, the hint line lists what fits, `up`/`down` walk the commands taken, and backspace on an empty line or esc go back. While a command runs, `/` goes to it as input. The output's `:` prompt takes the same commands.
-- **Builtins.** `cd`, `export` and `unset` are built in; `clear`, `history` and `exit` run as programs. A line starting with `!` runs full screen, for editors and other gum commands.
-- **Limits.** Output that moves the cursor, other than `\r` progress lines, is not emulated.
+- **Builtins.** `cd`, `export` and `unset` are built in; `clear`, `history` and `exit` run as programs. A line starting with `!` runs on a terminal in place of the output, for editors, pagers, `top` and other gum commands; its block keeps the text the terminal showed last. `ctrl+space j` moves to the prompt while it runs and `ctrl+space k` back.
+- **Limits.** A block keeps colours, `\r` progress lines and backspaces; output that moves the cursor needs a `!` line.
 
 ### Examples
 
@@ -110,7 +112,7 @@ some from a list and runs them with the gum you just built.
 - `pager` opens the file its argument names, gunzipping `.gz` files such as man pages; an argument naming no file is shown as text, as in gum.
 - `pager` renders content that reads as a document (Markdown, reStructuredText, a man page or AsciiDoc) in the theme `GUM_FORMAT_THEME` names, `pink` by default, wrapped to its width and reflowed on resize; search runs over the rendered text. Markdown counts when it shows a closed code fence, a table, or two kinds of other construct (headings, lists, links, emphasis, code spans). Text with escape sequences (such as `gum format` output), HTML, scripts, JSON, diffs, source code, configuration and logs is shown as is.
 - `choose` and `filter` take `--quiet-empty` (`GUM_CHOOSE_QUIET_EMPTY`, `GUM_FILTER_QUIET_EMPTY`): leaving without a choice exits 1 without the "nothing selected" message. It comes from gum's main branch, after 2.0.2.
-- `shell` and `session` are new; gum 2.0.2 runs one command on the whole terminal at a time.
+- `shell`, `session` and `term` are new; gum 2.0.2 runs one command on the whole terminal at a time. The terminals run on [termutil](https://github.com/asekii-org/termutil)'s emulator and [xpty](https://github.com/shpeckman/xpty)'s pseudo-terminals.
 - `format` renders Markdown in glamour's themes but reads it with docutil: HTML blocks and inline HTML, link reference definitions, definition lists and footnotes show as plain text.
 - Code is highlighted by tree-sitter grammars mapped onto chroma's token types, so some tokens get other colors than chroma's lexers give them; a language without an installed grammar is plain text.
 
