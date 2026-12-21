@@ -157,6 +157,18 @@ module Gum
       .flag("timeout", :duration, "Timeout until command exits", default: "0s", env: "GUM_PAGER_TIMEOUT")
       .styles("help.", "GUM_PAGER_HELP_", {"foreground" => "241"})
 
+    app.command("shell", "Run commands from a prompt line with their output in a pager") { |v| Commands::Shell.run(v) }
+      .flag("shell", :string, "Shell that runs each command (default $SHELL)", default: "", env: "GUM_SHELL_SHELL")
+      .flag("prompt", :string, "Prompt to display", default: "> ", env: "GUM_SHELL_PROMPT")
+      .styles("prompt.", "GUM_SHELL_PROMPT_", {"foreground" => "212"})
+      .flag("placeholder", :string, "Placeholder value", default: "Type a command, ! for a full screen one", env: "GUM_SHELL_PLACEHOLDER")
+      .flag("history", :string, "History file (- for none)", default: "", env: "GUM_SHELL_HISTORY")
+      .flag("scrollback", :int, "Output lines to keep", default: "10000", env: "GUM_SHELL_SCROLLBACK")
+      .styles("command.", "GUM_SHELL_COMMAND_", {"foreground" => "212", "bold" => "true"})
+      .styles("status.", "GUM_SHELL_STATUS_", {"foreground" => "241"})
+      .styles("match.", "GUM_SHELL_MATCH_", {"foreground" => "212", "bold" => "true"})
+      .styles("match-highlight.", "GUM_SHELL_MATCH_HIGH_", {"foreground" => "235", "background" => "225", "bold" => "true"})
+
     app.command("spin", "Display spinner while running a command") { |v| Commands::Spin.run(v) }
       .arg("command", :strings, "Command to run")
       .flag("show-output", :bool, "Show or pipe output of command during execution (shows both STDOUT and STDERR)", default: "false", env: "GUM_SPIN_SHOW_OUTPUT")

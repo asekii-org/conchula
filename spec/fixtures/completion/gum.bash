@@ -760,6 +760,53 @@ _gum_pager()
     noun_aliases=()
 }
 
+_gum_shell()
+{
+    last_command="gum_shell"
+
+    command_aliases=()
+
+    commands=()
+
+    flags=()
+    two_word_flags=()
+    local_nonpersistent_flags=()
+    flags_with_completion=()
+    flags_completion=()
+
+    flags+=("--shell=")
+    two_word_flags+=("--shell")
+    flags+=("--prompt=")
+    two_word_flags+=("--prompt")
+    flags+=("--prompt.foreground=")
+    two_word_flags+=("--prompt.foreground")
+    flags+=("--prompt.background=")
+    two_word_flags+=("--prompt.background")
+    flags+=("--placeholder=")
+    two_word_flags+=("--placeholder")
+    flags+=("--history=")
+    two_word_flags+=("--history")
+    flags+=("--scrollback")
+    flags+=("--command.foreground=")
+    two_word_flags+=("--command.foreground")
+    flags+=("--command.background=")
+    two_word_flags+=("--command.background")
+    flags+=("--status.foreground=")
+    two_word_flags+=("--status.foreground")
+    flags+=("--status.background=")
+    two_word_flags+=("--status.background")
+    flags+=("--match.foreground=")
+    two_word_flags+=("--match.foreground")
+    flags+=("--match.background=")
+    two_word_flags+=("--match.background")
+    flags+=("--match-highlight.foreground=")
+    two_word_flags+=("--match-highlight.foreground")
+    flags+=("--match-highlight.background=")
+    two_word_flags+=("--match-highlight.background")
+
+    noun_aliases=()
+}
+
 _gum_spin()
 {
     last_command="gum_spin"
@@ -1076,6 +1123,7 @@ _gum_root_command()
     commands+=("input")
     commands+=("join")
     commands+=("pager")
+    commands+=("shell")
     commands+=("spin")
     commands+=("style")
     commands+=("table")

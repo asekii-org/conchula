@@ -19,9 +19,20 @@ module Gum::Term
       if LibPty.openpty(out m, out s, nil, nil, pointerof(ws)) != 0
         raise Error.new("could not open pty: #{Errno.value.message}")
       end
+      # Without blocking, reading the master in a fiber leaves the other fibers running.
+      IO::FileDescriptor.set_blocking(m, false)
       @master = IO::FileDescriptor.new(m)
       @slave = IO::FileDescriptor.new(s)
       @master.close_on_exec = true
+      @slave.close_on_exec = true
+    end
+
+    # Tells the programs on the terminal that it is now *cols* by *rows*.
+    def resize(cols : Int32, rows : Int32) : Nil
+      ws = LibTerm::Winsize.new
+      ws.col = cols.to_u16
+      ws.row = rows.to_u16
+      LibTerm.ioctl(@master.fd, LibPty::TIOCSWINSZ, pointerof(ws))
     end
 
     # Opens a pseudo-terminal the size of the terminal on *io*, or nil when *io* is no terminal.
