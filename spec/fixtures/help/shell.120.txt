@@ -16,10 +16,13 @@ Flags:
       --block-height=15     Height of a command's output box (0 for none) ($GUM_SHELL_BLOCK_HEIGHT)
       --fold="auto"         How command output starts: auto boxes it but shows failures whole, all boxes every block,
                             none boxes nothing ($GUM_SHELL_FOLD)
+      --border="rounded"    Box around the shell ($GUM_SHELL_BORDER)
 
 Style Flags
   --prompt.foreground="212"             Foreground Color ($GUM_SHELL_PROMPT_FOREGROUND)
   --prompt.background=""                Background Color ($GUM_SHELL_PROMPT_BACKGROUND)
+  --border.foreground="240"             Foreground Color ($GUM_SHELL_BORDER_FOREGROUND)
+  --border.background=""                Background Color ($GUM_SHELL_BORDER_BACKGROUND)
   --command.foreground="212"            Foreground Color ($GUM_SHELL_COMMAND_FOREGROUND)
   --command.background=""               Background Color ($GUM_SHELL_COMMAND_BACKGROUND)
   --status.foreground="241"             Foreground Color ($GUM_SHELL_STATUS_FOREGROUND)

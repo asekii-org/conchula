@@ -186,6 +186,9 @@ module Gum
       .flag("block-height", :int, "Height of a command's output box (0 for none)", default: "15", env: "GUM_SHELL_BLOCK_HEIGHT")
       .flag("fold", :string, "How command output starts: auto boxes it but shows failures whole, all boxes every block, none boxes nothing", default: "auto",
         env: "GUM_SHELL_FOLD", choices: %w(auto all none))
+      .flag("border", :string, "Box around the shell", default: "rounded", env: "GUM_SHELL_BORDER",
+        choices: %w(rounded thick normal double hidden none))
+      .styles("border.", "GUM_SHELL_BORDER_", {"foreground" => "240"})
       .styles("command.", "GUM_SHELL_COMMAND_", {"foreground" => "212", "bold" => "true"})
       .styles("status.", "GUM_SHELL_STATUS_", {"foreground" => "241"})
       .styles("match.", "GUM_SHELL_MATCH_", {"foreground" => "212", "bold" => "true"})

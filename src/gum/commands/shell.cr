@@ -8,7 +8,8 @@ module Gum::Commands
         history_path: history_path(v.string("history")), scrollback: v.int("scrollback"),
         match_style: v.style("match."), match_highlight_style: v.style("match-highlight."),
         max_lines: v.int("max-lines"), block_height: v.int("block-height"),
-        fold: FoldPolicy.parse(v.string("fold")))
+        fold: FoldPolicy.parse(v.string("fold")), border: Border::NAMED[v.string("border")],
+        border_style: v.style("border."))
       TUI::Program.new(model, alt_screen: true, mouse: true, drag: true).run
     end
 
@@ -18,6 +19,13 @@ module Gum::Commands
       return path unless path.empty?
       state = ENV["XDG_STATE_HOME"]?.presence || Path.home.join(".local", "state").to_s
       File.join(state, "gum", "shell_history")
+    end
+
+    # Returns *dir* with the home directory as `~`.
+    def self.place(dir : String) : String
+      home = Path.home.to_s
+      return dir unless home.size > 1 && (dir == home || dir.starts_with?("#{home}/"))
+      "~#{dir[home.size..]}"
     end
 
     # Returns *span* as a short time: `12ms`, `1.2s` or `1m05s`.
@@ -367,10 +375,11 @@ module Gum::Commands
       end
     end
 
-    # The prompt: a text area that grows with its lines, over a line of hints.
+    # The prompt: a text area that grows with its lines, over a line of hints unless the shell's box shows them.
     class Prompt < TUI::Model
       getter area : Widgets::TextArea
       property hint = ""
+      property? hint_line = true
       @width = 0
 
       def initialize(@area : Widgets::TextArea, @hint_style : Style)
@@ -380,13 +389,14 @@ module Gum::Commands
         if msg.is_a?(TUI::ResizeMsg)
           @width = msg.width
           @area.width = msg.width
-          @area.height = Math.max(msg.height - 1, 1)
+          @area.height = Math.max(msg.height - (@hint_line ? 1 : 0), 1)
           return nil
         end
         @area.update(msg)
       end
 
       def view : String
+        return @area.view unless @hint_line
         @area.view + "\n" + Ansi.truncate(@hint_style.render(@hint), @width)
       end
 
@@ -500,7 +510,8 @@ module Gum::Commands
       def initialize(*, @shell : String, prompt : String, prompt_style : Style, @placeholder : String,
                      @command_style : Style, @status_style : Style, @history_path : String?, scrollback : Int32,
                      match_style : Style, match_highlight_style : Style, @max_lines : Int32 = 10,
-                     @block_height : Int32 = 15, @fold : FoldPolicy = FoldPolicy::Auto)
+                     @block_height : Int32 = 15, @fold : FoldPolicy = FoldPolicy::Auto,
+                     border : Border = Border::NONE, border_style : Style = Style.new)
         @limit = Math.max(scrollback, 1)
         @prompt_text = prompt
         @output = Pager::Model.new(Widgets::Viewport.new(0), "", Pager.renderer(""), rendered: false,
@@ -514,9 +525,13 @@ module Gum::Commands
           prompt: prompt_style)
         area.insert_newline = Widgets::Binding.new(%w(alt+enter ctrl+j))
         @prompt = Prompt.new(area, @status_style)
-        @panes = TUI::Panes.new(TUI.column(
+        @prompt.hint_line = border.none?
+        @box = TUI.column(
           TUI.pane("output", @output, closable: false),
-          TUI.pane("prompt", @prompt, TUI::Size.cells(2), closable: false)))
+          TUI.pane("prompt", @prompt, TUI::Size.cells(prompt_rows(1)), closable: false), frame: border)
+        @box.frame_style = border_style
+        @panes = TUI::Panes.new(@box)
+        @panes.divider_style = border_style unless border.none?
         @panes.focus(@panes["prompt"])
         @panes.on_quit { |leaf, interrupted| pane_quit(leaf, interrupted) }
         @output.footer_keys = FOOTER
@@ -963,13 +978,19 @@ module Gum::Commands
       # Sizes the prompt pane to its text, up to `--max-lines` lines, and the hint line.
       private def fit_prompt : TUI::Cmd?
         rows = area.rows.clamp(1, Math.max(@max_lines, 1))
-        cmd = @panes.resize_pane(@panes["prompt"], TUI::Size.cells(rows + 1))
+        cmd = @panes.resize_pane(@panes["prompt"], TUI::Size.cells(prompt_rows(rows)))
         resize_job if cmd
         cmd
       end
 
+      # Returns the height of the prompt pane for *rows* lines of text: one more for the hints unless the box shows
+      # them.
+      private def prompt_rows(rows : Int32) : Int32
+        @prompt.hint_line? ? rows + 1 : rows
+      end
+
       private def update_hint : Nil
-        @prompt.hint = if @command_mode
+        hint = if @command_mode
                          "tab complete • enter run • esc back   #{@output.commands.hint(area.value)}"
                        elsif search = @search
                          "history holding \"#{search[0]}\" • ctrl+r older • esc back to it"
@@ -978,6 +999,10 @@ module Gum::Commands
                        else
                          "enter run • alt+enter newline • / commands • esc output • ctrl+d exit"
                        end
+        @prompt.hint = hint
+        return unless @box.framed?
+        @box.caption = @status_style.render(hint)
+        @box.heading = Shell.place(Dir.current)
       end
 
       private def builtin(line : String, name : String, args : Array(String)) : TUI::Cmd?
