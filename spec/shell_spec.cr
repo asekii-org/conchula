@@ -300,3 +300,119 @@ describe "Gum::Commands::Shell::Model while a command runs" do
     end
   end
 end
+
+describe "Gum::Commands::Shell::Model / commands" do
+  it "takes a command after / on an empty prompt and goes back after it" do
+    model = shell_model
+    run_line(model, "echo one")
+    run_line(model, "echo two")
+    type(model, "/")
+    model.area.value.should eq("")
+    model.area.prompt.should eq("/ ")
+    type(model, "dr")
+    press(model, "tab")
+    model.area.value.should eq("drop ")
+    type(model, "#{model.blocks.first.id}")
+    press(model, "enter")
+    model.blocks.map(&.command).should eq(["echo two"])
+    model.area.prompt.should eq("> ")
+  end
+
+  it "types a / after //" do
+    model = shell_model
+    type(model, "//bin/true")
+    model.area.value.should eq("/bin/true")
+    model.area.prompt.should eq("> ")
+  end
+
+  it "leaves with esc or backspace on an empty line" do
+    model = shell_model
+    type(model, "/")
+    press(model, "backspace")
+    model.area.prompt.should eq("> ")
+    type(model, "/cl")
+    press(model, "esc")
+    model.area.prompt.should eq("> ")
+    model.area.value.should eq("")
+  end
+
+  it "folds the last command and lists the history" do
+    model = shell_model
+    run_line(model, "printf 'a\\nb\\nc\\nd\\ne\\n'")
+    type(model, "/fold header")
+    press(model, "enter")
+    model.blocks.last.fold.header?.should be_true
+    type(model, "/history printf")
+    press(model, "enter")
+    model.blocks.last.command.should eq("history printf")
+    model.blocks.last.slash?.should be_true
+    content(model).should contain("    1  printf 'a\\nb\\nc\\nd\\ne\\n'")
+  end
+
+  it "reports a command it does not know" do
+    model = shell_model
+    type(model, "/nope")
+    press(model, "enter")
+    model.output.view.should contain("unknown command: nope")
+  end
+
+  it "quits with /quit" do
+    model = shell_model
+    type(model, "/quit")
+    cmd = press(model, "enter").not_nil!
+    msgs = [] of Gum::TUI::Msg
+    channel = Channel(Gum::TUI::Msg).new(8)
+    launch(channel, cmd)
+    3.times do
+      select
+      when msg = channel.receive
+        msgs << msg
+      when timeout(200.milliseconds)
+        break
+      end
+    end
+    msgs.any?(Gum::TUI::QuitMsg).should be_true
+  end
+
+  it "clears a message when the next command runs" do
+    model = shell_model
+    type(model, "/nope")
+    press(model, "enter")
+    run_line(model, "echo x")
+    model.output.view.should_not contain("unknown command")
+  end
+
+  it "sends a / to a running command" do
+    model = shell_model
+    model.area.value = "head -n 1"
+    channel = Channel(Gum::TUI::Msg).new(64)
+    launch(channel, press(model, "enter"))
+    type(model, "/x")
+    model.area.prompt.should eq("> ")
+    launch(channel, press(model, "enter"))
+    deadline = Time.instant + 5.seconds
+    while model.job
+      select
+      when msg = channel.receive
+        launch(channel, model.update(msg))
+      when timeout(deadline - Time.instant)
+        fail "head did not end"
+      end
+    end
+    content(model).should contain("/x")
+  end
+
+  it "leaves out the pager's document views" do
+    model = shell_model
+    model.output.commands["raw"].should be_nil
+    model.output.commands["code"].should be_nil
+    model.output.commands["wrap"].should_not be_nil
+  end
+
+  it "runs exit as a shell command" do
+    model = shell_model
+    run_line(model, "exit 3")
+    model.blocks.last.failed?.should be_true
+    model.blocks.last.note.should eq("exit 3")
+  end
+end

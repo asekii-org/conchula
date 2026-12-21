@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.8.0] - 2026-12-21
+
+### Breaking
+
+- shell: take / commands at the shell prompt
+
 ## [0.7.0] - 2026-12-21
 
 ### Breaking
