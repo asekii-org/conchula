@@ -6,12 +6,13 @@ Arguments:
   [<content>]    Display content to scroll
 
 Flags:
-  -h, --help                 Show context-sensitive help.
-  -v, --version              Print the version number
+  -h, --help                  Show context-sensitive help.
+  -v, --version               Print the version number
 
-      --show-line-numbers    Show line numbers
-      --[no-]soft-wrap       Soft wrap lines
-      --timeout=0s           Timeout until command exits ($GUM_PAGER_TIMEOUT)
+      --show-line-numbers     Show line numbers
+      --[no-]soft-wrap        Soft wrap lines
+      --code-blocks="wrap"    How code lines wider than the pager show while wrapping ($GUM_PAGER_CODE_BLOCKS)
+      --timeout=0s            Timeout until command exits ($GUM_PAGER_TIMEOUT)
 
 Style Flags
   --foreground=""                       Foreground Color ($GUM_PAGER_FOREGROUND)
