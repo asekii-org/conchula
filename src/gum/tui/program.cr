@@ -139,6 +139,10 @@ module Gum::TUI
 
     # Returns the current frame.
     abstract def view : String
+
+    # Tells the model whether it gets the keys; a `Panes` calls it when focus moves.
+    def focused=(value : Bool) : Nil
+    end
   end
 
   # Runs a `Model` on the terminal: reads keys, redraws inline on *output* and stops on `QUIT`.
