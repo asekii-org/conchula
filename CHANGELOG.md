@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.12.4] - 2026-12-21
+
+### Fixed
+
+- file: show the cursor row and honor --height
+
 ## [0.12.3] - 2026-12-21
 
 ### Fixed
