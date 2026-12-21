@@ -34,6 +34,8 @@ module Gum::TUI
       @last_frame = view
       lines = @profile.convert(view).split('\n')
       lines = lines.map { |l| Ansi.truncate(l, cols) } if cols > 0
+      # Terminals drop blank cells when they reflow, so padding would make rewinding count rows that are gone.
+      lines = lines.map { |l| Renderer.trim(l) }
       if rows > 0 && lines.size > rows
         # The alternate screen clips the frame at the bottom; inline frames drop lines from the top.
         lines = @alt_screen ? lines[0, rows] : lines[(lines.size - rows)..]
@@ -86,6 +88,43 @@ module Gum::TUI
     def self.rows(lines : Array(String), was : Int32, now : Int32) : Int32
       return lines.size unless 0 < now < was
       lines.sum { |line| Math.max(1, (Ansi.width(line) + now - 1) // now) }
+    end
+
+    # Returns *line* without the spaces at its end that are drawn in no style; clearing the line already blanks
+    # them. Spaces in a style, as a coloured background, stay.
+    def self.trim(line : String) : String
+      return line unless line.ends_with?(' ') || line.ends_with?('m')
+      # Byte offset after the last cell that must stay, and whether no style is active.
+      keep = 0
+      plain = true
+      reader = Char::Reader.new(line)
+      while reader.has_next?
+        char = reader.current_char
+        if char == '\e'
+          start = reader.pos
+          reader.next_char
+          if reader.current_char == '['
+            reader.next_char
+            while reader.has_next? && !reader.current_char.in?('@'..'~')
+              reader.next_char
+            end
+            if reader.current_char == 'm'
+              params = line.byte_slice(start + 2, reader.pos - start - 2)
+              plain = params.empty? || params == "0"
+            end
+          end
+          reader.next_char if reader.has_next?
+          next
+        end
+        reader.next_char
+        keep = reader.pos unless char == ' ' && plain
+      end
+      return line if keep == line.bytesize
+      # Drop the unstyled spaces but keep the escape sequences among and after them.
+      String.build do |io|
+        io << line.byte_slice(0, keep)
+        line.byte_slice(keep).scan(/\e(?:\[[0-?]*[ -\/]*[@-~]|.)/) { |m| io << m[0] }
+      end
     end
   end
 end
