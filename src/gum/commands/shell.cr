@@ -294,6 +294,8 @@ module Gum::Commands
       property fold : Fold
       # Whether the user changed `#fold`, which the end of the command then leaves alone.
       property? folded_by_hand = false
+      # Whether the command is one of the prompt's `/` commands rather than a shell command.
+      property? slash = false
       getter started = Time.instant
       getter elapsed : Time::Span? = nil
       getter note : String? = nil
@@ -430,7 +432,7 @@ module Gum::Commands
 
     # The output pane above the prompt.
     class Model < TUI::Model
-      BUILTINS = %w(cd export unset clear history exit quit)
+      BUILTINS = %w(cd export unset)
 
       OUTPUT_KEYS = [
         OutputKey.new(%w(i a esc), "i a esc", "back to the prompt", OutputAction::Prompt),
@@ -492,6 +494,9 @@ module Gum::Commands
       # A command a key of the output pane starts, which `#update` returns itself so its answers come back here
       # and not to the pane.
       @later : TUI::Cmd? = nil
+      # Whether the prompt takes a `/` command, and the commands it took.
+      @command_mode = false
+      @command_history = [] of String
 
       def initialize(*, @shell : String, prompt : String, prompt_style : Style, @placeholder : String,
                      @command_style : Style, @status_style : Style, @history_path : String?, scrollback : Int32,
@@ -517,7 +522,7 @@ module Gum::Commands
         @panes.on_quit { |leaf, interrupted| pane_quit(leaf, interrupted) }
         @output.footer_keys = FOOTER
         @output.fold_height = Math.max(@block_height, 0)
-        @output.extra_help = [{"Commands", OUTPUT_KEYS.map { |k| {k.label, k.help} } + OBJECT_HELP}]
+        @output.extra_help = [{"Blocks", OUTPUT_KEYS.map { |k| {k.label, k.help} } + OBJECT_HELP}]
         keys = {} of String => Proc(Int32, TUI::Cmd?)
         OUTPUT_KEYS.each do |k|
           action = k.action
@@ -525,6 +530,7 @@ module Gum::Commands
         end
         @output.extra_keys = keys
         @output.extra_objects = {'o' => ->(inner : Bool) { object(inner) }}
+        add_commands
         load_history
         update_hint
       end
@@ -536,6 +542,7 @@ module Gum::Commands
       def update(msg : TUI::Msg) : TUI::Cmd?
         cmd = handle(msg)
         later, @later = @later, nil
+        update_hint
         TUI.batch(cmd, later)
       end
 
@@ -621,6 +628,11 @@ module Gum::Commands
           end
           update_hint
         end
+        return command_key(name) if @command_mode
+        if name == "/" && area.value.empty?
+          command_mode(true)
+          return true_cmd
+        end
         action = PROMPT_KEYS[name]? || return nil
         prompt_key(action, msg)
       end
@@ -664,7 +676,7 @@ module Gum::Commands
           return nil if job
           lines = area.value.count('\n')
           return nil if action.older? ? area.line > 0 : area.line < lines
-          browse(action.older? ? -1 : 1)
+          browse(@history, action.older? ? -1 : 1)
           TUI.batch(true_cmd, fit_prompt)
         in .page_up?, .page_down?
           key = TUI::Key.new(action.page_up? ? "pgup" : "pgdown")
@@ -701,35 +713,21 @@ module Gum::Commands
           jump(-n)
         in .interrupt?
           @job.try(&.session.signal(Signal::INT))
-        in .fold?, .fold_all?, .rerun?, .recall?, .drop?
+        in .fold?
           index = block_at(@output.content_line) || return nil
-          block = @blocks[index]
-          case action
-          when .fold?
-            cycle(block)
-            refresh
-            goto_block(index)
-          when .fold_all?
-            fold = next_fold(block.fold)
-            @blocks.each do |b|
-              b.fold = fold
-              b.folded_by_hand = true
-            end
-            refresh
-            goto_block(index)
-          when .rerun?
-            @later = run_again(block.command)
-          when .recall?
-            @later = recall(block.command)
-          when .drop?
-            if block.running?
-              @output.message = "the command is still running"
-            else
-              @blocks.delete_at(index)
-              refresh
-              goto_block(Math.min(index, @blocks.size - 1)) unless @blocks.empty?
-            end
-          end
+          fold_blocks([index], next_fold(@blocks[index].fold))
+        in .fold_all?
+          index = block_at(@output.content_line) || return nil
+          fold_blocks((0...@blocks.size).to_a, next_fold(@blocks[index].fold), index)
+        in .rerun?
+          index = block_at(@output.content_line) || return nil
+          @later = run_again(@blocks[index])
+        in .recall?
+          index = block_at(@output.content_line) || return nil
+          @later = recall(@blocks[index])
+        in .drop?
+          index = block_at(@output.content_line) || return nil
+          drop(index)
         end
         nil
       end
@@ -757,7 +755,7 @@ module Gum::Commands
           @click = nil
           block.fold = last[2]
           refresh
-          return recall(block.command)
+          return recall(block)
         end
         @click = {block.id, now, block.fold}
         cycle(block)
@@ -785,18 +783,176 @@ module Gum::Commands
         @panes.focus(@panes["output"]) || true_cmd
       end
 
-      private def recall(command : String) : TUI::Cmd?
-        area.value = command
+      # Puts the command of *block* in the prompt, a `/` command in command mode.
+      private def recall(block : Block) : TUI::Cmd?
+        command_mode(block.slash?)
+        area.value = block.command
         @browsing = nil
         TUI.batch(@panes.focus(@panes["prompt"]), fit_prompt, true_cmd)
       end
 
-      private def run_again(command : String) : TUI::Cmd?
+      # Runs the command of *block* again.
+      private def run_again(block : Block) : TUI::Cmd?
+        return run_command(block.command) || true_cmd if block.slash?
         if @job
           @output.message = "a command is still running"
           return true_cmd
         end
-        submit(command) || true_cmd
+        submit(block.command) || true_cmd
+      end
+
+      # Folds the blocks at *indices* so, keeping the cursor on the block at *at*.
+      private def fold_blocks(indices : Array(Int32), fold : Fold, at : Int32 = indices.first) : Nil
+        indices.each do |i|
+          @blocks[i].fold = fold
+          @blocks[i].folded_by_hand = true
+        end
+        refresh
+        goto_block(at)
+      end
+
+      # Drops the block at *index*, unless its command still runs.
+      private def drop(index : Int32) : Nil
+        if @blocks[index].running?
+          @output.message = "the command is still running"
+          return
+        end
+        @blocks.delete_at(index)
+        refresh
+        goto_block(Math.min(index, @blocks.size - 1)) unless @blocks.empty?
+      end
+
+      # Switches the prompt to taking `/` commands, or back to shell commands, empty either way.
+      private def command_mode(on : Bool) : Nil
+        @command_mode = on
+        @browsing = nil
+        area.prompt = on ? "/".ljust(Ansi.width(@prompt_text)) : @prompt_text
+        area.value = ""
+      end
+
+      # Handles a key while the prompt takes a `/` command, or returns nil to let the prompt type it.
+      private def command_key(name : String) : TUI::Cmd?
+        case name
+        when "enter"
+          line = area.value.strip
+          command_mode(false)
+          return TUI.batch(true_cmd, fit_prompt) if line.empty?
+          @command_history << line unless @command_history.last? == line
+          TUI.batch(run_command(line), fit_prompt, true_cmd)
+        when "esc", "ctrl+c"
+          command_mode(false)
+          TUI.batch(true_cmd, fit_prompt)
+        when "backspace"
+          return nil unless area.value.empty?
+          command_mode(false)
+          true_cmd
+        when "/"
+          return nil unless area.value.empty?
+          command_mode(false)
+          area.value = "/"
+          true_cmd
+        when "tab"
+          area.value = @output.commands.complete(area.value)
+          true_cmd
+        when "up", "down"
+          browse(@command_history, name == "up" ? -1 : 1)
+          TUI.batch(true_cmd, fit_prompt)
+        end
+      end
+
+      # Runs the `/` command *line*, reporting what goes wrong in the output's footer.
+      private def run_command(line : String) : TUI::Cmd?
+        @output.commands.run(line)
+      rescue e : Pager::CommandError
+        @output.message = e.message
+        nil
+      end
+
+      # Returns the indices of the blocks *args* names by number (`3` or `#3`), or the block at the output's
+      # cursor while the output has the focus, else the last block.
+      #
+      # Raises `Pager::CommandError` for a number no block has, or when there are no blocks.
+      private def targets(args : Array(String)) : Array(Int32)
+        raise Pager::CommandError.new("no commands yet") if @blocks.empty?
+        return (0...@blocks.size).to_a if args.includes?("all")
+        numbers = args.compact_map { |a| a.lchop('#').to_i? }
+        unless numbers.empty?
+          return numbers.map do |n|
+            @blocks.index { |b| b.id == n } || raise Pager::CommandError.new("no command ##{n}")
+          end
+        end
+        if @panes.focused.try(&.name) == "output"
+          [block_at(@output.content_line) || @blocks.size - 1]
+        else
+          [@blocks.size - 1]
+        end
+      end
+
+      # Adds the shell's commands to the output's: those of blocks, `clear`, `history`, and `quit` and `help` that
+      # suit the shell.
+      private def add_commands : Nil
+        table = @output.commands
+        folds = Fold.values.map(&.to_s.downcase)
+        table << Pager::CommandSpec.new("fold", "[#{folds.join('|')}] [n|all]",
+          "fold commands so, or the next way", ->(args : Array(String)) : TUI::Cmd? {
+            indices = targets(args)
+            mode = args.first?.try { |a| Fold.parse?(a) }
+            raise Pager::CommandError.new("unknown fold: #{args.first}") if mode.nil? && args.first?.try(&.[0]?.try(&.letter?)) && args.first != "all"
+            fold = mode || next_fold(@blocks[indices.first].fold)
+            raise Pager::CommandError.new("commands have no box with --block-height 0") if fold.box? && @block_height <= 0
+            fold_blocks(indices, fold, indices.size == 1 ? indices.first : (block_at(@output.content_line) || indices.last))
+            nil
+          }, choices: folds)
+        table << Pager::CommandSpec.new("clear", "", "drop every command but a running one", ->(_args : Array(String)) : TUI::Cmd? {
+          clear
+          nil
+        })
+        table << Pager::CommandSpec.new("drop", "[n]", "drop a command", ->(args : Array(String)) : TUI::Cmd? {
+          targets(args).sort.reverse_each { |i| drop(i) }
+          nil
+        })
+        table << Pager::CommandSpec.new("rerun", "[n]", "run a command again", ->(args : Array(String)) : TUI::Cmd? {
+          @later = run_again(@blocks[targets(args).last])
+          nil
+        })
+        table << Pager::CommandSpec.new("recall", "[n]", "put a command in the prompt", ->(args : Array(String)) : TUI::Cmd? {
+          @later = recall(@blocks[targets(args).last])
+          nil
+        })
+        table << Pager::CommandSpec.new("history", "[text]", "list the commands run, or those holding text",
+          ->(args : Array(String)) : TUI::Cmd? {
+            history_block(args.join(' '))
+            nil
+          })
+        table << Pager::CommandSpec.new("quit", "", "quit, unless a command runs", ->(_args : Array(String)) : TUI::Cmd? {
+          if @job
+            @output.message = "a command is still running: ctrl+c interrupts it"
+          else
+            @later = TUI::QUIT
+          end
+          nil
+        }, aliases: %w(q exit))
+        help = table["help"].try(&.run)
+        table << Pager::CommandSpec.new("help", "", "show every key and command", ->(args : Array(String)) : TUI::Cmd? {
+          help.try(&.call(args))
+          @later = @panes.focus(@panes["output"])
+          nil
+        })
+      end
+
+      # Adds a block listing the history entries holding *text*, with their numbers.
+      private def history_block(text : String) : Nil
+        block = add_block(text.empty? ? "history" : "history #{text}")
+        block.slash = true
+        @history.each_with_index do |h, i|
+          next unless h.includes?(text)
+          first, _, rest = h.partition('\n')
+          block.output.line("#{(i + 1).to_s.rjust(5)}  #{first}#{rest.empty? ? "" : " …"}")
+        end
+        block.finish(false)
+        settle(block)
+        refresh
+        tail
       end
 
       # Sizes the prompt pane to its text, up to `--max-lines` lines, and the hint line.
@@ -808,21 +964,18 @@ module Gum::Commands
       end
 
       private def update_hint : Nil
-        @prompt.hint = if search = @search
+        @prompt.hint = if @command_mode
+                         "#{@output.commands.hint(area.value)}   (tab complete • enter run • esc back)"
+                       elsif search = @search
                          "history holding \"#{search[0]}\" • ctrl+r older • esc back to it"
                        elsif block = running
                          "input goes to #{block.command.lines.first? || ""} • ctrl+c interrupt • ctrl+d end input"
                        else
-                         "enter run • alt+enter newline • esc output • ctrl+d exit"
+                         "enter run • alt+enter newline • / commands • esc output • ctrl+d exit"
                        end
       end
 
       private def builtin(line : String, name : String, args : Array(String)) : TUI::Cmd?
-        return TUI::QUIT if name.in?("exit", "quit")
-        if name == "clear"
-          clear
-          return nil
-        end
         block = add_block(line)
         failure = nil
         case name
@@ -845,11 +998,6 @@ module Gum::Commands
           end
         when "unset"
           args.each { |k| ENV.delete(k) }
-        when "history"
-          @history.each_with_index do |h, i|
-            first, _, rest = h.partition('\n')
-            block.output.line("#{(i + 1).to_s.rjust(5)}  #{first}#{rest.empty? ? "" : " …"}")
-          end
         end
         block.output.line(failure) if failure
         block.finish(!failure.nil?, failure ? "failed" : nil)
@@ -991,14 +1139,15 @@ module Gum::Commands
                else
                  OK_STYLE.render("✓")
                end
-        details = [] of String
+        details = ["##{block.id}"]
         block.note.try { |n| details << n }
         details << Shell.duration(block.elapsed || Time.instant - block.started) unless block.command.starts_with?('!') && block.running?
         details << "▸ #{size} line#{size == 1 ? "" : "s"}" if block.fold.header? && size > 0
         indent = " " * Ansi.width(@prompt_text)
+        lead = block.slash? ? "/" : @prompt_text
         block.command.split('\n').map_with_index do |line, i|
           if i == 0
-            "#{mark} #{@command_style.render(@prompt_text + line)}  #{@status_style.render(details.join(" · "))}"
+            "#{mark} #{@command_style.render(lead + line)}  #{@status_style.render(details.join(" · "))}"
           else
             "  #{@command_style.render(indent + line)}"
           end
@@ -1036,22 +1185,23 @@ module Gum::Commands
         job.pty.resize(Math.max(rect.width, 1), Math.max(rect.height - 1, 1))
       end
 
-      private def browse(step : Int32) : Nil
-        return if @history.empty?
+      # Walks *entries* *step* entries on from the one shown, back to the text typed past the newest.
+      private def browse(entries : Array(String), step : Int32) : Nil
+        return if entries.empty?
         at = @browsing
         if at.nil?
           return if step > 0
           @draft = area.value
-          at = @history.size
+          at = entries.size
         end
         at += step
-        if at >= @history.size
+        if at >= entries.size
           @browsing = nil
           area.value = @draft
         else
-          at = at.clamp(0, @history.size - 1)
+          at = at.clamp(0, entries.size - 1)
           @browsing = at
-          area.value = @history[at]
+          area.value = entries[at]
         end
       end
 
