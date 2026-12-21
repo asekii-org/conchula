@@ -35,6 +35,11 @@ module Gum::Commands::Pager
       self
     end
 
+    # Removes the command named *name*.
+    def delete(name : String) : Nil
+      @specs.reject! { |s| s.name == name }
+    end
+
     # Returns the command *name* names, by its name or another.
     def [](name : String) : CommandSpec?
       @specs.find { |s| s.name == name } || @specs.find(&.aliases.includes?(name))

@@ -374,6 +374,41 @@ describe "Gum::Commands::Shell::Model / commands" do
     msgs.any?(Gum::TUI::QuitMsg).should be_true
   end
 
+  it "clears a message when the next command runs" do
+    model = shell_model
+    type(model, "/nope")
+    press(model, "enter")
+    run_line(model, "echo x")
+    model.output.view.should_not contain("unknown command")
+  end
+
+  it "sends a / to a running command" do
+    model = shell_model
+    model.area.value = "head -n 1"
+    channel = Channel(Gum::TUI::Msg).new(64)
+    launch(channel, press(model, "enter"))
+    type(model, "/x")
+    model.area.prompt.should eq("> ")
+    launch(channel, press(model, "enter"))
+    deadline = Time.instant + 5.seconds
+    while model.job
+      select
+      when msg = channel.receive
+        launch(channel, model.update(msg))
+      when timeout(deadline - Time.instant)
+        fail "head did not end"
+      end
+    end
+    content(model).should contain("/x")
+  end
+
+  it "leaves out the pager's document views" do
+    model = shell_model
+    model.output.commands["raw"].should be_nil
+    model.output.commands["code"].should be_nil
+    model.output.commands["wrap"].should_not be_nil
+  end
+
   it "runs exit as a shell command" do
     model = shell_model
     run_line(model, "exit 3")

@@ -358,13 +358,13 @@ module Gum::Commands
         own = SECTIONS.map do |(title, entries)|
           {title, entries.reject(&.label.empty?).map { |e| {e.label, help_text(e)} }}
         end
-        commands = {"Commands (:)", @commands.help_rows}
-        sections = (own + [commands] + @extra_help).map do |(title, pairs)|
+        section = ->(title : String, pairs : Array({String, String})) do
           width = pairs.max_of? { |(label, _)| Ansi.width(label) } || 0
           [title_style.render(title)] + pairs.map do |(label, help)|
             key_style.render(label.ljust(width)) + "  " + text_style.render(help)
           end
         end
+        sections = (own + @extra_help).map { |(title, pairs)| section.call(title, pairs) }
         frame = Style.new.border(Border::ROUNDED).border_foreground("212").padding(0, 2)
         widest = sections.max_of { |rows| rows.max_of { |r| Ansi.width(r) } }
         fit = (@term_width - frame.horizontal_frame_size + 3) // (widest + 3)
@@ -380,12 +380,15 @@ module Gum::Commands
             column.concat(rows)
           end
         end
-        lines = Pager.side_by_side(columns).split('\n')
+        # The commands go below the keys, full width, so their long usages leave the key columns packed.
+        lines = Pager.side_by_side(columns).split('\n') + [""] + section.call("Commands (:)", @commands.help_rows)
         room = Math.max(@term_height - 1 - frame.vertical_frame_size, 1)
         @help_top = @help_top.clamp(0, Math.max(lines.size - room, 0))
         shown = lines[@help_top, room]
         shown[-1] = Style.new.faint.render("↓ j/k scroll") if @help_top + room < lines.size
-        frame.render(shown.join('\n'))
+        # Every line padded to the widest of all, so the frame keeps its size while it scrolls.
+        full = lines.max_of { |l| Ansi.width(l) }
+        frame.render(shown.join('\n') { |l| l + " " * Math.max(full - Ansi.width(l), 0) })
       end
 
       private def help_text(entry : Entry) : String

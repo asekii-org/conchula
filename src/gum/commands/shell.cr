@@ -593,6 +593,7 @@ module Gum::Commands
       # Runs *line*: a builtin, `!` and a command that gets the whole terminal, or a command whose output its
       # block shows.
       def submit(line : String) : TUI::Cmd?
+        @output.message = nil
         line = line.strip
         return nil if line.empty?
         remember(line)
@@ -629,7 +630,8 @@ module Gum::Commands
           update_hint
         end
         return command_key(name) if @command_mode
-        if name == "/" && area.value.empty?
+        # While a command runs the prompt is its input, so a / goes to it.
+        if name == "/" && area.value.empty? && @job.nil?
           command_mode(true)
           return true_cmd
         end
@@ -862,6 +864,7 @@ module Gum::Commands
 
       # Runs the `/` command *line*, reporting what goes wrong in the output's footer.
       private def run_command(line : String) : TUI::Cmd?
+        @output.message = nil
         @output.commands.run(line)
       rescue e : Pager::CommandError
         @output.message = e.message
@@ -889,9 +892,12 @@ module Gum::Commands
       end
 
       # Adds the shell's commands to the output's: those of blocks, `clear`, `history`, and `quit` and `help` that
-      # suit the shell.
+      # suit the shell, in place of the pager's views of a document.
       private def add_commands : Nil
         table = @output.commands
+        # Output is not a document, so the views of one do not apply.
+        table.delete("raw")
+        table.delete("code")
         folds = Fold.values.map(&.to_s.downcase)
         table << Pager::CommandSpec.new("fold", "[#{folds.join('|')}] [n|all]",
           "fold commands so, or the next way", ->(args : Array(String)) : TUI::Cmd? {
@@ -965,7 +971,7 @@ module Gum::Commands
 
       private def update_hint : Nil
         @prompt.hint = if @command_mode
-                         "#{@output.commands.hint(area.value)}   (tab complete • enter run • esc back)"
+                         "tab complete • enter run • esc back   #{@output.commands.hint(area.value)}"
                        elsif search = @search
                          "history holding \"#{search[0]}\" • ctrl+r older • esc back to it"
                        elsif block = running
