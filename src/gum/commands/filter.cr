@@ -88,11 +88,11 @@ module Gum::Commands
     end
 
     private def self.walk(dir : String, files : Array(String)) : Nil
-      entries = Dir.children(dir).sort! rescue return
+      entries = Dir.children(Gum.context.path(dir)).sort! rescue return
       entries.each do |name|
         path = dir == "." ? name : File.join(dir, name)
         next if path.starts_with?("node_modules") || path.starts_with?(".git") || path.starts_with?('.')
-        info = File.info?(path, follow_symlinks: false) || next
+        info = File.info?(Gum.context.path(path), follow_symlinks: false) || next
         if info.directory?
           walk(path, files)
         else

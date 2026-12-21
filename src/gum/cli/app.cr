@@ -81,7 +81,7 @@ module Gum::CLI
 
   # Returns the help width: `$COLUMNS`, else the width of the terminal on stdout, else 80.
   def self.help_width(env : Hash(String, String)) : Int32
-    env["COLUMNS"]?.try(&.to_i?) || Term.size(STDOUT.fd).try(&.[0]) || 80
+    env["COLUMNS"]?.try(&.to_i?) || Term.size(Gum.stdout.fd).try(&.[0]) || 80
   end
 
   private class Parser

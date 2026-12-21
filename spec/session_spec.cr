@@ -17,11 +17,76 @@ private def server(layout = "row(log, menu:10)") : {Session::Server, UNIXServer,
   {model, listener, path}
 end
 
-private def connect(model : Session::Server, hello : String) : {Session::Client, UNIXSocket}
-  ours, theirs = UNIXSocket.pair
-  client = Session::Client.new(ours)
-  model.update(Session::LineMsg.new(client, hello))
-  {client, theirs}
+# A model that records what it gets and quits on enter.
+private class Fake < Gum::TUI::Model
+  getter keys = [] of String
+  getter size : {Int32, Int32}? = nil
+
+  def initialize(@text : String = "GUEST")
+  end
+
+  def update(msg : Gum::TUI::Msg) : Gum::TUI::Cmd?
+    case msg
+    when Gum::TUI::ResizeMsg
+      @size = {msg.width, msg.height}
+    when Gum::TUI::KeyMsg
+      return Gum::TUI::QUIT if msg.key.to_s == "enter"
+      raise "boom" if msg.key.to_s == "x"
+      return Gum::TUI::Cmd.new { raise "late boom" } if msg.key.to_s == "y"
+      @keys << msg.key.to_s
+    end
+    nil
+  end
+
+  def view : String
+    @text
+  end
+end
+
+private def guest(pane : String?, model = Fake.new, input = true) : Session::Guest
+  Session::Guest.new(model, Gum::Context::PROCESS, pane, mouse: false, input: input)
+end
+
+# Runs *cmd* and feeds what it answers back to *model*, as the program loop would.
+private def pump(model : Gum::TUI::Model, cmd : Gum::TUI::Cmd?, depth = 0) : Nil
+  return if cmd.nil? || depth > 10
+  case msg = cmd.call
+  when Nil
+  when Gum::TUI::BatchMsg then msg.cmds.each { |c| pump(model, c, depth + 1) }
+  else                          pump(model, model.update(msg), depth + 1)
+  end
+end
+
+private def key(name : String) : Gum::TUI::KeyMsg
+  Gum::TUI::KeyMsg.new(Gum::TUI::Key.new(name, name.size == 1 ? name : ""))
+end
+
+private def outcome(guest : Session::Guest) : Session::Outcome?
+  select
+  when o = guest.done.receive
+    o
+  else
+    nil
+  end
+end
+
+CLIENT  = File.expand_path("../bin/gum", __DIR__)
+SERVICE = File.expand_path("../bin/gum-service", __DIR__)
+
+# Runs the C client with *env* against a listener at a fresh path, and yields the accepted request and the
+# client's process.
+private def with_client(argv : Array(String), env : Hash(String, String), input : String = "", &)
+  path = File.join(Dir.tempdir, "gum-spec-#{Process.pid}-#{Random.rand(1_000_000)}.sock")
+  listener = UNIXServer.new(path)
+  err = IO::Memory.new
+  process = Process.new(CLIENT, argv, env: env.merge({"GUM_SESSION" => path}), input: IO::Memory.new(input),
+    output: Process::Redirect::Pipe, error: err, chdir: Dir.tempdir)
+  socket = listener.accept
+  request = Session.read_request(socket)
+  yield request, process, err
+ensure
+  listener.try &.close
+  path.try { |p| File.delete?(p) }
 end
 
 describe Session::Layout do
@@ -51,72 +116,100 @@ describe Session::Layout do
   end
 end
 
-describe Gum::TUI::Wire do
-  it "carries keys, paste, mouse and sizes" do
-    msgs = [
-      Gum::TUI::KeyMsg.new(Gum::TUI::Key.new("a", "a", alt: true)),
-      Gum::TUI::PasteMsg.new("x\ny"),
-      Gum::TUI::MouseMsg.new(Gum::TUI::MouseMsg::Button::Left, 3, 4, motion: true),
-      Gum::TUI::ResizeMsg.new(30, 7),
-    ] of Gum::TUI::Msg
-    msgs.each do |msg|
-      back = Gum::TUI::Wire.decode(Gum::TUI::Wire.encode(msg).not_nil!)
-      Gum::TUI::Wire.encode(back.not_nil!).should eq(Gum::TUI::Wire.encode(msg))
-    end
-  end
-
-  it "skips lines that hold no event" do
-    Gum::TUI::Wire.decode("nope").should be_nil
-    Gum::TUI::Wire.decode(%({"t":"frame","view":""})).should be_nil
+describe Gum::Context do
+  it "keeps each fiber's streams apart" do
+    read_a, write_a = IO.pipe
+    read_b, write_b = IO.pipe
+    a = Gum::Context.new(STDIN, write_a, STDERR, {"TERM" => "dumb"})
+    b = Gum::Context.new(STDIN, write_b, STDERR, {"TERM" => "dumb", "X" => "1"}, "/tmp")
+    done = Channel(Nil).new
+    spawn { Gum.with_context(a) { Fiber.yield; Gum.puts("from a") }; done.send(nil) }
+    spawn { Gum.with_context(b) { Gum.puts("from b #{Gum.context["X"]?}") }; done.send(nil) }
+    2.times { done.receive }
+    read_a.gets.should eq("from a")
+    read_b.gets.should eq("from b 1")
+    b.path("x").should eq("/tmp/x")
+    Gum.context.should be(Gum::Context::PROCESS)
   end
 end
 
 describe Session::Server do
-  it "gives a named pane to a client, sends its size and shows its frames" do
+  it "gives a named pane to a guest, sends it the size and keys, and shows its view" do
     model, listener, path = server
-    client, theirs = connect(model, %({"t":"hello","pane":"menu"}))
-    size = Gum::TUI::Wire.decode(theirs.gets.not_nil!).as(Gum::TUI::ResizeMsg)
-    size.width.should eq(10)
-    size.height.should eq(6)
-    model.update(Session::LineMsg.new(client, %({"t":"frame","view":"MENU"})))
+    fake = Fake.new("MENU")
+    pump(model, model.update(Session::StartMsg.new(guest("menu", fake))))
+    fake.size.should eq({10, 6})
     model.view.lines.first.should end_with("MENU      ")
-    model.update(Gum::TUI::KeyMsg.new(Gum::TUI::Key.new("j", "j")))
-    Gum::TUI::Wire.decode(theirs.gets.not_nil!).as(Gum::TUI::KeyMsg).key.to_s.should eq("j")
+    model.panes.focused.try(&.name).should eq("menu")
+    model.update(key("j"))
+    fake.keys.should eq(%w(j))
   ensure
     listener.try &.close
     path.try { |p| File.delete?(p) }
   end
 
-  it "adds a pane for an unknown name and removes it when the client leaves" do
+  it "ends a guest that quits and gives the focus back" do
+    model, listener, path = server
+    g = guest("menu")
+    pump(model, model.update(Session::StartMsg.new(g)))
+    pump(model, model.update(key("enter")))
+    outcome(g).should eq(Session::Outcome::Quit)
+    model.panes.focused.try(&.name).should eq("log")
+    model.view.lines.first.should_not contain("GUEST")
+  ensure
+    listener.try &.close
+    path.try { |p| File.delete?(p) }
+  end
+
+  it "adds a pane for an unknown name and removes it when the guest ends" do
     model, listener, path = server("log")
-    client, theirs = connect(model, %({"t":"hello","pane":"extra"}))
+    g = guest("extra")
+    pump(model, model.update(Session::StartMsg.new(g)))
     model.panes["extra"]?.should_not be_nil
-    model.update(Session::LineMsg.new(client, %({"t":"bye"})))
+    pump(model, model.update(Session::EndMsg.new(g, Session::Outcome::Gone)))
+    outcome(g).should eq(Session::Outcome::Gone)
     model.panes["extra"]?.should be_nil
     model.panes.focused.try(&.name).should eq("log")
-    theirs.close
   ensure
     listener.try &.close
     path.try { |p| File.delete?(p) }
   end
 
-  it "queues a second client of a pane until the first leaves" do
+  it "queues a second guest of a pane until the first ends" do
     model, listener, path = server
-    first, a = connect(model, %({"t":"hello","pane":"menu"}))
-    second, b = connect(model, %({"t":"hello","pane":"menu"}))
-    a.gets.should_not be_nil
-    model.update(Session::LineMsg.new(first, nil))
-    Gum::TUI::Wire.decode(b.gets.not_nil!).should be_a(Gum::TUI::ResizeMsg)
-    b.close
+    first, second = Fake.new("ONE"), Fake.new("TWO")
+    a, b = guest("menu", first), guest("menu", second)
+    pump(model, model.update(Session::StartMsg.new(a)))
+    pump(model, model.update(Session::StartMsg.new(b)))
+    model.view.lines.first.should contain("ONE")
+    second.size.should be_nil
+    pump(model, model.update(Session::EndMsg.new(a, Session::Outcome::Timeout)))
+    model.view.lines.first.should contain("TWO")
+    second.size.should eq({10, 6})
   ensure
     listener.try &.close
     path.try { |p| File.delete?(p) }
   end
 
-  it "leaves the focus to clients that read keys" do
+  {"x" => "boom", "y" => "late boom"}.each do |name, error|
+    it "ends a guest whose model raises (#{error}) and keeps serving" do
+      model, listener, path = server
+      g = guest("menu")
+      pump(model, model.update(Session::StartMsg.new(g)))
+      pump(model, model.update(key(name)))
+      outcome(g).should eq(Session::Outcome::Crash)
+      g.error.should eq(error)
+      model.panes.focused.try(&.name).should eq("log")
+      model.view.lines.first.should_not contain("GUEST")
+    ensure
+      listener.try &.close
+      path.try { |p| File.delete?(p) }
+    end
+  end
+
+  it "leaves the focus where it is for guests that read no keys" do
     model, listener, path = server
-    _client, theirs = connect(model, %({"t":"hello","pane":"menu","input":false}))
-    theirs.gets.should_not be_nil
+    pump(model, model.update(Session::StartMsg.new(guest("menu", input: false))))
     model.panes.focused.try(&.name).should eq("log")
   ensure
     listener.try &.close
@@ -125,10 +218,55 @@ describe Session::Server do
 
   it "answers info with the log terminal" do
     model, listener, path = server
-    _client, theirs = connect(model, %({"t":"info"}))
+    ours, theirs = UNIXSocket.pair
+    model.update(Session::RequestMsg.new(Session::Request.new(ours, JSON.parse(%({"t":"info"})), [] of Int32)))
     JSON.parse(theirs.gets.not_nil!)["log"].as_s.should eq("/dev/null")
   ensure
     listener.try &.close
     path.try { |p| File.delete?(p) }
+  end
+end
+
+describe "the gum client" do
+  it "sends its arguments, pane, directory, environment and streams, and exits with the status" do
+    pending!("make client first") unless File.exists?(CLIENT)
+    bad = String.new(Bytes[0x66, 0xff, 0x22])
+    with_client(["choose", bad], {"GUM_PANE" => "menu", "GUM_X" => "a\tb"}, "piped") do |request, process, _|
+      any = request.any.not_nil!
+      any["t"].should eq("run")
+      any["argv"].as_a.map(&.as_s).should eq(["choose", "f\uFFFD\""])
+      any["pane"].should eq("menu")
+      any["cwd"].as_s.should eq(File.realpath(Dir.tempdir))
+      any["env"]["GUM_X"].should eq("a\tb")
+      request.fds.size.should eq(3)
+      stdin = IO::FileDescriptor.new(request.fds[0])
+      stdin.gets_to_end.should eq("piped")
+      stdout = IO::FileDescriptor.new(request.fds[1])
+      stdout.print "answer"
+      stdout.close
+      request.fds[1..].each { |fd| LibC.close(fd) }
+      stdin.close
+      request.socket.write_byte(7_u8)
+      request.socket.close
+      process.output.gets_to_end.should eq("answer")
+      process.wait.exit_code.should eq(7)
+    end
+  end
+
+  it "fails when the session ends without an answer" do
+    pending!("make client first") unless File.exists?(CLIENT)
+    with_client(["choose"], {} of String => String) do |request, process, err|
+      request.fds.each { |fd| LibC.close(fd) }
+      request.socket.close
+      process.wait.exit_code.should eq(1)
+      err.to_s.should eq("gum: session ended\n")
+    end
+  end
+
+  it "runs gum-service outside a session" do
+    pending!("build bin/gum and bin/gum-service first") unless File.exists?(CLIENT) && File.exists?(SERVICE)
+    text = IO::Memory.new
+    Process.run(CLIENT, ["--version"], output: text, env: {"GUM_SESSION" => ""}).success?.should be_true
+    text.to_s.should start_with("gum version")
   end
 end

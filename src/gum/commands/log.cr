@@ -29,7 +29,7 @@ module Gum::Commands
         return if (LEVELS[level]? || Int32::MAX) < min_level
       end
 
-      profile = Ansi::Profile.detect(STDERR, ENV.to_h)
+      profile = Ansi::Profile.detect(Gum.stderr, Gum.context.env)
       format = v.string("time")
       time_format = GoTime::LAYOUTS[format.downcase]? || format
       fields = record(v, level, format.empty? ? nil : time_format)
@@ -42,13 +42,13 @@ module Gum::Commands
 
       if (path = v.string("file")).presence
         begin
-          File.open(path, "a", perm: 0o777) { |f| f.print(line) }
+          File.open(Gum.context.path(path), "a", perm: 0o777) { |f| f.print(line) }
         rescue ex : File::Error
           raise Error.new("error opening file: open #{path}: #{ex.os_error.try(&.message.try(&.downcase)) || ex.message}")
         end
       else
-        STDERR.print(line)
-        STDERR.flush
+        Gum.stderr.print(line)
+        Gum.stderr.flush
       end
       raise Exit.new(1) if level == "fatal"
     end

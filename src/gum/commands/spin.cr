@@ -16,8 +16,8 @@ module Gum::Commands
     end
 
     def self.run(v : CLI::Values) : Nil
-      out_tty = STDOUT.tty?
-      err_tty = STDERR.tty?
+      out_tty = Gum.stdout.tty?
+      err_tty = Gum.stderr.tty?
       show_output = v.bool("show-output")
       show_stdout = v.bool("show-stdout")
       show_stderr = v.bool("show-stderr")
@@ -40,7 +40,7 @@ module Gum::Commands
       end
 
       if error = result.error
-        STDERR.puts error
+        Gum.stderr.puts error
         raise Exit.new(1)
       end
       if result.status == 0
@@ -53,11 +53,11 @@ module Gum::Commands
                  else
                    ""
                  end
-        STDOUT.print output
+        Gum.stdout.print output
       elsif v.bool("show-error")
-        STDOUT.print result.both.to_s
+        Gum.stdout.print result.both.to_s
       end
-      STDOUT.flush
+      Gum.stdout.flush
       raise Exit.new(result.status) unless result.status == 0
     end
 
@@ -65,8 +65,7 @@ module Gum::Commands
     def self.execute(argv : Array(String), result : Run, capture : Bool) : Nil
       unless capture
         process = begin
-          Process.new(argv[0], argv[1..], input: Process::Redirect::Inherit,
-            output: Process::Redirect::Inherit, error: Process::Redirect::Inherit)
+          Gum.context.process(argv)
         rescue IO::Error | File::Error
           result.status = 1
           return
@@ -76,14 +75,13 @@ module Gum::Commands
         return
       end
 
-      out_pty = Term::Pty.like(STDOUT) || raise Error.new("inappropriate ioctl for device")
-      err_pty = Term::Pty.like(STDERR) || begin
+      out_pty = Term::Pty.like(Gum.stdout) || raise Error.new("inappropriate ioctl for device")
+      err_pty = Term::Pty.like(Gum.stderr) || begin
         out_pty.close
         raise Error.new("inappropriate ioctl for device")
       end
       begin
-        process = Process.new(argv[0], argv[1..], input: Process::Redirect::Inherit,
-          output: out_pty.slave, error: err_pty.slave)
+        process = Gum.context.process(argv, output: out_pty.slave, error: err_pty.slave)
         result.process = process
         out_pty.slave.close
         err_pty.slave.close

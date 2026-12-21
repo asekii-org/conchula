@@ -29,7 +29,7 @@ module Gum::Commands
         show_help: v.bool("show-help"))
       TUI::Program.new(model, timeout: v.duration("timeout")).run
       raise Error.new("not submitted") unless model.submitted?
-      STDOUT.puts input.value
+      Gum.stdout.puts input.value
     end
 
     # The text field with an optional header and help line.

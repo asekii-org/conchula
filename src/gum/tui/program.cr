@@ -145,11 +145,22 @@ module Gum::TUI
     end
   end
 
+  # Runs programs somewhere other than the terminal, such as in a pane of a session.
+  module Host
+    # Runs *program*'s model until it quits.
+    #
+    # Raises `Gum::Aborted` when it is interrupted and `Gum::TimedOut` when its timeout elapses.
+    abstract def run(program : Program) : Nil
+  end
+
   # Runs a `Model` on the terminal: reads keys, redraws inline on *output* and stops on `QUIT`.
   #
   # `#run` raises `Gum::Aborted` on `INTERRUPT` or SIGINT and `Gum::TimedOut` when *timeout* elapses.
   class Program
     getter model : Model
+    getter timeout : Time::Span
+    getter? input : Bool
+    getter? mouse : Bool
 
     @channel = Channel(Msg).new(64)
     @done = false
@@ -171,12 +182,11 @@ module Gum::TUI
       @channel.send(msg) unless @done
     end
 
-    # Runs the model until it quits. Inside a session (`GUM_SESSION` names its socket) the model runs in the pane
-    # `GUM_PANE` names, or the focused one, instead of on the terminal.
+    # Runs the model until it quits. In a session the command's context names a host that runs the model in a
+    # pane instead of on the terminal.
     def run : Nil
-      if (path = ENV["GUM_SESSION"]?.presence) &&
-         (remote = Remote.connect(path, ENV["GUM_PANE"]?.presence, @mouse, @input))
-        return run_remote(remote)
+      if host = Gum.context.host
+        return host.run(self)
       end
       @tty = tty = @input ? Term.open_input : nil
       renderer = Renderer.new(@output, alt_screen: @alt_screen)
@@ -213,36 +223,6 @@ module Gum::TUI
       end
     end
 
-    private def run_remote(remote : Remote) : Nil
-      reason = nil
-      begin
-        Signal::INT.trap { @channel.send(InterruptMsg.new) }
-        Signal::TERM.trap { @channel.send(InterruptMsg.new) }
-        start_timeout
-        @channel.send(remote.size)
-        spawn do
-          while msg = remote.receive
-            break if @done
-            @channel.send(msg)
-          end
-          # A server that goes away ends the program as aborted.
-          @channel.send(InterruptMsg.new) unless @done
-        end
-        execute(@model.init)
-        remote.render(@model.view)
-        reason = loop_messages(remote)
-      ensure
-        @done = true
-        Signal::INT.reset
-        Signal::TERM.reset
-        remote.close
-      end
-      case reason
-      when :interrupt then raise Aborted.new
-      when :timeout   then raise TimedOut.new
-      end
-    end
-
     private def start_timeout : Nil
       return unless @timeout > Time::Span.zero
       span = @timeout
@@ -252,7 +232,7 @@ module Gum::TUI
       end
     end
 
-    private def loop_messages(renderer : Renderer | Remote) : Symbol
+    private def loop_messages(renderer : Renderer) : Symbol
       loop do
         msg = @channel.receive
         case msg
@@ -271,11 +251,6 @@ module Gum::TUI
         execute(cmd)
         renderer.render(@model.view)
       end
-    end
-
-    # A pane of a session has no terminal to hand over.
-    private def exec(msg : ExecMsg, remote : Remote) : Msg?
-      msg.callback.call(false)
     end
 
     # Releases the terminal, runs the process in the foreground, then takes the terminal back.

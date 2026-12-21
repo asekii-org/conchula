@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.10.0] - 2026-12-21
+
+### Added
+
+- session: run session commands in the server through a C client
+
 ## [0.9.0] - 2026-12-21
 
 ### Added

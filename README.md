@@ -8,10 +8,12 @@ The binary is `gum`. Commands, flags, `GUM_*` environment variables, output, key
 
 ```sh
 shards install
-make install        # bin/gum into ~/.local/bin, with bash, zsh and fish completions and the man page
+make install        # bin/gum and bin/gum-service into ~/.local/bin, with bash, zsh and fish completions and the man page
 ```
 
-`make install PREFIX=/usr/local` installs elsewhere; `make uninstall` takes the same `PREFIX`. `make spec` runs the specs.
+`gum` is a small C program (`client/gum.c`, built with `cc`) that runs `gum-service`, the Crystal program, from its own directory or `PATH`; install both side by side. In a session it hands the command to the session server instead, so a script's gum commands start in about a millisecond and draw in the server's panes.
+
+`make install PREFIX=/usr/local` installs elsewhere; `make uninstall` takes the same `PREFIX`. `make spec` builds the client and runs the specs.
 
 Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard and highlights code with tree-sitter grammars through the `treesitter` shard; `pager` and `shell` move through text with the `calamus` shard.
 
@@ -70,6 +72,7 @@ gum session stop
 - `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` or arrows move focus, `o` cycles, `z` zooms, `x` closes, `n`/`p` switch tabs. A click focuses a pane.
 - ctrl+c aborts the gum command of the focused pane (status 130), or interrupts the script when the pane runs none. A session started with `start` ends with `stop` or with the shell that started it.
 - A command that only draws, such as `spin`, leaves the focus where it is. The log terminal takes the log pane's size.
+- Inside a session, `gum` sends its arguments, pane, working directory, environment and its stdin, stdout and stderr over the session socket, and the server runs the command in a pane; `gum` exits with its status. Calling `gum-service` directly skips the session.
 - Commands that hand over the terminal, such as `write` opening `$EDITOR` or `shell` running a `!` line, cannot do so in a pane.
 
 ### Shell
@@ -104,7 +107,7 @@ gum session stop
 ## Development
 
 ```sh
-crystal spec
+make spec
 ```
 
 Help pages, completion scripts, the man page, template results and Markdown in every bundled theme are checked against fixtures captured from gum 2.0.2. reStructuredText, man and AsciiDoc rendering, which gum lacks, are checked against the port's own output in `spec/fixtures/formats`.

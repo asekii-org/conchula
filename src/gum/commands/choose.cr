@@ -37,7 +37,7 @@ module Gum::Commands
       end
 
       if v.bool("select-if-one") && options.size == 1
-        STDOUT.puts values[options[0]]
+        Gum.stdout.puts values[options[0]]
         return
       end
 

@@ -34,12 +34,12 @@ module Gum::Commands
         auto_width: v.int("width") < 1, show_help: v.bool("show-help"), padding: padding)
       TUI::Program.new(model, timeout: v.duration("timeout")).run
       raise Error.new("not submitted") unless model.submitted?
-      STDOUT.puts area.value
+      Gum.stdout.puts area.value
     end
 
     # Returns the command line opening *path* in `$EDITOR` (or nano) at *line*, at the end of the line.
     def self.editor_command(path : String, line : Int32) : Array(String)
-      fields = ENV["EDITOR"]?.try(&.split) || [] of String
+      fields = Gum.context["EDITOR"]?.try(&.split) || [] of String
       editor = fields.first? || "nano"
       argv = [editor] + (fields[1..]? || [] of String)
       name = File.basename(editor)

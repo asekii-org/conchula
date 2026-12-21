@@ -73,15 +73,15 @@ module Gum::Commands
     end
 
     def self.bash(app : CLI::App) : Nil
-      STDOUT << bash_script(tree(app))
+      Gum.stdout << bash_script(tree(app))
     end
 
     def self.zsh(app : CLI::App) : Nil
-      STDOUT << zsh_script(tree(app))
+      Gum.stdout << zsh_script(tree(app))
     end
 
     def self.fish(app : CLI::App) : Nil
-      STDOUT << fish_script(tree(app))
+      Gum.stdout << fish_script(tree(app))
     end
 
     # Returns the bash completion script for *root*.
