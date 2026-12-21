@@ -28,6 +28,34 @@ module Gum::Widgets
     LOWERCASE_WORD        = Binding.new(%w(alt+l))
     UPPERCASE_WORD        = Binding.new(%w(alt+u))
     TRANSPOSE_BACKWARD    = Binding.new(%w(ctrl+t))
+    COPY                  = Binding.new(%w(alt+w))
+    CUT                   = Binding.new(%w(ctrl+x))
+
+    # Cursor moves, which keys with shift make into selections.
+    enum Move
+      CharLeft
+      CharRight
+      LineUp
+      LineDown
+      LineStart
+      LineEnd
+      WordLeft
+      WordRight
+      InputBegin
+      InputEnd
+    end
+
+    # The keys that select, and the move each makes while the other end of the selection stays.
+    SELECT_KEYS = {
+      "shift+left" => Move::CharLeft, "shift+right" => Move::CharRight, "shift+up" => Move::LineUp,
+      "shift+down" => Move::LineDown, "shift+home" => Move::LineStart, "shift+end" => Move::LineEnd,
+      "alt+shift+left" => Move::WordLeft, "alt+shift+right" => Move::WordRight,
+      "ctrl+shift+left" => Move::WordLeft, "ctrl+shift+right" => Move::WordRight,
+      "ctrl+shift+home" => Move::InputBegin, "ctrl+shift+end" => Move::InputEnd,
+    }
+
+    # How close in time presses must come to count as a double or triple click.
+    CLICK_TIME = 400.milliseconds
 
     # Styles of the parts of the editor; the `computed_*` styles inherit `base`.
     record Styles,
@@ -38,7 +66,8 @@ module Gum::Widgets
       cursor_line : Style = Style.new.background("0"),
       end_of_buffer : Style = Style.new.foreground("0"),
       placeholder : Style = Style.new.foreground("240"),
-      prompt : Style = Style.new.foreground("7") do
+      prompt : Style = Style.new.foreground("7"),
+      selection : Style = Style.new.reverse do
       def computed_cursor_line : Style
         cursor_line.inherit(base).inline
       end
@@ -90,6 +119,12 @@ module Gum::Widgets
     # Whether long lines wrap; when they do not, the view scrolls sideways to the cursor.
     getter? soft_wrap : Bool = true
     @x_offset = 0
+    # The end of the selection the cursor moved away from, as a line and a character; the cursor is the other.
+    @anchor : {Int32, Int32}? = nil
+    @dragging = false
+    # The place and time of the last press, and how many came in a row there.
+    @last_press : {Int32, Int32, Time::Instant}? = nil
+    @clicks = 0
 
     @value : Array(Array(Char)) = [[] of Char]
     @last_char_offset = 0
@@ -148,6 +183,7 @@ module Gum::Widgets
     end
 
     def reset : Nil
+      @anchor = nil
       @value = [[] of Char]
       @row = 0
       @y_offset = 0
@@ -171,6 +207,54 @@ module Gum::Widgets
       # A taller area shows the lines above it held back.
       @y_offset = Math.min(@y_offset, Math.max(0, rows - @height))
       reposition_view
+    end
+
+    # Returns the selected span as the line and character it starts at and the line and character it ends before,
+    # or nil when nothing is selected.
+    def selection : {Int32, Int32, Int32, Int32}?
+      anchor = @anchor || return nil
+      a = anchor
+      c = {@row, @col}
+      return nil if a == c
+      a, c = c, a if (c <=> a) < 0
+      {a[0], a[1], c[0], c[1]}
+    end
+
+    # Returns the selected text, or nil when nothing is selected.
+    def selected : String?
+      r0, c0, r1, c1 = selection || return nil
+      return @value[r0][c0...c1].join if r0 == r1
+      String.build do |io|
+        io << @value[r0][c0..].join
+        (r0 + 1...r1).each { |r| io << '\n' << @value[r].join }
+        io << '\n' << @value[r1][0, c1].join
+      end
+    end
+
+    # Selects line *r0*'s character *c0* to line *r1*'s character *c1*, the cursor at the end.
+    def select_range(r0 : Int32, c0 : Int32, r1 : Int32, c1 : Int32) : Nil
+      r0 = r0.clamp(0, @value.size - 1)
+      r1 = r1.clamp(0, @value.size - 1)
+      @anchor = {r0, c0.clamp(0, @value[r0].size)}
+      @row = r1
+      self.cursor_column = c1
+      reposition_view
+    end
+
+    # Drops the selection, keeping the text.
+    def clear_selection : Nil
+      @anchor = nil
+    end
+
+    # Deletes the selected text and puts the cursor where it was; returns whether there was any.
+    def delete_selection : Bool
+      r0, c0, r1, c1 = selection || return false
+      @value[r0] = @value[r0][0, c0] + @value[r1][c1..]
+      (r1 - r0).times { @value.delete_at(r0 + 1) }
+      @row = r0
+      self.cursor_column = c0
+      @anchor = nil
+      true
     end
 
     # Inserts *text* at the cursor as typed input: sanitized and cut to the character limit.
@@ -210,11 +294,15 @@ module Gum::Widgets
       cmd = nil
       case msg
       when TUI::PasteMsg
+        delete_selection
         insert(msg.text)
       when TextInput::ClipboardMsg
+        delete_selection
         insert(msg.text)
       when TUI::KeyMsg
         cmd = handle_key(msg)
+      when TUI::MouseMsg
+        cmd = mouse(msg)
       end
 
       set_content(render_content)
@@ -237,6 +325,30 @@ module Gum::Widgets
     end
 
     private def handle_key(msg : TUI::KeyMsg) : TUI::Cmd?
+      if move = SELECT_KEYS[msg.key.to_s]?
+        @anchor ||= {@row, @col}
+        move(move)
+        return nil
+      end
+      if selection
+        case msg
+        when COPY
+          return copy
+        when CUT
+          cmd = copy
+          delete_selection
+          return cmd
+        when DELETE_CHAR_BACKWARD, DELETE_CHAR_FORWARD
+          delete_selection
+          return nil
+        when @insert_newline
+          delete_selection
+        else
+          # Typing replaces the selection; any other key drops it.
+          msg.key.text.empty? || msg.key.ctrl? || msg.key.alt? ? clear_selection : delete_selection
+        end
+      end
+      @anchor = nil
       line = @value[@row]
       case msg
       when DELETE_AFTER_CURSOR
@@ -303,6 +415,106 @@ module Gum::Widgets
         insert(msg.key.text)
       end
       nil
+    end
+
+    private def move(move : Move) : Nil
+      case move
+      in .char_left?  then character_left(false)
+      in .char_right? then character_right
+      in .line_up?    then cursor_line_relative(-1)
+      in .line_down?  then cursor_line_relative(1)
+      in .line_start? then self.cursor_column = 0
+      in .line_end?   then self.cursor_column = @value[@row].size
+      in .word_left?  then word_left
+      in .word_right? then word_right { }
+      in .input_begin?
+        @row = 0
+        self.cursor_column = 0
+      in .input_end?
+        @row = @value.size - 1
+        self.cursor_column = @value[@row].size
+      end
+      reposition_view
+    end
+
+    # Returns the command that puts the selected text on the clipboard.
+    private def copy : TUI::Cmd?
+      text = selected || return nil
+      ->{ Clipboard.copy(text); nil.as(TUI::Msg?) }
+    end
+
+    # A press places the cursor and starts a selection, a second selects the word there and a third the line; a
+    # drag moves the cursor end, and letting go copies what is selected.
+    private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
+      if msg.release?
+        return nil unless @dragging
+        @dragging = false
+        return copy
+      end
+      return nil if msg.wheel?
+      if msg.motion?
+        return nil unless @dragging
+        row, col = position_at(msg.x, msg.y)
+        @row = row
+        self.cursor_column = col
+        return nil
+      end
+      return nil unless msg.button.left?
+      row, col = position_at(msg.x, msg.y)
+      now = Time.instant
+      last = @last_press
+      @clicks = last && last[0] == row && last[1] == col && now - last[2] < CLICK_TIME ? @clicks % 3 + 1 : 1
+      @last_press = {row, col, now}
+      @dragging = true
+      @row = row
+      self.cursor_column = col
+      case @clicks
+      when 2
+        line = @value[row]
+        from = col
+        while from > 0 && !line[from - 1].whitespace?
+          from -= 1
+        end
+        to = col
+        while to < line.size && !line[to].whitespace?
+          to += 1
+        end
+        select_range(row, from, row, to)
+      when 3
+        select_range(row, 0, row, @value[row].size)
+      else
+        @anchor = {row, col}
+      end
+      nil
+    end
+
+    # Returns the line and character under cell *x*, *y* of the view, the nearest one off the text.
+    private def position_at(x : Int32, y : Int32) : {Int32, Int32}
+      base = @styles.base
+      x -= base.margin_left + base.border_left_size + base.padding_left + UnicodeWidth.of(@prompt)
+      x -= digits(@max_height) + 2 if @show_line_numbers
+      y -= base.margin_top + base.border_top_size + base.padding_top
+      target = Math.max(x, 0) + @x_offset
+      visual = Math.max(y, 0) + @y_offset
+      @value.each_with_index do |line, r|
+        start = 0
+        segments = wrapped(line)
+        segments.each_with_index do |segment, i|
+          if visual == 0
+            last = i == segments.size - 1 ? line.size : start + segment.size - 1
+            cells = 0
+            segment.each_with_index do |c, j|
+              w = UnicodeWidth.of(c.to_s)
+              return {r, Math.min(start + j, last)} if target < cells + w
+              cells += w
+            end
+            return {r, last}
+          end
+          visual -= 1
+          start += segment.size
+        end
+      end
+      {@value.size - 1, @value.last.size}
     end
 
     private def cursor_column=(col : Int32) : Nil
@@ -573,6 +785,8 @@ module Gum::Widgets
       String.build do |s|
         @value.each_with_index do |line, l|
           style = @row == l ? @styles.computed_cursor_line : @styles.computed_text
+          start = 0
+          span = line_selection(l)
           wrapped(line).each_with_index do |wrapped_line, wl|
             s << style.render(prompt_view)
             s << line_number_view(wl == 0 ? l + 1 : -1, @row == l) if @show_line_numbers
@@ -585,18 +799,19 @@ module Gum::Widgets
             end
             chars = text.chars
             if @row == l && info.row_offset == wl
-              s << style.render(chars[0, info.column_offset].join)
+              paint(s, style, chars[0, info.column_offset], start, span)
               if @col >= line.size && info.char_offset >= @width
                 @cursor.char = " "
                 s << @cursor.view
               else
                 @cursor.char = chars[info.column_offset]?.try(&.to_s) || " "
                 s << style.render(@cursor.view)
-                s << style.render(chars[(info.column_offset + 1)..]?.try(&.join) || "")
+                paint(s, style, chars[(info.column_offset + 1)..]? || [] of Char, start + info.column_offset + 1, span)
               end
             else
-              s << style.render(text)
+              paint(s, style, chars, start, span)
             end
+            start += wrapped_line.size
             s << style.render(" " * Math.max(0, padding))
             s << '\n'
           end
@@ -608,6 +823,28 @@ module Gum::Widgets
           s << '\n'
         end
       end
+    end
+
+    # Returns the characters of line *l* the selection covers, as a range, or nil.
+    private def line_selection(l : Int32) : Range(Int32, Int32)?
+      r0, c0, r1, c1 = selection || return nil
+      return nil unless r0 <= l <= r1
+      (l == r0 ? c0 : 0)...(l == r1 ? c1 : Int32::MAX)
+    end
+
+    # Writes *chars*, which start at character *from* of their line, in *style*, and the ones in *span* in the
+    # selection style.
+    private def paint(io : IO, style : Style, chars : Array(Char), from : Int32, span : Range(Int32, Int32)?) : Nil
+      return if chars.empty?
+      unless span
+        io << style.render(chars.join)
+        return
+      end
+      a = (span.begin - from).clamp(0, chars.size)
+      b = span.end == Int32::MAX ? chars.size : (span.end - from).clamp(0, chars.size)
+      io << style.render(chars[0, a].join) if a > 0
+      io << @styles.selection.render(chars[a...b].join) if b > a
+      io << style.render(chars[b..].join) if b < chars.size
     end
 
     private def placeholder_view : String
