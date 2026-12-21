@@ -1,0 +1,75 @@
+require "./spec_helper"
+
+private alias Terminal = Gum::Widgets::Terminal
+
+# Runs *term*'s reads until its program ends, as `Program` would, and returns how many messages it took.
+private def drain(term : Terminal) : Nil
+  cmd = term.init
+  while cmd
+    msg = cmd.call || break
+    reply = term.update(msg)
+    break if reply == Gum::TUI::QUIT
+    cmd = reply
+  end
+end
+
+private def key(code : String, text = "", *, ctrl = false, alt = false, shift = false) : Gum::TUI::Key
+  Gum::TUI::Key.new(code, text, ctrl: ctrl, alt: alt, shift: shift)
+end
+
+describe Gum::Widgets::Terminal do
+  it "shows what the program draws, with its styles" do
+    term = Terminal.new(["sh", "-c", %(printf '\\033[1;31mhi\\033[0m there\\r\\n\\033[3;5Hx')], 12, 4)
+    drain(term)
+    term.status.not_nil!.success?.should be_true
+    lines = term.view.split('\n')
+    lines.size.should eq 4
+    Gum::Ansi.strip(lines[0]).should eq "hi there    "
+    lines[0].should start_with "\e[0;1;31mhi\e[0m there"
+    Gum::Ansi.strip(lines[2]).should eq "    x       "
+  end
+
+  it "sizes the program's terminal to the pane" do
+    term = Terminal.new(["sh", "-c", "sleep 0.2; stty size"], 10, 3)
+    term.update(Gum::TUI::ResizeMsg.new(30, 5))
+    drain(term)
+    Gum::Ansi.strip(term.view.split('\n')[0]).strip.should eq "5 30"
+  end
+
+  it "sends keys as the terminal's bytes" do
+    term = Terminal.new(["sh", "-c", "stty raw -echo; printf '>'; head -c 8 | od -An -c | tr -s ' '"], 40, 3)
+    msg = term.init.not_nil!.call.not_nil!
+    term.update(msg)
+    Gum::Ansi.strip(term.view).should start_with ">"
+    [key("a", "a"), key("c", ctrl: true), key("up"), key("x", alt: true), key("enter")].each do |k|
+      term.update(Gum::TUI::KeyMsg.new(k))
+    end
+    drain(term)
+    Gum::Ansi.strip(term.view.split('\n')[0]).strip.should eq "> a 003 033 [ A 033 x \\r"
+  end
+
+  it "maps gum keys to terminal key events" do
+    Terminal.event(key("tab", shift: true)).should eq TermUtil::KeyEvent.new(key: TermUtil::Key::Tab, mods: TermUtil::Mods::Shift)
+    Terminal.event(key("space", " ")).not_nil!.text.should eq " "
+    Terminal.event(key("space", ctrl: true)).not_nil!.code.should eq ' '.ord
+    Terminal.event(key("x", alt: true, shift: true)).not_nil!.code.should eq 'X'.ord
+    Terminal.event(key("nosuchkey")).should be_nil
+  end
+
+  it "reverses the cursor cell only while focused" do
+    term = Terminal.new(["sh", "-c", "printf ab"], 5, 1)
+    drain(term)
+    term.view.should contain "\e[0;7m \e[0m"
+    term.focused = false
+    term.view.should_not contain "\e[0;7m"
+  end
+
+  it "scrolls its history with the wheel" do
+    term = Terminal.new(["sh", "-c", "seq 10"], 5, 3)
+    drain(term)
+    Gum::Ansi.strip(term.view.split('\n')[0]).strip.should eq "9"
+    term.update(Gum::TUI::MouseMsg.new(Gum::TUI::MouseMsg::Button::WheelUp, 0, 0))
+    term.scroll.should eq 3
+    Gum::Ansi.strip(term.view.split('\n')[0]).strip.should eq "6"
+  end
+end
