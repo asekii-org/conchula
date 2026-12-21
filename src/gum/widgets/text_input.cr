@@ -334,26 +334,34 @@ module Gum::Widgets
       {"pbpaste", [] of String},
     ]
 
+    # Clipboard tools run in command fibers; one at a time keeps a paste from reading before an earlier copy
+    # or cut lands.
+    @@lock = Mutex.new
+
     # Returns the clipboard text, or nil when no clipboard tool works.
     def self.read : String?
-      COMMANDS.each do |cmd, args|
-        next unless Process.find_executable(cmd)
-        out_io = IO::Memory.new
-        status = Process.run(cmd, args, output: out_io, error: Process::Redirect::Close)
-        return out_io.to_s if status.success?
+      @@lock.synchronize do
+        COMMANDS.each do |cmd, args|
+          next unless Process.find_executable(cmd)
+          out_io = IO::Memory.new
+          status = Process.run(cmd, args, output: out_io, error: Process::Redirect::Close)
+          return out_io.to_s if status.success?
+        end
+        nil
       end
-      nil
     end
 
     # Puts *text* on the clipboard and returns whether a clipboard tool took it.
     def self.write(text : String) : Bool
-      WRITE_COMMANDS.each do |cmd, args|
-        next unless Process.find_executable(cmd)
-        status = Process.run(cmd, args, input: IO::Memory.new(text), output: Process::Redirect::Close,
-          error: Process::Redirect::Close)
-        return true if status.success?
+      @@lock.synchronize do
+        WRITE_COMMANDS.each do |cmd, args|
+          next unless Process.find_executable(cmd)
+          status = Process.run(cmd, args, input: IO::Memory.new(text), output: Process::Redirect::Close,
+            error: Process::Redirect::Close)
+          return true if status.success?
+        end
+        false
       end
-      false
     end
 
     # Puts *text* on the clipboard with a clipboard tool, else asks the terminal to with OSC 52.
