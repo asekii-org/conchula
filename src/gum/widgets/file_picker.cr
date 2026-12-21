@@ -77,7 +77,7 @@ module Gum::Widgets
 
     def height=(h : Int32) : Nil
       @height = h
-      @max_idx = @min_idx + @height - 1 if @max_idx > @height - 1
+      show_selected
     end
 
     def init : TUI::Cmd?
@@ -92,7 +92,7 @@ module Gum::Widgets
         @max_idx = Math.max(@max_idx, @height - 1)
       when TUI::ResizeMsg
         self.height = msg.height - MARGIN_BOTTOM if @auto_height
-        @max_idx = @height - 1
+        show_selected
       when TUI::KeyMsg
         return handle_key(msg)
       end
@@ -155,8 +155,17 @@ module Gum::Widgets
           io << ' ' << file_name << '\n'
         end
       end
-      lines = s.count('\n') + 1
-      s + "\n" * Math.max(0, @height - lines + 1)
+      # Exactly *height* lines: one more and an inline frame would push the first row off a full window.
+      s = s.chomp
+      s + "\n" * Math.max(0, @height - (s.count('\n') + 1))
+    end
+
+    # Fits the window of shown entries to the height, keeping the selected entry in it.
+    private def show_selected : Nil
+      rows = Math.max(1, @height)
+      @min_idx = @selected - rows + 1 if @selected > @min_idx + rows - 1
+      @min_idx = Math.max(0, Math.min(@min_idx, @selected))
+      @max_idx = @min_idx + rows - 1
     end
 
     private def handle_key(msg : TUI::KeyMsg) : TUI::Cmd?

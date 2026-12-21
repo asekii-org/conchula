@@ -41,6 +41,7 @@ module Gum::Commands
 
       def initialize(@picker : Widgets::FilePicker, *, @header : String, @header_style : Style,
                      @show_help : Bool, @padding : {Int32, Int32, Int32, Int32})
+        @asked = @picker.auto_height? ? 0 : @picker.height
       end
 
       def init : TUI::Cmd?
@@ -52,7 +53,9 @@ module Gum::Commands
         when TUI::ResizeMsg
           height = msg.height - @padding[0] - @padding[2]
           height -= help_view.count('\n') + 1 if @show_help
-          @picker.height = height
+          height -= @header_style.render(@header).count('\n') + 1 unless @header.empty?
+          # --height asks for at most that many rows; the window still bounds it.
+          @picker.height = @asked > 0 ? Math.min(@asked, height) : height
         when TUI::KeyMsg
           case msg
           when ABORT
