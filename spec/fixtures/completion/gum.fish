@@ -180,6 +180,41 @@ complete -c gum -f -n '__fish_seen_subcommand_from pager' -x -l timeout -d "Time
 complete -c gum -f -n '__fish_seen_subcommand_from pager' -x -l help.foreground -d "Foreground Color"
 complete -c gum -f -n '__fish_seen_subcommand_from pager' -x -l help.background -d "Background Color"
 
+# session
+complete -c gum -f -n '__fish_use_subcommand' -a session -d 'Show the gum commands of a script in panes'
+
+# session run
+complete -c gum -f -n '__fish_use_subcommand' -a run -d 'Run a command with its gum commands in panes'
+complete -c gum -f -n '__fish_seen_subcommand_from run' -x -l layout -d "Panes, such as row(log, column(menu, preview):40%)"
+complete -c gum -f -n '__fish_seen_subcommand_from run' -x -l scrollback -d "Log lines to keep"
+
+# session start
+complete -c gum -f -n '__fish_use_subcommand' -a start -d 'Start a session and print the lines that point gum at it'
+complete -c gum -f -n '__fish_seen_subcommand_from start' -x -l layout -d "Panes, such as row(log, column(menu, preview):40%)"
+complete -c gum -f -n '__fish_seen_subcommand_from start' -x -l scrollback -d "Log lines to keep"
+complete -c gum -f -n '__fish_seen_subcommand_from start' -x -l owner -d "Process whose end ends the session (default the parent)"
+
+# session stop
+complete -c gum -f -n '__fish_use_subcommand' -a stop -d 'End the session GUM_SESSION names'
+
+# shell
+complete -c gum -f -n '__fish_use_subcommand' -a shell -d 'Run commands from a prompt line with their output in a pager'
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l shell -d "Shell that runs each command (default $SHELL)"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l prompt -d "Prompt to display"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l prompt.foreground -d "Foreground Color"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l prompt.background -d "Background Color"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l placeholder -d "Placeholder value"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l history -d "History file (- for none)"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l scrollback -d "Output lines to keep"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l command.foreground -d "Foreground Color"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l command.background -d "Background Color"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l status.foreground -d "Foreground Color"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l status.background -d "Background Color"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l match.foreground -d "Foreground Color"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l match.background -d "Background Color"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l match-highlight.foreground -d "Foreground Color"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l match-highlight.background -d "Background Color"
+
 # spin
 complete -c gum -f -n '__fish_use_subcommand' -a spin -d 'Display spinner while running a command'
 complete -c gum -f -n '__fish_seen_subcommand_from spin' -l show-output -d "Show or pipe output of command during execution (shows both STDOUT and STDERR)"

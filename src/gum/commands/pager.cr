@@ -204,6 +204,19 @@ module Gum::Commands
         nil
       end
 
+      # Replaces the content with raw *text*. A cursor on the last line moves to the new last line, so the view
+      # follows text that grows.
+      def content=(text : String) : Nil
+        tail = @plain.empty? || cursor.line.to_i >= @plain.size - 1
+        relayout do
+          @source = text
+          @rendered = false
+        end
+        return unless tail && !@plain.empty?
+        guard { select_only(Calamus::Selection.new(Calamus::Coord.new(@plain.size - 1))) }
+        follow
+      end
+
       # Returns the text of each selection, in buffer order.
       def selected : Array(String)
         @view.selections.contents

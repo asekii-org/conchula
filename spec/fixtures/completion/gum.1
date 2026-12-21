@@ -2158,6 +2158,298 @@ Underline text
 Text width
 .RE
 .TP
+\fBsession <command> [flags]\fP
+.RS 4
+Show the gum commands of a script in panes
+.RE
+.TP
+\fBCOMMANDS\fP
+.RS 4
+\fBsession run <command> \&.\&.\&. [flags]\fP
+.RS 4
+Run a command with its gum commands in panes
+.RE
+.TP
+\fBOPTIONS\fP
+.RS 4
+\fB--layout="log"\fP
+Panes, such as row(log, column(menu, preview):40%)
+.TP
+\fB--scrollback=10000\fP
+Log lines to keep
+.RE
+.TP
+\fBsession start [flags]\fP
+.RS 4
+Start a session and print the lines that point gum at it
+.RE
+.TP
+\fBOPTIONS\fP
+.RS 4
+\fB--layout="log"\fP
+Panes, such as row(log, column(menu, preview):40%)
+.TP
+\fB--owner=0\fP
+Process whose end ends the session (default the parent)
+.TP
+\fB--scrollback=10000\fP
+Log lines to keep
+.RE
+.TP
+\fBsession stop\fP
+.RS 4
+End the session GUM_SESSION names
+.RE
+.RE
+.TP
+\fBshell [flags]\fP
+.RS 4
+Run commands from a prompt line with their output in a pager
+.RE
+.TP
+\fBOPTIONS\fP
+.RS 4
+\fB--command\&.align="left"\fP
+Text Alignment
+.TP
+\fB--command\&.background=""\fP
+Background Color
+.TP
+\fB--command\&.bold\fP
+Bold text
+.TP
+\fB--command\&.border-background=""\fP
+Border Background Color
+.TP
+\fB--command\&.border-foreground=""\fP
+Border Foreground Color
+.TP
+\fB--command\&.border="none"\fP
+Border Style
+.TP
+\fB--command\&.faint\fP
+Faint text
+.TP
+\fB--command\&.foreground="212"\fP
+Foreground Color
+.TP
+\fB--command\&.height=0\fP
+Text height
+.TP
+\fB--command\&.italic\fP
+Italicize text
+.TP
+\fB--command\&.margin="0 0"\fP
+Text margin
+.TP
+\fB--command\&.padding="0 0"\fP
+Text padding
+.TP
+\fB--command\&.strikethrough\fP
+Strikethrough text
+.TP
+\fB--command\&.underline\fP
+Underline text
+.TP
+\fB--command\&.width=0\fP
+Text width
+.TP
+\fB--history=""\fP
+History file (- for none)
+.TP
+\fB--match-highlight\&.align="left"\fP
+Text Alignment
+.TP
+\fB--match-highlight\&.background="225"\fP
+Background Color
+.TP
+\fB--match-highlight\&.bold\fP
+Bold text
+.TP
+\fB--match-highlight\&.border-background=""\fP
+Border Background Color
+.TP
+\fB--match-highlight\&.border-foreground=""\fP
+Border Foreground Color
+.TP
+\fB--match-highlight\&.border="none"\fP
+Border Style
+.TP
+\fB--match-highlight\&.faint\fP
+Faint text
+.TP
+\fB--match-highlight\&.foreground="235"\fP
+Foreground Color
+.TP
+\fB--match-highlight\&.height=0\fP
+Text height
+.TP
+\fB--match-highlight\&.italic\fP
+Italicize text
+.TP
+\fB--match-highlight\&.margin="0 0"\fP
+Text margin
+.TP
+\fB--match-highlight\&.padding="0 0"\fP
+Text padding
+.TP
+\fB--match-highlight\&.strikethrough\fP
+Strikethrough text
+.TP
+\fB--match-highlight\&.underline\fP
+Underline text
+.TP
+\fB--match-highlight\&.width=0\fP
+Text width
+.TP
+\fB--match\&.align="left"\fP
+Text Alignment
+.TP
+\fB--match\&.background=""\fP
+Background Color
+.TP
+\fB--match\&.bold\fP
+Bold text
+.TP
+\fB--match\&.border-background=""\fP
+Border Background Color
+.TP
+\fB--match\&.border-foreground=""\fP
+Border Foreground Color
+.TP
+\fB--match\&.border="none"\fP
+Border Style
+.TP
+\fB--match\&.faint\fP
+Faint text
+.TP
+\fB--match\&.foreground="212"\fP
+Foreground Color
+.TP
+\fB--match\&.height=0\fP
+Text height
+.TP
+\fB--match\&.italic\fP
+Italicize text
+.TP
+\fB--match\&.margin="0 0"\fP
+Text margin
+.TP
+\fB--match\&.padding="0 0"\fP
+Text padding
+.TP
+\fB--match\&.strikethrough\fP
+Strikethrough text
+.TP
+\fB--match\&.underline\fP
+Underline text
+.TP
+\fB--match\&.width=0\fP
+Text width
+.TP
+\fB--placeholder="Type a command, ! for a full screen one"\fP
+Placeholder value
+.TP
+\fB--prompt\&.align="left"\fP
+Text Alignment
+.TP
+\fB--prompt\&.background=""\fP
+Background Color
+.TP
+\fB--prompt\&.bold\fP
+Bold text
+.TP
+\fB--prompt\&.border-background=""\fP
+Border Background Color
+.TP
+\fB--prompt\&.border-foreground=""\fP
+Border Foreground Color
+.TP
+\fB--prompt\&.border="none"\fP
+Border Style
+.TP
+\fB--prompt\&.faint\fP
+Faint text
+.TP
+\fB--prompt\&.foreground="212"\fP
+Foreground Color
+.TP
+\fB--prompt\&.height=0\fP
+Text height
+.TP
+\fB--prompt\&.italic\fP
+Italicize text
+.TP
+\fB--prompt\&.margin="0 0"\fP
+Text margin
+.TP
+\fB--prompt\&.padding="0 0"\fP
+Text padding
+.TP
+\fB--prompt\&.strikethrough\fP
+Strikethrough text
+.TP
+\fB--prompt\&.underline\fP
+Underline text
+.TP
+\fB--prompt\&.width=0\fP
+Text width
+.TP
+\fB--prompt="> "\fP
+Prompt to display
+.TP
+\fB--scrollback=10000\fP
+Output lines to keep
+.TP
+\fB--shell=""\fP
+Shell that runs each command (default $SHELL)
+.TP
+\fB--status\&.align="left"\fP
+Text Alignment
+.TP
+\fB--status\&.background=""\fP
+Background Color
+.TP
+\fB--status\&.bold\fP
+Bold text
+.TP
+\fB--status\&.border-background=""\fP
+Border Background Color
+.TP
+\fB--status\&.border-foreground=""\fP
+Border Foreground Color
+.TP
+\fB--status\&.border="none"\fP
+Border Style
+.TP
+\fB--status\&.faint\fP
+Faint text
+.TP
+\fB--status\&.foreground="241"\fP
+Foreground Color
+.TP
+\fB--status\&.height=0\fP
+Text height
+.TP
+\fB--status\&.italic\fP
+Italicize text
+.TP
+\fB--status\&.margin="0 0"\fP
+Text margin
+.TP
+\fB--status\&.padding="0 0"\fP
+Text padding
+.TP
+\fB--status\&.strikethrough\fP
+Strikethrough text
+.TP
+\fB--status\&.underline\fP
+Underline text
+.TP
+\fB--status\&.width=0\fP
+Text width
+.RE
+.TP
 \fBspin <command> \&.\&.\&. [flags]\fP
 .RS 4
 Display spinner while running a command

@@ -15,6 +15,8 @@ Commands:
   input            Prompt for some input
   join             Join text vertically or horizontally
   pager            Scroll through a file
+  session          Show the gum commands of a script in panes
+  shell            Run commands from a prompt line with their output in a pager
   spin             Display spinner while running a command
   style            Apply coloring, borders, spacing to text
   table            Render a table of data

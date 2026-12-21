@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.6.0] - 2026-12-21
+
+### Breaking
+
+- pager: run the pager on calamus with code block modes
+
+### Added
+
+- add pane layouts, gum shell and gum session
+
 ## [0.5.0] - 2026-12-21
 
 ### Added

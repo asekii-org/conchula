@@ -157,6 +157,34 @@ module Gum
       .flag("timeout", :duration, "Timeout until command exits", default: "0s", env: "GUM_PAGER_TIMEOUT")
       .styles("help.", "GUM_PAGER_HELP_", {"foreground" => "241"})
 
+    session = app.group("session", "Show the gum commands of a script in panes")
+    session.command("run", "Run a command with its gum commands in panes") { |v| Commands::Session.run(v) }
+      .arg("command", :strings, "Command to run")
+      .flag("layout", :string, "Panes, such as row(log, column(menu, preview):40%)", default: "log", env: "GUM_SESSION_LAYOUT")
+      .flag("scrollback", :int, "Log lines to keep", default: "10000", env: "GUM_SESSION_SCROLLBACK")
+    session.command("start", "Start a session and print the lines that point gum at it") { |v| Commands::Session.start(v) }
+      .flag("layout", :string, "Panes, such as row(log, column(menu, preview):40%)", default: "log", env: "GUM_SESSION_LAYOUT")
+      .flag("scrollback", :int, "Log lines to keep", default: "10000", env: "GUM_SESSION_SCROLLBACK")
+      .flag("owner", :int, "Process whose end ends the session (default the parent)", default: "0")
+    session.command("stop", "End the session GUM_SESSION names") { |v| Commands::Session.stop(v) }
+    session.command("serve", "Serve a session on the terminal", hidden: true) { |v| Commands::Session.serve(v) }
+      .flag("socket", :string, "Socket to listen on", default: "")
+      .flag("layout", :string, "Panes", default: "log")
+      .flag("owner", :int, "Process whose end ends the session", default: "0")
+      .flag("scrollback", :int, "Log lines to keep", default: "10000")
+
+    app.command("shell", "Run commands from a prompt line with their output in a pager") { |v| Commands::Shell.run(v) }
+      .flag("shell", :string, "Shell that runs each command (default $SHELL)", default: "", env: "GUM_SHELL_SHELL")
+      .flag("prompt", :string, "Prompt to display", default: "> ", env: "GUM_SHELL_PROMPT")
+      .styles("prompt.", "GUM_SHELL_PROMPT_", {"foreground" => "212"})
+      .flag("placeholder", :string, "Placeholder value", default: "Type a command, ! for a full screen one", env: "GUM_SHELL_PLACEHOLDER")
+      .flag("history", :string, "History file (- for none)", default: "", env: "GUM_SHELL_HISTORY")
+      .flag("scrollback", :int, "Output lines to keep", default: "10000", env: "GUM_SHELL_SCROLLBACK")
+      .styles("command.", "GUM_SHELL_COMMAND_", {"foreground" => "212", "bold" => "true"})
+      .styles("status.", "GUM_SHELL_STATUS_", {"foreground" => "241"})
+      .styles("match.", "GUM_SHELL_MATCH_", {"foreground" => "212", "bold" => "true"})
+      .styles("match-highlight.", "GUM_SHELL_MATCH_HIGH_", {"foreground" => "235", "background" => "225", "bold" => "true"})
+
     app.command("spin", "Display spinner while running a command") { |v| Commands::Spin.run(v) }
       .arg("command", :strings, "Command to run")
       .flag("show-output", :bool, "Show or pipe output of command during execution (shows both STDOUT and STDERR)", default: "false", env: "GUM_SPIN_SHOW_OUTPUT")
