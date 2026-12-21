@@ -298,7 +298,11 @@ module Gum::TUI
       @channel.send(ResizeMsg.new(size[0], size[1])) unless @done
     end
 
+    # Reads input from *tty*, which must already be raw.
     private def spawn_reader(tty : IO::FileDescriptor) : Nil
+      # Bytes typed before the terminal went raw passed the cooked line discipline, which turned enter into a
+      # newline; give those back their carriage return so enter typed ahead still submits.
+      cooked = Term.pending(tty)
       spawn do
         parser = InputParser.new
         buf = Bytes.new(4096)
@@ -309,9 +313,20 @@ module Gum::TUI
             0
           end
           break if n == 0
+          cooked = Program.uncook(buf, n, cooked)
           parser.feed(buf[0, n]).each { |m| @channel.send(m) unless @done }
         end
       end
+    end
+
+    # Turns newlines back into carriage returns in the first *cooked* of *n* bytes in *buf*, and returns how many
+    # cooked bytes remain after them.
+    # :nodoc:
+    def self.uncook(buf : Bytes, n : Int32, cooked : Int32) : Int32
+      return 0 if cooked <= 0
+      span = Math.min(n, cooked)
+      span.times { |i| buf[i] = '\r'.ord.to_u8 if buf[i] == '\n'.ord.to_u8 }
+      cooked - span
     end
   end
 end
