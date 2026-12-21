@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.12.1] - 2026-12-21
+
+### Fixed
+
+- escape fish completions, toggle choose with space, fix resize redraw
+
 ## [0.12.0] - 2026-12-21
 
 ### Breaking

@@ -14,6 +14,21 @@ describe Gum::Commands::Completion do
   it "generates gum's fish script" do
     Gum::Commands::Completion.fish_script(tree).should eq(File.read("#{FIXTURES}/completion/gum.fish"))
   end
+
+  %w(bash zsh fish).each do |shell|
+    it "generates a #{shell} script #{shell} can read" do
+      pending!("#{shell} is not installed") unless Process.find_executable(shell)
+      script = case shell
+               when "bash" then Gum::Commands::Completion.bash_script(tree)
+               when "zsh"  then Gum::Commands::Completion.zsh_script(tree)
+               else             Gum::Commands::Completion.fish_script(tree)
+               end
+      error = IO::Memory.new
+      status = Process.run(shell, ["-n"], input: IO::Memory.new(script), error: error)
+      error.to_s.should eq ""
+      status.success?.should be_true
+    end
+  end
 end
 
 describe Gum::Commands::Man do

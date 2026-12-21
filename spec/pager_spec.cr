@@ -311,3 +311,16 @@ describe Gum::Commands::Pager::CommandTable do
     table.hint("x").should eq("no command starts with x")
   end
 end
+
+describe "Gum::Commands::Pager::Model focus" do
+  it "hides the cursor while unfocused and keeps real selections" do
+    model = pager_model("alpha\nbeta\n")
+    model.view.should contain "\e[7m"
+    model.focused = false
+    model.view.should_not contain "\e[7m"
+    press(model, "x")
+    model.view.should contain "\e[1m"
+    model.focused = true
+    model.view.should contain "\e[7m"
+  end
+end

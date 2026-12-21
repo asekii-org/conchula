@@ -113,6 +113,7 @@ module Gum::Commands
     # The content in a read-only calamus buffer, one buffer line per row the pager shows, driven by Kakoune's
     # keys and the mouse.
     class Model < TUI::Model
+      @focused = true
       CONFIRM = Widgets::Binding.new(%w(enter), "enter", "confirm")
       CANCEL  = Widgets::Binding.new(%w(ctrl+c ctrl+d esc), "esc", "cancel")
       COMPLETE = Widgets::Binding.new(%w(tab), "tab", "complete")
@@ -326,6 +327,11 @@ module Gum::Commands
         else
           @input.update(msg)
         end
+      end
+
+      # Hides the cursors while another pane has the focus; selections stay shown.
+      def focused=(value : Bool) : Nil
+        @focused = value
       end
 
       def view : String
@@ -915,6 +921,7 @@ module Gum::Commands
         @view.selections.each do |sel|
           min, max = sel.min, sel.max
           next if line < min.line.to_i || line > max.line.to_i
+          next unless @focused || min != max
           from = min.line.to_i == line ? Pager.width_at(plain, min.column.to_i) : 0
           to = if max.line.to_i == line
                  Pager.width_at(plain, max.column.to_i) + cell(plain, max.column.to_i)
@@ -923,7 +930,7 @@ module Gum::Commands
                end
           mark.call(from, to, 1_i8)
           c = sel.cursor
-          if c.line.to_i == line
+          if @focused && c.line.to_i == line
             at = Pager.width_at(plain, c.column.to_i)
             mark.call(at, at + cell(plain, c.column.to_i), 2_i8)
           end
