@@ -13,6 +13,8 @@ module Gum::TUI
 
     @lines = [] of String
     @last_frame : String? = nil
+    # The width the previous frame was drawn at, 0 when unknown.
+    @cols = 0
 
     def initialize(@io : IO::FileDescriptor, *, @alt_screen : Bool = false)
       @profile = Ansi::Profile.detect(@io, ENV.to_h)
@@ -27,9 +29,9 @@ module Gum::TUI
 
     # Draws *view*, replacing the previous frame.
     def render(view : String) : Nil
-      return if view == @last_frame
-      @last_frame = view
       cols, rows = Term.size(@io) || {0, 0}
+      return if view == @last_frame && cols == @cols
+      @last_frame = view
       lines = @profile.convert(view).split('\n')
       lines = lines.map { |l| Ansi.truncate(l, cols) } if cols > 0
       if rows > 0 && lines.size > rows
@@ -37,14 +39,15 @@ module Gum::TUI
         lines = @alt_screen ? lines[0, rows] : lines[(lines.size - rows)..]
       end
       frame = String.build do |buf|
-        rewind(buf)
+        rewind(buf, cols)
         lines.each_with_index do |line, i|
           buf << "\r\n" if i > 0
           buf << CLEAR_LINE << line
         end
-        buf << CLEAR_BELOW if lines.size < @lines.size
+        buf << CLEAR_BELOW if lines.size < Renderer.rows(@lines, @cols, cols)
       end
       @lines = lines
+      @cols = cols
       @io << frame
       @io.flush
     end
@@ -57,7 +60,7 @@ module Gum::TUI
         @last_frame = nil
         if view.empty?
           clear = String.build do |io|
-            rewind(io)
+            rewind(io, Term.size(@io).try(&.[0]) || 0)
             io << CLEAR_LINE << CLEAR_BELOW
           end
           @io << clear
@@ -71,9 +74,18 @@ module Gum::TUI
       @lines.clear
     end
 
-    private def rewind(io : IO) : Nil
+    # Moves the cursor to the start of the previous frame, now that the terminal is *cols* wide.
+    private def rewind(io : IO, cols : Int32) : Nil
       io << '\r'
-      io << "\e[" << (@lines.size - 1) << 'A' if @lines.size > 1
+      up = Renderer.rows(@lines, @cols, cols) - 1
+      io << "\e[" << up << 'A' if up > 0
+    end
+
+    # Returns the rows *lines* drawn *was* columns wide take once the terminal is *now* wide. Terminals that
+    # reflow (most do) wrap lines wider than a narrower window onto more rows.
+    def self.rows(lines : Array(String), was : Int32, now : Int32) : Int32
+      return lines.size unless 0 < now < was
+      lines.sum { |line| Math.max(1, (Ansi.width(line) + now - 1) // now) }
     end
   end
 end
