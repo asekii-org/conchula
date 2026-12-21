@@ -197,6 +197,37 @@ describe Gum::Commands::Pager::Model do
     press(model, "enter").should_not be_nil
   end
 
+  it "goes to content lines past wrapped ones" do
+    model = pager_model("short\n" + "long " * 20 + "\nthird\nfourth\n")
+    press(model, "3", "g", "x")
+    model.selected.should eq(["third\n"])
+    press(model, ":")
+    type(model, "4")
+    press(model, "x")
+    model.selected.should eq(["fourth\n"])
+  end
+
+  it "copies content lines without wrapping breaks or code indent" do
+    model = pager_model("short\n" + "long " * 20 + "\nthird\n")
+    press(model, "%")
+    model.copied.should eq("short\n" + "long " * 20 + "\nthird\n")
+    model = pager_model(CODE_DOC, rendered: true)
+    press(model, "/")
+    type(model, "line 2 ")
+    press(model, "x")
+    model.copied.should eq("line 2 of code that is rather long and goes on\n")
+  end
+
+  it "keeps the cursor on its line while cycling code modes in a document" do
+    model = pager_model(CODE_DOC, rendered: true)
+    press(model, "/")
+    type(model, "line 11 ")
+    press(model, "alt+c", "x")
+    model.selected[0].should contain("line 11 ")
+    press(model, "alt+c", "alt+c", "x")
+    model.selected[0].should contain("line 11 ")
+  end
+
   it "places the cursor with a click and selects with a drag" do
     model = pager_model("one two three\nfour five six\n")
     # The frame takes a column and the padding one more, then the gutter seven.

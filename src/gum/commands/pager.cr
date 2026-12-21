@@ -176,6 +176,8 @@ module Gum::Commands
       @plain = [] of String
       @row_lines = [] of Int32
       @line_code = [] of Markdown::CodeLine?
+      # The columns of each buffer line that a code block's indent takes, which `y` leaves out.
+      @line_prefix = [] of Int32
       @line_block = [] of Int32
       @blocks = [] of Markdown::CodeBlock
       # How far each code block scrolls sideways and, boxed, down.
@@ -205,6 +207,38 @@ module Gum::Commands
       # Returns the text of each selection, in buffer order.
       def selected : Array(String)
         @view.selections.contents
+      end
+
+      # Returns the text `y` copies: each selection's content lines, without the breaks wrapping added or the
+      # indent of code blocks, joined by newlines.
+      def copied : String
+        @view.selections.map { |sel| content_of(sel) }.join('\n')
+      end
+
+      private def content_of(sel : Calamus::Selection) : String
+        min, max = sel.min, sel.max
+        last = max.line.to_i
+        # A selection that takes a row's line break takes the rows wrapping continues that line on.
+        if max.column.to_i >= @plain[last].bytesize
+          while @row_lines[last + 1]? == @row_lines[last]
+            last += 1
+          end
+        end
+        String.build do |io|
+          (min.line.to_i..last).each do |line|
+            plain = @plain[line]
+            from = line == min.line.to_i ? min.column.to_i : 0
+            from = Math.max(from, Pager.byte_at(plain, @line_prefix[line])) if @line_prefix[line] > 0
+            to = line == max.line.to_i && line == last ? max.column.to_i + char_size(plain, max.column.to_i) : plain.bytesize + 1
+            stop = Math.min(to, plain.bytesize)
+            io << plain.byte_slice(from, stop - from) if stop > from
+            io << '\n' if to > plain.bytesize && @row_lines[line + 1]? != @row_lines[line]
+          end
+        end
+      end
+
+      private def char_size(line : String, byte : Int32) : Int32
+        byte < line.bytesize ? line.byte_slice(byte)[0].bytesize : 1
       end
 
       def update(msg : TUI::Msg) : TUI::Cmd?
@@ -362,7 +396,7 @@ module Gum::Commands
         when .view?      then wait(cmd, count)
         when .goto?, .goto_extend?
           if count > 0
-            run(Calamus::Actions::GotoLine.new(count - 1, cmd.goto_extend?))
+            run(Calamus::Actions::GotoLine.new(row_of(count), cmd.goto_extend?))
           else
             wait(cmd, count)
           end
@@ -434,7 +468,7 @@ module Gum::Commands
           end
         else
           if n = name.to_i?
-            run(Calamus::Actions::GotoLine.new(n - 1))
+            run(Calamus::Actions::GotoLine.new(row_of(n)))
           else
             @message = "unknown command: #{name}"
           end
@@ -444,7 +478,7 @@ module Gum::Commands
 
       private def yank : TUI::Cmd
         list = @view.selections
-        text = list.contents.join('\n')
+        text = copied
         @message = "copied #{list.size} selection#{list.size == 1 ? "" : "s"}"
         -> do
           unless Widgets::Clipboard.write(text)
@@ -501,6 +535,11 @@ module Gum::Commands
         col = Math.max(x - style.margin_left - style.border_left_size - style.padding_left - gutter, 0)
         col = wide? ? col + @x : row.buffer_column(col)
         Calamus::Coord.new(row.line, Pager.byte_at(@plain[row.line], col))
+      end
+
+      # Returns the first buffer line of content line *n*, counted from 1.
+      private def row_of(n : Int32) : Int32
+        @row_lines.bsearch_index { |line| line >= n - 1 } || Math.max(@row_lines.size - 1, 0)
       end
 
       private def select_only(selection : Calamus::Selection) : Nil
@@ -590,10 +629,14 @@ module Gum::Commands
         if block >= 0 && (code = @line_code[line])
           if col >= code.prefix_width
             c = col - code.prefix_width
-            # Cut mode scrolls the cursor's line only as far as the cursor needs.
-            shift = @code_mode.cut? ? 0 : @shifts[block]
-            shift = c if c < shift
-            shift = c + width - code.room if c + width > shift + code.room
+            if @code_mode.cut?
+              # Only as far as the cursor needs, clear of the `…` at the right edge.
+              shift = c + width > code.room - 1 ? c + width - code.room + 1 : 0
+            else
+              shift = @shifts[block]
+              shift = c if c < shift
+              shift = c + width - code.room if c + width > shift + code.room
+            end
             @shifts[block] = shift.clamp(0, @blocks[block].max_x + 1)
           end
           if @code_mode.box?
@@ -697,8 +740,9 @@ module Gum::Commands
         used = Ansi.width(piece)
         piece += code.pad * (row.room - used) if used < row.room
         if @code_mode.cut?
-          piece = Ansi.truncate(piece, row.room - 1) + "…" if code.width > row.shift + row.room
-          piece = Ansi.truncate_left(piece, 1, "…") if row.shift > 0
+          mark = code.pad.includes?(' ') ? code.pad.sub(' ', '…') : "…"
+          piece = Ansi.truncate(piece, row.room - 1) + mark if code.width > row.shift + row.room
+          piece = Ansi.truncate_left(piece, 1, mark) if row.shift > 0
         end
         Ansi.cut(text, 0, row.prefix) + piece
       end
@@ -762,12 +806,12 @@ module Gum::Commands
         line = cursor.line.to_i
         size = @plain.size
         key = @row_lines[line]?
-        raw = !@rendered
+        basis = {@rendered, @rendered && @soft_wrap, @rendered ? cols : 0}
         yield
         return if @term_width == 0
         lay_out
-        target = if raw && !@rendered && key
-                   @row_lines.index(key) || 0
+        target = if key && basis == {@rendered, @rendered && @soft_wrap, @rendered ? cols : 0}
+                   row_of(key + 1)
                  elsif size > 0
                    (line.to_f * @plain.size / size).round.to_i
                  else
@@ -797,11 +841,28 @@ module Gum::Commands
         @styled.clear
         @row_lines.clear
         @blocks = [] of Markdown::CodeBlock
+        prefixes = [] of Int32
         if @rendered
-          layout = @render.call(@soft_wrap ? cols : 0, @soft_wrap ? @code_mode.fit : Markdown::CodeFit::Flow)
+          fit = @soft_wrap ? @code_mode.fit : Markdown::CodeFit::Flow
+          layout = @render.call(@soft_wrap ? cols : 0, fit)
           @styled.concat(layout.text.split('\n'))
-          @row_lines.concat(0...@styled.size)
-          @blocks = layout.blocks if @code_mode.fit.keep?
+          @blocks = layout.blocks if fit.keep?
+          # Rows that continue a wrapped code line share its line, so modes and goto agree on line numbers.
+          continued = Array.new(@styled.size, false)
+          prefixes = Array.new(@styled.size, 0)
+          layout.blocks.each do |block|
+            block.lines.each do |code|
+              rows = fit.wrap? && code.width > code.room ? (code.width + code.room - 1) // code.room : 1
+              rows.times do |r|
+                row = code.row + r
+                next if row >= @styled.size
+                prefixes[row] = code.prefix_width
+                continued[row] = r > 0
+              end
+            end
+          end
+          line = -1
+          continued.each { |c| @row_lines << (c ? line : (line += 1)) }
         else
           @source.chomp.split('\n').each_with_index do |line, i|
             line = line.gsub('\t', "    ")
@@ -820,6 +881,7 @@ module Gum::Commands
         # A rendering pads its rows to the width, which selections should not take.
         @plain = @styled.map { |l| @rendered ? Ansi.strip(l).rstrip(' ') : Ansi.strip(l) }
         @longest = @plain.max_of? { |l| Ansi.width(l) } || 0
+        @line_prefix = @rendered ? prefixes : Array.new(@styled.size, 0)
         @line_code = Array(Markdown::CodeLine?).new(@styled.size, nil)
         @line_block = Array.new(@styled.size, -1)
         @blocks.each_with_index do |block, b|
