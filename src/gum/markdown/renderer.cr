@@ -104,10 +104,10 @@ module Gum::Markdown
         open_block(w, rules)
         inlines(current.buffer, node.spans, in_table: false)
       in .paragraph?
-        if node.parent.try(&.kind.item?)
-          first_item_paragraph = node.previous.nil?
+        if node.inline?
           spans = node.spans
-          spans = task_spans(spans) if first_item_paragraph && task?(node.parent.not_nil!)
+          item = node.parent.not_nil!
+          spans = task_spans(spans) if item.kind.item? && node.previous.nil? && task?(item)
           inlines(w, spans, in_table: false)
         else
           w << "\n" if node.previous
@@ -133,34 +133,44 @@ module Gum::Markdown
           base(w, "", @styles.task.primitive, prefix: checked == :ticked ? @styles.task.ticked : @styles.task.unticked)
         elsif node.parent.try(&.ordered?)
           number = node.parent.not_nil!.children.index(&.same?(node)).not_nil! + node.parent.not_nil!.start
-          base(w, "", @styles.enumeration, prefix: number.to_s)
+          base(w, "", @styles.enumeration, prefix: node.label || number.to_s)
         else
           base(w, "", @styles.item)
         end
       in .table?
         w << "\n"
         table(w, node)
+      in .definitions?
+        push_block(w, current.style.cascade(@styles.definition_list, false), margin: true, newline: true)
+      in .term?
+        w << "\n"
+        base(w, "", @styles.definition_term)
+      in .description?
+        base(w, "", @styles.definition_description)
+      in .column?
       end
     end
 
     # Finishes *node*, writing to *w*, and returns what glamour writes into the current block after it.
     private def leave(node : Node, w : IO) : String
       case node.kind
-      in .document?, .quote?, .list?
+      in .document?, .quote?, .list?, .definitions?
         finish_block(w)
         ""
       in .heading?
         finish_heading(w)
         ""
       in .paragraph?
-        finish_paragraph(w) unless node.parent.try(&.kind.item?)
+        finish_paragraph(w) unless node.inline?
         ""
       in .item?
         last = node.children.last?
         last.try(&.kind.list?) || node.next.nil? ? "" : "\n"
       in .table?
         "\n"
-      in .rule?, .code?
+      in .description?
+        "\n"
+      in .rule?, .code?, .term?, .column?
         ""
       end
     end
@@ -438,7 +448,11 @@ module Gum::Markdown
           b.to_s
         end
       end
-      table = Table.new(cells.first? || [] of String, cells.size > 1 ? cells[1..] : [] of Array(String))
+      table = if node.header?
+                Table.new(cells.first? || [] of String, cells.size > 1 ? cells[1..] : [] of Array(String))
+              else
+                Table.new([] of String, cells)
+              end
       table.width = width
       table.wrap = true
       if bg = @styles.document.primitive.background_color

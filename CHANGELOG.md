@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.2.0] - 2026-12-21
+
+### Added
+
+- format: detect and render reStructuredText, man pages and AsciiDoc
+
 ## [0.1.0] - 2026-12-21
 
 ### Added

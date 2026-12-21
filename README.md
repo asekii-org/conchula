@@ -23,7 +23,7 @@ Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard a
 | `confirm` | Ask a user to confirm an action |
 | `file` | Pick a file from a folder |
 | `filter` | Filter items from a list |
-| `format` | Format markdown, code, emoji shortcodes or a Go template |
+| `format` | Format markdown (or reStructuredText, man pages, AsciiDoc), code, emoji shortcodes or a Go template |
 | `input` | Prompt for some input |
 | `join` | Join text vertically or horizontally |
 | `pager` | Scroll through a file |
@@ -50,6 +50,7 @@ gum format -t template '{{ Bold "done" }} in {{ printf "%.1fs" 1.25 }}'
 - `gum --version` prints the port's version; `version-check` compares against gum 2.0.2, the version the port follows.
 - `format -t template` runs a port of Go's `text/template` without data, so field access on `.` yields `<no value>` as in gum; complex number constants are not supported.
 - The interactive `table` shows its rows, where gum 2.0.2 renders an empty viewport.
+- `format` also renders reStructuredText, man and mdoc pages and AsciiDoc in glamour's themes. It tells them from Markdown by content: roff requests with a `.TH` or `.Dd` make a man page; a `= Title` or attribute line at the start, or AsciiDoc block attributes, make AsciiDoc; directives, `..` comments, roles, `::` literal blocks or section underlines Markdown cannot write make reStructuredText. Anything else stays Markdown, and a Markdown heading or backtick fence keeps the weaker signals from switching. Links in reStructuredText and AsciiDoc show their text without the URL.
 - `format` renders Markdown in glamour's themes but reads it with docutil: HTML blocks and inline HTML, link reference definitions, definition lists and footnotes show as plain text.
 - Code is highlighted by tree-sitter grammars mapped onto chroma's token types, so some tokens get other colors than chroma's lexers give them; a language without an installed grammar is plain text.
 
@@ -59,7 +60,7 @@ gum format -t template '{{ Bold "done" }} in {{ printf "%.1fs" 1.25 }}'
 crystal spec
 ```
 
-Help pages, completion scripts, the man page, template results and Markdown in every bundled theme are checked against fixtures captured from gum 2.0.2.
+Help pages, completion scripts, the man page, template results and Markdown in every bundled theme are checked against fixtures captured from gum 2.0.2. reStructuredText, man and AsciiDoc rendering, which gum lacks, are checked against the port's own output in `spec/fixtures/formats`.
 
 ## License
 
