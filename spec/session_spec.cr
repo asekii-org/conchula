@@ -33,13 +33,27 @@ private class Fake < Gum::TUI::Model
       return Gum::TUI::QUIT if msg.key.to_s == "enter"
       raise "boom" if msg.key.to_s == "x"
       return Gum::TUI::Cmd.new { raise "late boom" } if msg.key.to_s == "y"
+      if msg.key.to_s == "e"
+        return Gum::TUI::Cmd.new {
+          Gum::TUI::ExecMsg.new(["sh", "-c", "printf edited; exit 0"]) { |ok| Done.new(ok).as(Gum::TUI::Msg?) }.as(Gum::TUI::Msg?)
+        }
+      end
       @keys << msg.key.to_s
+    when Done
+      @text = "EXEC #{msg.ok?}"
     end
     nil
   end
 
   def view : String
     @text
+  end
+end
+
+private class Done < Gum::TUI::Msg
+  getter? ok : Bool
+
+  def initialize(@ok : Bool)
   end
 end
 
@@ -205,6 +219,17 @@ describe Session::Server do
       listener.try &.close
       path.try { |p| File.delete?(p) }
     end
+  end
+
+  it "runs a program a guest hands the terminal to in its pane, then answers the guest" do
+    model, listener, path = server
+    g = guest("menu")
+    pump(model, model.update(Session::StartMsg.new(g)))
+    pump(model, model.update(key("e")))
+    model.view.should contain("EXEC true")
+  ensure
+    listener.try &.close
+    path.try { |p| File.delete?(p) }
   end
 
   it "leaves the focus where it is for guests that read no keys" do

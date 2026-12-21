@@ -194,6 +194,11 @@ module Gum
       .styles("match.", "GUM_SHELL_MATCH_", {"foreground" => "212", "bold" => "true"})
       .styles("match-highlight.", "GUM_SHELL_MATCH_HIGH_", {"foreground" => "235", "background" => "225", "bold" => "true"})
 
+    app.command("term", "Run a program on a terminal in gum's screen or a session pane") { |v| Commands::TermCommand.run(v) }
+      .arg("command", :strings, "Program to run (default $SHELL)", optional: true)
+      .flag("scrollback", :int, "Lines of history to keep", default: "10000", env: "GUM_TERM_SCROLLBACK")
+      .flag("timeout", :duration, "Timeout until the program is ended", default: "0s", env: "GUM_TERM_TIMEOUT")
+
     app.command("spin", "Display spinner while running a command") { |v| Commands::Spin.run(v) }
       .arg("command", :strings, "Command to run")
       .flag("show-output", :bool, "Show or pipe output of command during execution (shows both STDOUT and STDERR)", default: "false", env: "GUM_SPIN_SHOW_OUTPUT")

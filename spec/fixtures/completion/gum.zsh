@@ -261,6 +261,12 @@ _gum_shell() {
 
 }
 
+_gum_term() {
+    _arguments -C \
+        "--scrollback=[Lines of history to keep]:lines of history to keep:" \
+        "--timeout=[Timeout until the program is ended]:timeout until the program is ended:"
+}
+
 _gum_spin() {
     _arguments -C \
         "--show-output[Show or pipe output of command during execution (shows both STDOUT and STDERR)]" \
@@ -414,6 +420,7 @@ _gum() {
                 "pager[Scroll through a file]" \
                 "session[Show the gum commands of a script in panes]" \
                 "shell[Run commands from a prompt line with their output in a pager]" \
+                "term[Run a program on a terminal in gum's screen or a session pane]" \
                 "spin[Display spinner while running a command]" \
                 "style[Apply coloring, borders, spacing to text]" \
                 "table[Render a table of data]" \
@@ -452,6 +459,9 @@ _gum() {
                     ;;
                 shell)
                     _gum_shell
+                    ;;
+                term)
+                    _gum_term
                     ;;
                 spin)
                     _gum_spin

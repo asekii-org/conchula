@@ -901,6 +901,26 @@ _gum_shell()
     noun_aliases=()
 }
 
+_gum_term()
+{
+    last_command="gum_term"
+
+    command_aliases=()
+
+    commands=()
+
+    flags=()
+    two_word_flags=()
+    local_nonpersistent_flags=()
+    flags_with_completion=()
+    flags_completion=()
+
+    flags+=("--scrollback")
+    flags+=("--timeout")
+
+    noun_aliases=()
+}
+
 _gum_spin()
 {
     last_command="gum_spin"
@@ -1219,6 +1239,7 @@ _gum_root_command()
     commands+=("pager")
     commands+=("session")
     commands+=("shell")
+    commands+=("term")
     commands+=("spin")
     commands+=("style")
     commands+=("table")

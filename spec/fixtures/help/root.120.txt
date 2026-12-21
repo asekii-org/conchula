@@ -17,6 +17,7 @@ Commands:
   pager            Scroll through a file
   session          Show the gum commands of a script in panes
   shell            Run commands from a prompt line with their output in a pager
+  term             Run a program on a terminal in gum's screen or a session pane
   spin             Display spinner while running a command
   style            Apply coloring, borders, spacing to text
   table            Render a table of data

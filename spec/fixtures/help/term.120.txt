@@ -1,0 +1,13 @@
+Usage: gum term [<command> ...] [flags]
+
+Run a program on a terminal in gum's screen or a session pane
+
+Arguments:
+  [<command> ...]    Program to run (default $SHELL)
+
+Flags:
+  -h, --help                Show context-sensitive help.
+  -v, --version             Print the version number
+
+      --scrollback=10000    Lines of history to keep ($GUM_TERM_SCROLLBACK)
+      --timeout=0s          Timeout until the program is ended ($GUM_TERM_TIMEOUT)
