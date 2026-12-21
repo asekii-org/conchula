@@ -1,0 +1,20 @@
+# Examples
+
+Small scripts that show gum's commands at work. Run them from anywhere with `gum` on your `PATH`; the ones that
+read keys need a terminal.
+
+| Script | Shows |
+|---|---|
+| [`banner.sh`](banner.sh) | `style` boxes laid out side by side with `join` |
+| [`log.sh`](log.sh) | `log` levels, structured fields, time stamps and JSON lines |
+| [`table.sh`](table.sh) | `table --print` for a CSV, then picking a row and returning one column |
+| [`spin.sh`](spin.sh) | `spin` around slow commands, passing their output or error through |
+| [`commit.sh`](commit.sh) | `choose`, `input`, `write`, `format` and `confirm` building a Conventional Commits message |
+| [`pick-files.sh`](pick-files.sh) | `filter --no-limit` over the files below the current directory, then `pager` |
+| [`notes.sh`](notes.sh) | `write` a Markdown note, preview it with `format` and `pager`, save it after `confirm` |
+| [`session-run.sh`](session-run.sh) | `session run` around [`deploy.sh`](deploy.sh): its output in the log pane, its gum commands in side panes |
+| [`session-start.sh`](session-start.sh) | `session start` and `stop` inside a bash script |
+| [`session.fish`](session.fish) | the same in fish: `gum session start \| source`, and `gum session stop` on every way out |
+
+In a session, `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` move the focus, `z` zooms, `o` cycles. ctrl+c aborts
+the focused pane's command.

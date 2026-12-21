@@ -86,6 +86,10 @@ gum session stop
 - **Builtins.** `cd`, `export` and `unset` are built in; `clear`, `history` and `exit` run as programs. A line starting with `!` runs full screen, for editors and other gum commands.
 - **Limits.** Output that moves the cursor, other than `\r` progress lines, is not emulated.
 
+### Examples
+
+[`examples/`](examples/) holds small scripts for each command and for sessions, in bash and fish.
+
 ## Differences from gum
 
 - `gum --version` prints the port's version; `version-check` compares against gum 2.0.2, the version the port follows.
