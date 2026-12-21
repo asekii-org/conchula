@@ -1,6 +1,9 @@
 module Gum::Commands
   # `gum table`: renders CSV data as a table, or lets the user pick a row.
   module Table
+    # Borders that draw only the lines between cells, with no frame around the table, by name.
+    INNER = {"inner" => Border::NORMAL}
+
     # Parsed table input: column titles, padded rows and column widths.
     record Data, columns : Array(String), rows : Array(Array(String)), widths : Array(Int32)
 
@@ -16,7 +19,13 @@ module Gum::Commands
       if v.bool("print")
         table = Gum::Table.new(data.columns, data.rows)
         table.border_style = v.style("border.")
-        table.border = Border::NAMED[v.string("border")]? || Border::NONE
+        name = v.string("border")
+        if inner = INNER[name]?
+          table.border = inner
+          table.border_top = table.border_bottom = table.border_left = table.border_right = false
+        else
+          table.border = Border::NAMED[name]? || Border::NONE
+        end
         table.style_func = ->(row : Int32, _col : Int32) { row == 0 ? header : cell }
         Gum.puts(table.render)
         return
