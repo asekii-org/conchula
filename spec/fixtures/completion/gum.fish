@@ -201,7 +201,7 @@ complete -c gum -f -n '__fish_use_subcommand' -a stop -d 'End the session GUM_SE
 
 # shell
 complete -c gum -f -n '__fish_use_subcommand' -a shell -d 'Run commands from a prompt line with their output in a pager'
-complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l shell -d "Shell that runs each command (default $SHELL)"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l shell -d "Shell that runs each command (default \$SHELL)"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l prompt -d "Prompt to display"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l prompt.foreground -d "Foreground Color"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l prompt.background -d "Background Color"
@@ -224,7 +224,7 @@ complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l match-highlight.
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l match-highlight.background -d "Background Color"
 
 # term
-complete -c gum -f -n '__fish_use_subcommand' -a term -d 'Run a program on a terminal in gum's screen or a session pane'
+complete -c gum -f -n '__fish_use_subcommand' -a term -d 'Run a program on a terminal in gum\'s screen or a session pane'
 complete -c gum -f -n '__fish_seen_subcommand_from term' -x -l scrollback -d "Lines of history to keep"
 complete -c gum -f -n '__fish_seen_subcommand_from term' -x -l timeout -d "Timeout until the program is ended"
 

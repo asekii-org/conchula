@@ -196,7 +196,7 @@ module Gum::Commands
         io << "# " << app << "\n"
       else
         io << "# " << node.path << "\n"
-        io << "complete -c " << app << " -f -n '__fish_use_subcommand' -a " << node.name << " -d '" << node.help << "'\n"
+        io << "complete -c " << app << " -f -n '__fish_use_subcommand' -a " << node.name << " -d '" << node.help.gsub(/['\\]/) { |c| "\\#{c}" } << "'\n"
       end
       node.flags.each do |flag|
         next if flag.hidden?
@@ -207,7 +207,7 @@ module Gum::Commands
           io << (values.empty? ? " -x" : " -xa '#{values.join(' ')}'")
         end
         io << " -s " << flag.short if flag.short
-        io << " -l " << flag.name << " -d \"" << flag.help << "\"\n"
+        io << " -l " << flag.name << " -d \"" << flag.help.gsub(/["\\$]/) { |c| "\\#{c}" } << "\"\n"
       end
       io << "\n"
       node.visible_children.each { |c| fish_node(io, c) }
