@@ -416,3 +416,22 @@ describe "Gum::Commands::Shell::Model / commands" do
     model.blocks.last.note.should eq("exit 3")
   end
 end
+
+describe "Gum::Commands::Shell ! commands" do
+  it "runs on a terminal in place of the output and keeps its text in the block" do
+    model = shell_model(Gum::Commands::Shell::FoldPolicy::None)
+    model.update(Gum::TUI::ResizeMsg.new(40, 10))
+    cmd = model.submit("!printf 'on a tty: '; test -t 1 && echo yes")
+    queue = [cmd]
+    while c = queue.shift?
+      next unless c
+      msg = c.call || next
+      case msg
+      when Gum::TUI::BatchMsg then queue.concat(msg.cmds)
+      else                         queue << model.update(msg)
+      end
+    end
+    Gum::Ansi.strip(model.view).should contain "on a tty: yes"
+    Gum::Ansi.strip(model.view).should contain "✓"
+  end
+end

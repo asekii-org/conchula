@@ -67,6 +67,8 @@ module Gum::Widgets
     getter status : Process::Status? = nil
     # Rows the view is scrolled back into the history.
     getter scroll = 0
+    # The name `#title` falls back to, in place of the command.
+    property label : String? = nil
     @pty : Term::Pty
     @focused = true
     @buffer = Bytes.new(65_536)
@@ -91,9 +93,18 @@ module Gum::Widgets
       @pty.release
     end
 
-    # Returns the window title the program set, or its command.
+    # Returns the window title the program set, else the `#label` or the command.
     def title : String
-      @term.title.presence || @argv.join(' ')
+      @term.title.presence || @label || @argv.join(' ')
+    end
+
+    # Returns the text of the history and the main screen, blank lines at the end dropped.
+    def text : String
+      lines = (-@term.history_size...@term.rows).map { |y| @term.row_text(y) }
+      while lines.last?.try(&.empty?)
+        lines.pop
+      end
+      lines.join('\n')
     end
 
     def exited? : Bool

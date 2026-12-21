@@ -353,17 +353,44 @@ module Gum::TUI
       TUI.batch(cmds)
     end
 
+    # Shows *node* in place of *over*, which comes back when *node*'s panes close, focuses it and returns the
+    # commands its models start with.
+    def cover(node : Node, over : Leaf) : Cmd?
+      cmds = [] of Cmd?
+      node.each_leaf do |l|
+        register(l)
+        cmds << wrap(l, l.model.init)
+      end
+      stack = over.parent.as?(Stack)
+      unless stack
+        stack = Stack.new([] of Node, over.size, tabs: false)
+        replace(over, stack)
+        over.size = Size.fill
+        stack.children << over
+        over.parent = stack
+      end
+      stack.children << node
+      node.parent = stack
+      stack.active = stack.children.size - 1
+      cmds << relayout
+      first_shown(node).try { |l| cmds << focus(l) }
+      TUI.batch(cmds)
+    end
+
     # Removes *leaf* and returns the commands the new layout needs, or `QUIT` when no pane is left.
     def close(leaf : Leaf) : Cmd?
       return nil unless @leaves.delete(leaf.id)
       @sizes.delete(leaf.id)
       @capture = nil if @capture == leaf
+      stack = leaf.parent.as?(Stack)
       detach(leaf)
       if @focused == leaf
         @focused = nil
         @zoomed = false
         if root = @root
-          neighbour = @visible.reject(leaf).first? || first_shown(root)
+          # The pane a closed one covered takes its place.
+          under = stack.try { |s| s.children.empty? ? nil : first_shown(s) }
+          neighbour = under || @visible.reject(leaf).first? || first_shown(root)
           @focused = neighbour
           neighbour.try(&.focused = true)
         end

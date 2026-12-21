@@ -8,7 +8,7 @@ Flags:
 
       --shell=""            Shell that runs each command (default $SHELL) ($GUM_SHELL_SHELL)
       --prompt="> "         Prompt to display ($GUM_SHELL_PROMPT)
-      --placeholder="Type a command, ! for full screen, / for gum's"
+      --placeholder="Type a command, ! for a terminal, / for gum's"
                             Placeholder value ($GUM_SHELL_PLACEHOLDER)
       --history=""          History file (- for none) ($GUM_SHELL_HISTORY)
       --scrollback=10000    Output lines to keep ($GUM_SHELL_SCROLLBACK)

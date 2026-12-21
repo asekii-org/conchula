@@ -243,3 +243,18 @@ describe "Gum::TUI::Panes frames" do
     b.mice.last.y.should eq 0
   end
 end
+
+describe "Gum::TUI::Panes#cover" do
+  it "shows a pane in place of another until it closes" do
+    a, b, c = Fake.new("a"), Fake.new("b"), Fake.new("c")
+    panes = Gum::TUI::Panes.new(Gum::TUI.column(Gum::TUI.pane("a", a), Gum::TUI.pane("b", b, Gum::TUI::Size.cells(1))))
+    panes.update(Gum::TUI::ResizeMsg.new(6, 4))
+    cover = Gum::TUI.pane("c", c)
+    panes.cover(cover, panes["a"])
+    panes.focused.should eq cover
+    Gum::Ansi.strip(panes.view).split('\n').should eq ["c 6x2 ", "c     ", "──────", "b 6x1 "]
+    panes.close(cover)
+    panes.focused.try(&.name).should eq "a"
+    Gum::Ansi.strip(panes.view).split('\n')[0].should eq "a 6x2 "
+  end
+end

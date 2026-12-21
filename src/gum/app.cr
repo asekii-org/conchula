@@ -179,7 +179,7 @@ module Gum
       .flag("shell", :string, "Shell that runs each command (default $SHELL)", default: "", env: "GUM_SHELL_SHELL")
       .flag("prompt", :string, "Prompt to display", default: "> ", env: "GUM_SHELL_PROMPT")
       .styles("prompt.", "GUM_SHELL_PROMPT_", {"foreground" => "212"})
-      .flag("placeholder", :string, "Placeholder value", default: "Type a command, ! for full screen, / for gum's", env: "GUM_SHELL_PLACEHOLDER")
+      .flag("placeholder", :string, "Placeholder value", default: "Type a command, ! for a terminal, / for gum's", env: "GUM_SHELL_PLACEHOLDER")
       .flag("history", :string, "History file (- for none)", default: "", env: "GUM_SHELL_HISTORY")
       .flag("scrollback", :int, "Output lines to keep", default: "10000", env: "GUM_SHELL_SCROLLBACK")
       .flag("max-lines", :int, "Lines the prompt grows to", default: "10", env: "GUM_SHELL_MAX_LINES")

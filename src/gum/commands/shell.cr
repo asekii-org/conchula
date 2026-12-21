@@ -21,6 +21,15 @@ module Gum::Commands
       File.join(state, "gum", "shell_history")
     end
 
+    # Returns how a command that ended with *status* failed, as its block shows it, or nil when it succeeded.
+    def self.note(status : Process::Status) : String?
+      if status.signal_exit?
+        status.exit_signal?.try(&.to_s.downcase) || "signal"
+      elsif (code = status.exit_code?) && code != 0
+        "exit #{code}"
+      end
+    end
+
     # Returns *dir* with the home directory as `~`.
     def self.place(dir : String) : String
       home = Path.home.to_s
@@ -167,15 +176,6 @@ module Gum::Commands
       getter status : Process::Status
 
       def initialize(@job : Int32, @status : Process::Status)
-      end
-    end
-
-    # The end of the command of block *block* that had the whole terminal.
-    class ExecDoneMsg < TUI::Msg
-      getter block : Int32
-      getter? success : Bool
-
-      def initialize(@block : Int32, @success : Bool)
       end
     end
 
@@ -506,6 +506,8 @@ module Gum::Commands
       # Whether the prompt takes a `/` command, and the commands it took.
       @command_mode = false
       @command_history = [] of String
+      # The block of each terminal a `!` command runs on, by the terminal's id.
+      @terminals = {} of Int32 => Int32
 
       def initialize(*, @shell : String, prompt : String, prompt_style : Style, @placeholder : String,
                      @command_style : Style, @status_style : Style, @history_path : String?, scrollback : Int32,
@@ -575,13 +577,6 @@ module Gum::Commands
           return nil unless @job.try(&.id) == msg.job
           refresh
           tick(msg.job)
-        when ExecDoneMsg
-          if block = @blocks.find { |b| b.id == msg.block }
-            block.finish(!msg.success?, msg.success? ? nil : "failed")
-            settle(block)
-          end
-          refresh
-          nil
         when TUI::ResizeMsg
           cmd = @panes.update(msg)
           resize_job
@@ -614,10 +609,7 @@ module Gum::Commands
         if line.starts_with?('!')
           rest = line[1..].strip
           return nil if rest.empty?
-          block = add_block(line)
-          id = block.id
-          tail
-          return ->{ TUI::ExecMsg.new([@shell, "-c", rest]) { |ok| ExecDoneMsg.new(id, ok).as(TUI::Msg?) }.as(TUI::Msg?) }
+          return terminal(add_block(line), rest)
         end
         args = begin
           Process.parse_arguments_posix(line)
@@ -786,12 +778,41 @@ module Gum::Commands
       end
 
       private def pane_quit(leaf : TUI::Leaf, interrupted : Bool) : TUI::Cmd?
+        if (term = leaf.model.as?(Widgets::Terminal)) && (id = @terminals.delete(term.id))
+          if block = @blocks.find { |b| b.id == id }
+            note = term.status.try { |s| Shell.note(s) }
+            text = term.text
+            block.output << text + "\n" unless text.empty?
+            block.finish(!note.nil?, note)
+            settle(block)
+          end
+          term.close
+          cmd = @panes.close(leaf)
+          refresh
+          return TUI.batch(cmd, @panes.focus(@panes["prompt"]), tail, fit_prompt)
+        end
         if leaf.name == "output" && !interrupted
           return TUI::QUIT unless @job
           @output.message = "a command is still running: ctrl+c interrupts it"
           return nil
         end
         @panes.focus(@panes["prompt"])
+      end
+
+      # Runs *command* for *block* on a terminal shown in place of the output until it ends.
+      private def terminal(block : Block, command : String) : TUI::Cmd?
+        rect = @panes["output"].rect
+        term = begin
+          Widgets::Terminal.new([@shell, "-c", command], rect.width, rect.height)
+        rescue e : Error
+          block.finish(true, e.message)
+          settle(block)
+          refresh
+          return tail
+        end
+        term.label = command
+        @terminals[term.id] = block.id
+        TUI.batch(@panes.cover(TUI.pane("term #{block.id}", term), @panes["output"]), tail)
       end
 
       private def to_output : TUI::Cmd?
@@ -994,6 +1015,8 @@ module Gum::Commands
                          "tab complete • enter run • esc back   #{@output.commands.hint(area.value)}"
                        elsif search = @search
                          "history holding \"#{search[0]}\" • ctrl+r older • esc back to it"
+                       elsif (term = @panes.focused.try(&.model.as?(Widgets::Terminal)))
+                         "keys go to #{term.title} • ctrl+space j prompt • ctrl+space k back"
                        elsif block = running
                          "input goes to #{block.command.lines.first? || ""} • ctrl+c interrupt • ctrl+d end input"
                        else
@@ -1077,12 +1100,7 @@ module Gum::Commands
       private def finish(msg : DoneMsg) : Nil
         @job.try(&.close)
         @job = nil
-        status = msg.status
-        note = if status.signal_exit?
-                 status.exit_signal?.try(&.to_s.downcase) || "signal"
-               elsif (code = status.exit_code?) && code != 0
-                 "exit #{code}"
-               end
+        note = Shell.note(msg.status)
         if block = running
           block.finish(!note.nil?, note)
           settle(block)
