@@ -12,7 +12,7 @@ crystal: ">= 1.23.0"
 license: MIT
 
 targets:
-  gum:
+  gum-service:
     main: src/main.cr
 
 dependencies:
