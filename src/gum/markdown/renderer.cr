@@ -55,11 +55,20 @@ module Gum::Markdown
     # A link listed under a table, as glamour's `tableLink`.
     private record TableLink, content : String, href : String, image : Bool
 
+    # Stands in for a code line while the blocks around it wrap, when code does not flow: one cell no wrap
+    # breaks.
+    TOKEN = '\u{E000}'
+    # The styled cell a line's padding starts with.
+    PAD_CELL = /\A((?:\e\[[0-9;:]*m)*)([^\e])/
+
     @stack = [] of Block
     @table_links = [] of TableLink
     @table_images = [] of TableLink
+    # The code lines tokens stand in for, in order, and how many each block has.
+    @code_lines = [] of String
+    @code_sizes = [] of Int32
 
-    def initialize(@styles : StyleConfig, @word_wrap : Int32, @emoji : Bool = false)
+    def initialize(@styles : StyleConfig, @word_wrap : Int32, @emoji : Bool = false, @fit : CodeFit = CodeFit::Flow)
     end
 
     # Returns *root* rendered.
@@ -67,6 +76,40 @@ module Gum::Markdown
       output = IO::Memory.new
       walk(root, output)
       output.to_s
+    end
+
+    # Returns *root* rendered with its code blocks laid out as the renderer's fit says.
+    def layout(root : Node) : Layout
+      text = render(root)
+      return Layout.new(text) if @fit.flow?
+      rows = [] of String
+      blocks = [] of CodeBlock
+      lines = [] of CodeLine
+      code = 0
+      sizes = @code_sizes.each
+      left = 0
+      text.split('\n').each do |line|
+        index = line.index(TOKEN)
+        if index.nil? || code >= @code_lines.size
+          rows << line
+          next
+        end
+        if left == 0
+          blocks << CodeBlock.new(lines) unless lines.empty?
+          lines = [] of CodeLine
+          size = sizes.next
+          left = size.is_a?(Int32) ? size : 1
+        end
+        tail = line[index + 1..]
+        pad = (md = tail.match(PAD_CELL)) ? md[1] + md[2] + (md[1].empty? ? "" : Ansi::RESET) : " "
+        entry = CodeLine.new(rows.size, line[0, index], @code_lines[code], 1 + Ansi.width(tail), pad)
+        lines << entry
+        @fit.wrap? ? rows.concat(entry.wrapped) : rows << entry.whole
+        code += 1
+        left -= 1
+      end
+      blocks << CodeBlock.new(lines) unless lines.empty?
+      Layout.new(rows.join('\n'), blocks)
     end
 
     private def walk(node : Node, output : IO) : Nil
@@ -260,26 +303,50 @@ module Gum::Markdown
       indent.finish
     end
 
-    # `CodeBlockElement#Render`.
+    # `CodeBlockElement#Render`; unless code flows, each line goes out as a `TOKEN` that `#layout` replaces.
     private def code_block(w : IO, node : Node) : Nil
       rules = @styles.code_block
-      code = node.coded? ? node.code + "\n" : ""
-      language = node.language || ""
       indentation = (rules.block.indent || 0_u64).to_i + (rules.block.margin || 0_u64).to_i
       cur = current.style.primitive
       iw = IndentWriter.new(w, indentation) { render_text(w, cur, " ") }
-      if chroma = rules.chroma
-        render_text(iw, cur, rules.block.primitive.block_prefix)
-        Highlighter.new(chroma).highlight(iw, code, language)
-        render_text(iw, cur, rules.block.primitive.block_suffix)
-      elsif !rules.theme.empty?
-        render_text(iw, cur, rules.block.primitive.block_prefix)
-        Highlighter.new(Chroma.new).highlight(iw, code, language)
-        render_text(iw, cur, rules.block.primitive.block_suffix)
+      if @fit.flow?
+        code_body(iw, node)
       else
-        base(iw, code, rules.block.primitive)
+        buffer = IO::Memory.new
+        lines = WrapWriter.new(buffer)
+        code_body(lines, node)
+        lines.finish
+        pieces = buffer.to_s.split('\n')
+        last = pieces.pop
+        if Ansi.width(last) > 0
+          pieces << last
+          last = ""
+        end
+        pieces.each { |piece| iw << TOKEN << '\n' }
+        iw << last
+        @code_lines.concat(pieces)
+        @code_sizes << pieces.size unless pieces.empty?
       end
       iw.finish
+    end
+
+    # Writes the highlighted lines of the code block *node*, with the block's prefix and suffix.
+    private def code_body(w : IO, node : Node) : Nil
+      rules = @styles.code_block
+      code = node.coded? ? node.code + "\n" : ""
+      language = node.language || ""
+      cur = current.style.primitive
+      if chroma = rules.chroma
+        render_text(w, cur, rules.block.primitive.block_prefix)
+        Highlighter.new(chroma).highlight(w, code, language)
+        render_text(w, cur, rules.block.primitive.block_suffix)
+      elsif !rules.theme.empty?
+        render_text(w, cur, rules.block.primitive.block_prefix)
+        Highlighter.new(Chroma.new).highlight(w, code, language)
+        render_text(w, cur, rules.block.primitive.block_suffix)
+      else
+        base(w, code, rules.block.primitive)
+      end
     end
 
     # Returns :ticked or :unticked when the first paragraph of *item* starts with a task check box.
