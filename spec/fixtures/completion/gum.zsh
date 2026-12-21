@@ -304,7 +304,7 @@ _gum_table() {
         "--height=[Table height]:table height:" \
         '(-p --print)'{-p,--print}"[static print]" \
         '(-f --file=)'{-f,--file=}"[file path]:file path:" \
-        '(-b --border=)'{-b,--border=}"[border style]:border style:(rounded thick normal hidden double none)" \
+        '(-b --border=)'{-b,--border=}"[border style]:border style:(rounded thick normal hidden double none inner)" \
         "--show-help[Show help keybinds]" \
         "--hide-count[Hide item count on help keybinds]" \
         "--lazy-quotes[If LazyQuotes is true, a quote may appear in an unquoted field and a non-doubled quote may appear in a quoted field]" \

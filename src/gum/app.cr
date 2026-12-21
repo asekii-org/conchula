@@ -220,7 +220,7 @@ module Gum
       .flag("height", :int, "Table height", default: "0")
       .flag("print", :bool, "static print", short: 'p', default: "false")
       .flag("file", :string, "file path", short: 'f', default: "")
-      .flag("border", :string, "border style", short: 'b', default: "rounded", choices: %w(rounded thick normal hidden double none))
+      .flag("border", :string, "border style", short: 'b', default: "rounded", choices: %w(rounded thick normal hidden double none inner))
       .flag("show-help", :bool, "Show help keybinds", default: "true", negatable: true, env: "GUM_TABLE_SHOW_HELP")
       .flag("hide-count", :bool, "Hide item count on help keybinds", default: "false", negatable: true, env: "GUM_TABLE_HIDE_COUNT")
       .flag("lazy-quotes", :bool, "If LazyQuotes is true, a quote may appear in an unquoted field and a non-doubled quote may appear in a quoted field", default: "false", env: "GUM_TABLE_LAZY_QUOTES")
