@@ -13,6 +13,10 @@ module Gum::Markdown
       List
       Item
       Table
+      Definitions
+      Term
+      Description
+      Column
     end
 
     getter kind : Kind
@@ -26,6 +30,8 @@ module Gum::Markdown
     property? ordered = false
     property start = 1
     property aligns = [] of DocUtil::Align
+    property? header = true
+    property label : String? = nil
     getter rows = [] of Array(Array(DocUtil::Span))
 
     def initialize(@kind : Kind)
@@ -43,6 +49,11 @@ module Gum::Markdown
       siblings = parent.try(&.children) || return nil
       i = siblings.index(&.same?(self)) || return nil
       siblings[i + 1]?
+    end
+
+    # Returns whether this node is a paragraph glamour renders inline, inside a list item or a definition.
+    def inline? : Bool
+      kind.paragraph? && (parent.try(&.kind.item?) || parent.try(&.kind.term?) || parent.try(&.kind.description?) || false)
     end
 
     # Returns whether a list encloses this node.
@@ -143,6 +154,198 @@ module Gum::Markdown
 
     def truncate_rows(table : Node, rows : Int32) : Nil
       table.rows.pop(table.rows.size - rows)
+    end
+  end
+
+  # The block methods of docutil's whole-document parsers, building `Node` trees. :nodoc:
+  module BlockNodes
+    def add(parent : Node, child : Node) : Nil
+      adopt(parent, [child])
+    end
+
+    def remove(parent : Node, child : Node) : Nil
+      parent.children.reject!(&.same?(child))
+      child.parent = nil
+    end
+
+    def heading(level : Int32, spans : Array(DocUtil::Span)) : Node
+      Node.new(:heading).tap do |n|
+        n.level = level
+        n.spans = spans
+      end
+    end
+
+    def text(spans : Array(DocUtil::Span)) : Node
+      Node.new(:paragraph).tap(&.spans = spans)
+    end
+
+    def text(node : Node, spans : Array(DocUtil::Span)) : Nil
+      node.spans = spans
+    end
+
+    def rule : Node
+      Node.new(:rule)
+    end
+
+    def code(text : String, language : String) : Node
+      Node.new(:code).tap do |n|
+        n.code = text.chomp
+        n.coded = true
+        n.language = language.presence
+      end
+    end
+
+    def column(children : Array(Node), gap : Int32) : Node
+      adopt(Node.new(:column), children)
+    end
+
+    def quote(children : Array(Node), attribution : Node?) : Node
+      adopt(Node.new(:quote), attribution ? children + [attribution] : children)
+    end
+
+    def list(items : Array(Node), tight : Bool, ordered : Bool, start : Int32,
+             enumerator : DocUtil::Enumerator, delimiter : DocUtil::Delimiter) : Node
+      list = Node.new(:list)
+      list.ordered = ordered
+      list.start = start
+      items.each_with_index do |content, i|
+        item = adopt(Node.new(:item), [content])
+        item.label = Markdown.enumerate(start + i, enumerator) if ordered && !enumerator.arabic?
+        adopt(list, [item])
+      end
+      list
+    end
+
+    def definitions(entries : Array({Node, Array(Node)})) : Node
+      list = Node.new(:definitions)
+      entries.each do |(term, blocks)|
+        adopt(list, [adopt(Node.new(:term), [term]), adopt(Node.new(:description), blocks)])
+      end
+      list
+    end
+
+    def table(columns : Int32, header : Bool, rows : Array(Array(DocUtil::Cell(Node)))) : Node
+      table = Node.new(:table)
+      table.header = header
+      table.aligns = Array.new(columns) { DocUtil::Align::Start }
+      taken = Array.new(rows.size) { Array.new(columns, false) }
+      grid = Array.new(rows.size) { Array.new(columns) { [] of DocUtil::Span } }
+      rows.each_with_index do |row, r|
+        col = 0
+        row.each do |cell|
+          while col < columns && taken[r][col]
+            col += 1
+          end
+          break if col >= columns
+          grid[r][col] = Markdown.spans_of(cell.node)
+          table.aligns[col] = cell.align if r == 0 || !header
+          (r...Math.min(r + cell.rowspan, rows.size)).each do |rr|
+            (col...Math.min(col + cell.colspan, columns)).each { |cc| taken[rr][cc] = true }
+          end
+          col += cell.colspan
+        end
+      end
+      grid.each { |cells| table.rows << cells }
+      table
+    end
+
+    # Shows a manual page's name and section as its title.
+    def meta(entries : Array({String, String})) : Node?
+      values = entries.to_h
+      title = values["title"]? || return nil
+      section = values["section"]?
+      heading(1, [DocUtil::Span.new(section ? "#{title}(#{section})" : title)])
+    end
+
+    def fields(entries : Array({Node, Array(Node)}), kind : DocUtil::RestructuredText::FieldKind) : Node
+      definitions(entries)
+    end
+
+    # Adds *children* to *parent*, splicing in the children of columns.
+    private def adopt(parent : Node, children : Array(Node)) : Node
+      children.each do |child|
+        if child.kind.column?
+          adopt(parent, child.children)
+        else
+          child.parent = parent
+          parent.children << child
+        end
+      end
+      parent
+    end
+  end
+
+  # :nodoc:
+  class RestructuredTextBuilder < DocUtil::RestructuredText::Builder(Node)
+    include BlockNodes
+
+    # Shows the code directives of reStructuredText and Sphinx as code blocks.
+    def directive(d : DocUtil::RestructuredText::Directive(Node)) : Node?
+      return super unless d.name.in?("code", "code-block", "sourcecode")
+      lines = d.content.dup
+      while lines.first?.try(&.blank?)
+        lines.shift
+      end
+      while lines.last?.try(&.blank?)
+        lines.pop
+      end
+      code(lines.join('\n'), d.arguments.split.first? || "")
+    end
+  end
+
+  # :nodoc:
+  class ManBuilder < DocUtil::Man::Builder(Node)
+    include BlockNodes
+  end
+
+  # :nodoc:
+  class AsciiDocBuilder < DocUtil::AsciiDoc::Builder(Node)
+    include BlockNodes
+  end
+
+  # Returns the spans *node* shows, its blocks' spans joined by spaces.
+  def self.spans_of(node : Node) : Array(DocUtil::Span)
+    return node.spans if node.children.empty?
+    node.children.each_with_object([] of DocUtil::Span) do |child, spans|
+      inner = spans_of(child)
+      next if inner.empty?
+      spans << DocUtil::Span.new(" ") unless spans.empty?
+      spans.concat(inner)
+    end
+  end
+
+  # Returns the label of item *n* counted with *enumerator*.
+  def self.enumerate(n : Int32, enumerator : DocUtil::Enumerator) : String
+    case enumerator
+    in .arabic?      then n.to_s
+    in .lower_alpha? then alpha(n).downcase
+    in .upper_alpha? then alpha(n)
+    in .lower_roman? then roman(n).downcase
+    in .upper_roman? then roman(n)
+    end
+  end
+
+  private def self.alpha(n : Int32) : String
+    label = ""
+    while n > 0
+      n -= 1
+      label = ('A' + n % 26).to_s + label
+      n //= 26
+    end
+    label
+  end
+
+  ROMAN = { {1000, "M"}, {900, "CM"}, {500, "D"}, {400, "CD"}, {100, "C"}, {90, "XC"},
+            {50, "L"}, {40, "XL"}, {10, "X"}, {9, "IX"}, {5, "V"}, {4, "IV"}, {1, "I"} }
+
+  private def self.roman(n : Int32) : String
+    String.build do |io|
+      ROMAN.each do |(value, digits)|
+        while n >= value
+          io << digits
+          n -= value
+        end
+      end
     end
   end
 end
