@@ -27,6 +27,7 @@ module Gum::Commands
       begin
         TUI::Program.new(model, alt_screen: true, mouse: true, drag: true).run
       ensure
+        model.try(&.stopped)
         listener.close
         File.delete?(path)
         script.signal(Signal::HUP) unless model.status
@@ -93,6 +94,7 @@ module Gum::Commands
       begin
         TUI::Program.new(model, output: tty, alt_screen: true, mouse: true, drag: true).run
       ensure
+        model.try(&.stopped)
         listener.close
         File.delete?(path)
         pty.close
@@ -242,104 +244,292 @@ module Gum::Commands
       end
     end
 
-    # A client of the server: one gum command and its socket.
-    class Client
-      getter socket : UNIXSocket
-      property pane : String? = nil
-      property? mouse = false
-      # Whether the client reads keys and takes the focus.
-      property? input = true
+    # How a guest model ended.
+    enum Outcome
+      Quit
+      Interrupt
+      Timeout
+      Gone
+    end
 
-      def initialize(@socket : UNIXSocket)
+    # A model a client's command runs in a pane, with the command's context.
+    class Guest
+      getter model : TUI::Model
+      getter context : Context
+      getter? mouse : Bool
+      # Whether the guest reads keys and takes the focus.
+      getter? input : Bool
+      # The pane the client asked for, nil for the focused one.
+      getter pane : String?
+      getter done = Channel(Outcome).new(1)
+      @over = false
+
+      def initialize(@model : TUI::Model, @context : Context, @pane : String?, *, @mouse : Bool, @input : Bool)
       end
 
-      # Sends *msg* to the client.
-      def send(msg : TUI::Msg) : Nil
-        line = TUI::Wire.encode(msg) || return
-        @socket.puts line
-        @socket.flush
-      rescue IO::Error
+      # Ends the guest with *outcome*; later calls change nothing.
+      def finish(outcome : Outcome) : Nil
+        return if @over
+        @over = true
+        @done.send(outcome)
       end
 
-      # Sends a line of JSON to the client.
-      def reply(line : String) : Nil
-        @socket.puts line
-        @socket.flush
-      rescue IO::Error
+      def over? : Bool
+        @over
       end
 
-      def close : Nil
-        @socket.close
-      rescue IO::Error
+      def init : TUI::Cmd?
+        Gum.with_context(@context) { @model.init }
+      end
+
+      def update(msg : TUI::Msg) : TUI::Cmd?
+        Gum.with_context(@context) { @model.update(msg) }
+      end
+
+      def view : String
+        Gum.with_context(@context) { @model.view }
+      end
+
+      def focused=(value : Bool) : Nil
+        @model.focused = value
       end
     end
 
-    # A pane of a session: the last frame of the client using it, else its own content (the log's pager).
+    # A message for the guest it names, dropped once another guest has the pane.
+    class GuestMsg < TUI::Msg
+      getter guest : Guest
+      getter msg : TUI::Msg
+
+      def initialize(@guest : Guest, @msg : TUI::Msg)
+      end
+    end
+
+    # Gives a pane to the guest.
+    class ActivateMsg < TUI::Msg
+      getter guest : Guest
+
+      def initialize(@guest : Guest)
+      end
+    end
+
+    # A pane of a session: the guest using it, else its own content (the log's pager).
     class Slot < TUI::Model
       getter name : String
-      getter client : Client?
-      getter queue = Deque(Client).new
+      property guest : Guest? = nil
+      getter queue = Deque(Guest).new
       property base : TUI::Model? = nil
       # Called with the pane's new width and height.
       property on_resize : Proc(Int32, Int32, Nil)? = nil
-      # Whether the server added the pane for a client and removes it once no client wants it.
+      # Whether the server added the pane for a guest and removes it once no guest wants it.
       property? temporary = false
       getter width = 0
       getter height = 0
-      @frame = ""
+      @focused = false
 
       def initialize(@name : String)
       end
 
-      # Gives the pane to *client* and tells it the size.
-      def client=(client : Client?) : Nil
-        @client = client
-        @frame = ""
-        client.send(TUI::ResizeMsg.new(@width, @height)) if client && @width > 0
-      end
-
-      def frame=(view : String) : Nil
-        @frame = view
-      end
-
       def update(msg : TUI::Msg) : TUI::Cmd?
-        if msg.is_a?(TUI::ResizeMsg)
+        case msg
+        when TUI::ResizeMsg
           @width = msg.width
           @height = msg.height
           @on_resize.try(&.call(@width, @height))
-          @client.try(&.send(msg))
-          return @base.try(&.update(msg))
+          cmds = [] of TUI::Cmd?
+          @guest.try { |g| cmds << wrap(g, g.update(msg)) }
+          @base.try { |b| cmds << b.update(msg) }
+          TUI.batch(cmds)
+        when ActivateMsg
+          guest = @guest = msg.guest
+          guest.focused = @focused
+          cmds = [wrap(guest, guest.init), wrap(guest, guest.update(TUI::ResizeMsg.new(@width, @height)))] of TUI::Cmd?
+          TUI.batch(cmds)
+        when GuestMsg
+          guest = msg.guest
+          return nil unless guest == @guest
+          case inner = msg.msg
+          when TUI::QuitMsg
+            guest.finish(Outcome::Quit)
+            TUI::QUIT
+          when TUI::InterruptMsg
+            guest.finish(Outcome::Interrupt)
+            TUI::QUIT
+          when TUI::BatchMsg
+            TUI.batch(inner.cmds.map { |c| wrap(guest, c).as(TUI::Cmd?) })
+          else
+            wrap(guest, guest.update(inner))
+          end
+        else
+          if guest = @guest
+            return nil if msg.is_a?(TUI::MouseMsg) && !guest.mouse?
+            wrap(guest, guest.update(msg))
+          else
+            @base.try(&.update(msg))
+          end
         end
-        if client = @client
-          client.send(msg) unless msg.is_a?(TUI::MouseMsg) && !client.mouse?
-          return nil
-        end
-        @base.try(&.update(msg))
       end
 
       def view : String
-        @client ? @frame : (@base.try(&.view) || "")
+        (guest = @guest) ? guest.view : (@base.try(&.view) || "")
       end
 
       def focused=(value : Bool) : Nil
+        @focused = value
         @base.try(&.focused = value)
+        @guest.try(&.focused = value)
+      end
+
+      # Returns *cmd* run in *guest*'s context with its answer addressed to *guest*; a pane has no terminal to hand
+      # over, so asking for one fails.
+      private def wrap(guest : Guest, cmd : TUI::Cmd?) : TUI::Cmd?
+        return nil unless cmd
+        return ->{ GuestMsg.new(guest, TUI::QuitMsg.new).as(TUI::Msg?) } if cmd == TUI::QUIT
+        return ->{ GuestMsg.new(guest, TUI::InterruptMsg.new).as(TUI::Msg?) } if cmd == TUI::INTERRUPT
+        context = guest.context
+        ->{
+          Gum.with_context(context) do
+            msg = cmd.call
+            while msg.is_a?(TUI::ExecMsg)
+              msg = msg.callback.call(false)
+            end
+            msg ? GuestMsg.new(guest, msg).as(TUI::Msg?) : nil
+          end
+        }
       end
     end
 
-    # A new connection.
-    class ConnectedMsg < TUI::Msg
-      getter client : Client
+    # A gum command a client sent: its arguments and context, and the connection its status goes back on.
+    class Run
+      include TUI::Host
 
-      def initialize(@client : Client)
+      getter socket : UNIXSocket
+      getter argv : Array(String)
+      getter pane : String?
+      getter context : Context
+      # The guest the command runs now, if any.
+      getter guest : Guest? = nil
+      @flags : Array(Int32)
+      @finished = false
+
+      # Takes the client's *fds* (stdin, stdout, stderr) for the command; pipes and sockets turn non-blocking so
+      # a read waits without stopping the server, until `#finish` restores them.
+      def initialize(@socket : UNIXSocket, @argv : Array(String), @pane : String?, fds : Array(Int32),
+                     vars : Hash(String, String), dir : String?, @inbox : Channel(TUI::Msg))
+        @flags = fds.map { |fd| LibC.fcntl(fd, LibC::F_GETFL) }
+        streams = fds.map do |fd|
+          io = IO::FileDescriptor.new(handle: fd, close_on_finalize: false)
+          type = io.info.type rescue nil
+          LibC.fcntl(fd, LibC::F_SETFL, LibC.fcntl(fd, LibC::F_GETFL) | LibC::O_NONBLOCK) if type.try { |t| t.pipe? || t.socket? }
+          io
+        end
+        @context = Context.new(streams[0], streams[1], streams[2], vars, dir)
+        @context.host = self
+      end
+
+      # Runs *program*'s model in a pane of the session until it quits.
+      def run(program : TUI::Program) : Nil
+        guest = Guest.new(program.model, @context, @pane, mouse: program.mouse?, input: program.input?)
+        @guest = guest
+        @inbox.send(StartMsg.new(guest))
+        outcome = if (span = program.timeout) > Time::Span.zero
+                    select
+                    when o = guest.done.receive
+                      o
+                    when timeout(span)
+                      @inbox.send(EndMsg.new(guest, Outcome::Timeout))
+                      guest.done.receive
+                    end
+                  else
+                    guest.done.receive
+                  end
+        @guest = nil
+        case outcome
+        when .interrupt?, .gone? then raise Aborted.new
+        when .timeout?           then raise TimedOut.new
+        end
+      end
+
+      # Sends *status* to the client, gives its streams back as they were and closes the connection.
+      def finish(status : Int32) : Nil
+        return if @finished
+        @finished = true
+        [@context.stdout, @context.stderr].each { |io| io.flush rescue nil }
+        begin
+          @socket.write_byte(status.clamp(0, 255).to_u8)
+          @socket.flush
+        rescue IO::Error
+        end
+        [@context.stdin, @context.stdout, @context.stderr].each_with_index do |io, i|
+          LibC.fcntl(io.fd, LibC::F_SETFL, @flags[i]) if @flags[i] >= 0
+          io.close rescue nil
+        end
+        @socket.close rescue nil
+      end
+
+      def finished? : Bool
+        @finished
       end
     end
 
-    # A line from a client, or nil once it is gone.
-    class LineMsg < TUI::Msg
-      getter client : Client
-      getter line : String?
+    # A request read from a new connection: its JSON and the file descriptors sent with it.
+    record Request, socket : UNIXSocket, any : JSON::Any?, fds : Array(Int32)
 
-      def initialize(@client : Client, @line : String?)
+    # Reads the request on *socket*: one line of JSON, the first bytes carrying any file descriptors.
+    def self.read_request(socket : UNIXSocket) : Request
+      first = Term.receive_fds(socket, 3) || return Request.new(socket, nil, [] of Int32)
+      bytes, fds = first
+      text = String.new(bytes)
+      unless text.includes?('\n')
+        text += socket.gets(chomp: false) || ""
+      end
+      any = begin
+        JSON.parse(text)
+      rescue JSON::ParseException
+        nil
+      end
+      Request.new(socket, any, fds)
+    rescue IO::Error | Socket::Error
+      Request.new(socket, nil, [] of Int32)
+    end
+
+    # A request from a new connection.
+    class RequestMsg < TUI::Msg
+      getter request : Request
+
+      def initialize(@request : Request)
+      end
+    end
+
+    # A message the server sends itself from another fiber.
+    class InboxMsg < TUI::Msg
+      getter msg : TUI::Msg
+
+      def initialize(@msg : TUI::Msg)
+      end
+    end
+
+    # A command wants a pane for *guest*.
+    class StartMsg < TUI::Msg
+      getter guest : Guest
+
+      def initialize(@guest : Guest)
+      end
+    end
+
+    # Ends *guest* from outside its model.
+    class EndMsg < TUI::Msg
+      getter guest : Guest
+      getter outcome : Outcome
+
+      def initialize(@guest : Guest, @outcome : Outcome)
+      end
+    end
+
+    # A run's client closed its connection.
+    class GoneMsg < TUI::Msg
+      getter run : Run
+
+      def initialize(@run : Run)
       end
     end
 
@@ -360,10 +550,10 @@ module Gum::Commands
     end
 
     # The end of the owner process, or the moment to end after the script.
-    class EndMsg < TUI::Msg
+    class StopMsg < TUI::Msg
     end
 
-    # Panes that serve gum commands, with a log pane showing what the script prints.
+    # Panes that run the gum commands of a script, with a log pane showing what the script prints.
     class Server < TUI::Model
       getter panes : TUI::Panes
       getter scrollback : Shell::Scrollback
@@ -372,8 +562,11 @@ module Gum::Commands
       @slots = {} of String => Slot
       @log : Pager::Model
       @log_open = true
-      # The pane focused before a client took one, to go back to.
-      @before = {} of Client => TUI::Leaf
+      @inbox = Channel(TUI::Msg).new(64)
+      # The pane focused before a guest took one, to go back to.
+      @before = {} of Guest => TUI::Leaf
+      # `gum session stop` runs, answered once the terminal is restored.
+      @stoppers = [] of Run
 
       def initialize(layout : TUI::Node, @listener : UNIXServer, @pty : Term::Pty, @log_path : String, *,
                      @script : Term::Session? = nil, @owner : Int64 = 0, scrollback : Int32 = 10_000)
@@ -391,11 +584,11 @@ module Gum::Commands
             slot.on_resize = ->(w : Int32, h : Int32) { pty.resize(Math.max(w, 1), Math.max(h - 1, 1)); nil }
           end
         end
-        @panes.on_quit { |_, _| nil }
+        @panes.on_quit { |leaf, interrupted| quit(leaf, interrupted) }
       end
 
       def init : TUI::Cmd?
-        cmds = [@panes.init, accept, read_log] of TUI::Cmd?
+        cmds = [@panes.init, accept, read_log, inbox] of TUI::Cmd?
         if script = @script
           cmds << ->{ ScriptDoneMsg.new(script.wait).as(TUI::Msg?) }
         end
@@ -405,10 +598,16 @@ module Gum::Commands
 
       def update(msg : TUI::Msg) : TUI::Cmd?
         case msg
-        when ConnectedMsg
-          TUI.batch(accept, read(msg.client))
-        when LineMsg
-          line(msg.client, msg.line)
+        when RequestMsg
+          TUI.batch(accept, request(msg.request))
+        when InboxMsg
+          TUI.batch(inbox, update(msg.msg))
+        when StartMsg
+          claim(msg.guest)
+        when EndMsg
+          end_guest(msg.guest, msg.outcome)
+        when GoneMsg
+          msg.run.guest.try { |g| end_guest(g, Outcome::Gone) }
         when LogMsg
           if text = msg.text
             @scrollback << text
@@ -419,8 +618,8 @@ module Gum::Commands
           @status ? TUI::QUIT : nil
         when ScriptDoneMsg
           @status = msg.status
-          @log_open ? TUI.tick(200.milliseconds) { EndMsg.new } : TUI::QUIT
-        when EndMsg
+          @log_open ? TUI.tick(200.milliseconds) { StopMsg.new } : TUI::QUIT
+        when StopMsg
           TUI::QUIT
         when TUI::KeyMsg
           interrupt(msg) || @panes.update(msg)
@@ -433,11 +632,16 @@ module Gum::Commands
         @panes.view
       end
 
-      # ctrl+c in a pane no client uses interrupts the script, or ends a session that runs none.
+      # Answers the runs that stopped the session; call once the terminal is restored.
+      def stopped : Nil
+        @stoppers.each(&.finish(0))
+      end
+
+      # ctrl+c in a pane no guest uses interrupts the script, or ends a session that runs none.
       private def interrupt(msg : TUI::KeyMsg) : TUI::Cmd?
         return nil unless msg.key.to_s == "ctrl+c" && !@panes.pending?
         slot = @panes.focused.try(&.model.as?(Slot))
-        return nil if slot.try(&.client)
+        return nil if slot.try(&.guest)
         if script = @script
           script.signal(Signal::INT)
           ->{ nil.as(TUI::Msg?) }
@@ -450,19 +654,13 @@ module Gum::Commands
         listener = @listener
         ->{
           socket = listener.accept?
-          socket ? ConnectedMsg.new(Client.new(socket)).as(TUI::Msg?) : nil
+          socket ? RequestMsg.new(Session.read_request(socket)).as(TUI::Msg?) : nil
         }
       end
 
-      private def read(client : Client) : TUI::Cmd
-        ->{
-          line = begin
-            client.socket.gets
-          rescue IO::Error
-            nil
-          end
-          LineMsg.new(client, line).as(TUI::Msg?)
-        }
+      private def inbox : TUI::Cmd
+        channel = @inbox
+        ->{ InboxMsg.new(channel.receive).as(TUI::Msg?) }
       end
 
       private def read_log : TUI::Cmd
@@ -476,80 +674,113 @@ module Gum::Commands
           while LibC.kill(owner.to_i32, 0) == 0
             sleep 100.milliseconds
           end
-          EndMsg.new.as(TUI::Msg?)
+          StopMsg.new.as(TUI::Msg?)
         }
       end
 
-      private def line(client : Client, line : String?) : TUI::Cmd?
-        return release(client) unless line
-        any = begin
-          JSON.parse(line)
-        rescue JSON::ParseException
-          return read(client)
-        end
-        case any["t"]?.try(&.as_s?)
-        when "info"
-          client.reply({t: "info", log: @log_path}.to_json)
-          read(client)
-        when "stop"
-          TUI::QUIT
-        when "hello"
-          client.mouse = any["mouse"]?.try(&.as_bool?) || false
-          client.input = any["input"]?.try(&.as_bool?) != false
-          TUI.batch(claim(client, any["pane"]?.try(&.as_s?).presence), read(client))
-        when "frame"
-          if (slot = slot_of(client)) && slot.client == client
-            slot.frame = any["view"]?.try(&.as_s?) || ""
+      private def request(request : Request) : TUI::Cmd?
+        socket = request.socket
+        any = request.any
+        kind = any.try(&.["t"]?).try(&.as_s?)
+        unless kind == "run" && request.fds.size == 3
+          request.fds.each { |fd| LibC.close(fd) }
+          case kind
+          when "info"
+            socket.puts({t: "info", log: @log_path}.to_json) rescue nil
+            socket.close rescue nil
+            return nil
+          when "stop"
+            return TUI::QUIT
           end
-          read(client)
-        when "bye"
-          release(client)
-        else
-          read(client)
+          socket.close rescue nil
+          return nil
         end
+        any = any.not_nil!
+        argv = any["argv"]?.try(&.as_a?).try(&.map(&.as_s)) || [] of String
+        vars = any["env"]?.try(&.as_h?).try(&.transform_values(&.as_s)) || {} of String => String
+        run = Run.new(socket, argv, any["pane"]?.try(&.as_s?).presence, request.fds, vars,
+          any["cwd"]?.try(&.as_s?).presence, @inbox)
+        case argv[0, 2]
+        when ["session", "stop"]
+          @stoppers << run
+          return TUI::QUIT
+        when ["session", "run"], ["session", "start"], ["session", "serve"]
+          run.context.stderr.puts "already in a session" rescue nil
+          run.finish(1)
+          return nil
+        end
+        spawn { execute(run) }
+        ->{
+          socket.read_byte rescue nil
+          GoneMsg.new(run).as(TUI::Msg?)
+        }
       end
 
-      # Gives *client* the pane *name*, or the focused one, adding a pane for a name the layout lacks.
-      private def claim(client : Client, name : String?) : TUI::Cmd?
-        name ||= @panes.focused.try(&.name) || "log"
-        client.pane = name
+      # Runs *run*'s command in its context and sends the client its status.
+      private def execute(run : Run) : Nil
+        status = Gum.with_context(run.context) do
+          Gum.main(run.argv)
+        rescue ex
+          run.context.stderr.puts(ex.message || ex.class.name) rescue nil
+          1
+        end
+        run.finish(status)
+      end
+
+      # Gives *guest* the pane it asks for, or the focused one, adding a pane for a name the layout lacks.
+      private def claim(guest : Guest) : TUI::Cmd?
+        return nil if guest.over?
+        name = guest.pane || @panes.focused.try(&.name) || "log"
         if slot = @slots[name]?
-          return activate(slot, client) unless slot.client
-          slot.queue << client
+          return activate(slot, guest) unless slot.guest
+          slot.queue << guest
           return nil
         end
         slot = Slot.new(name)
         slot.temporary = true
         @slots[name] = slot
-        leaf = TUI.pane(name, slot)
-        cmd = @panes.add(leaf, @panes.focused, TUI::Axis::Row)
-        TUI.batch(cmd, activate(slot, client))
+        cmd = @panes.add(TUI.pane(name, slot), @panes.focused, TUI::Axis::Row)
+        TUI.batch(cmd, activate(slot, guest))
       end
 
-      private def activate(slot : Slot, client : Client) : TUI::Cmd?
-        slot.client = client
-        return nil unless client.input?
+      private def activate(slot : Slot, guest : Guest) : TUI::Cmd?
         leaf = @panes[slot.name]
-        if (focused = @panes.focused) && focused != leaf
-          @before[client] = focused
+        cmds = [] of TUI::Cmd?
+        if guest.input?
+          if (focused = @panes.focused) && focused != leaf
+            @before[guest] = focused
+          end
+          cmds << @panes.focus(leaf)
         end
-        @panes.focus(leaf)
+        cmds << @panes.deliver(leaf, ActivateMsg.new(guest))
+        TUI.batch(cmds)
       end
 
-      # Takes the pane back from *client*: the next client waiting gets it, or a pane added for it goes.
-      private def release(client : Client) : TUI::Cmd?
-        client.close
-        slot = slot_of(client) || return nil
-        before = @before.delete(client)
-        unless slot.client == client
-          slot.queue.delete(client)
-          return nil
+      private def quit(leaf : TUI::Leaf, interrupted : Bool) : TUI::Cmd?
+        slot = leaf.model.as?(Slot) || return nil
+        guest = slot.guest || return nil
+        guest.finish(interrupted ? Outcome::Interrupt : Outcome::Quit)
+        release(slot, guest)
+      end
+
+      private def end_guest(guest : Guest, outcome : Outcome) : TUI::Cmd?
+        guest.finish(outcome)
+        slot = @slots.each_value.find { |s| s.guest == guest || s.queue.includes?(guest) } || return nil
+        if slot.guest == guest
+          release(slot, guest)
+        else
+          slot.queue.delete(guest)
+          nil
         end
-        if nxt = slot.queue.shift?
-          slot.client = nil
-          return activate(slot, nxt)
+      end
+
+      # Takes the pane back from *guest*: the next guest waiting gets it, or a pane added for it goes.
+      private def release(slot : Slot, guest : Guest) : TUI::Cmd?
+        before = @before.delete(guest)
+        slot.guest = nil
+        while nxt = slot.queue.shift?
+          return activate(slot, nxt) unless nxt.over?
         end
-        slot.client = nil
         cmds = [] of TUI::Cmd?
         if slot.temporary?
           @slots.delete(slot.name)
@@ -559,10 +790,6 @@ module Gum::Commands
           cmds << @panes.focus(before)
         end
         TUI.batch(cmds)
-      end
-
-      private def slot_of(client : Client) : Slot?
-        client.pane.try { |n| @slots[n]? }
       end
     end
   end

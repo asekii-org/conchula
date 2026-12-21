@@ -35,18 +35,18 @@ module Gum::Commands
       row = model.selected || [] of String
       col = v.int("return-column")
       row = [row[col - 1]] if col > 0 && col <= row.size
-      STDOUT.print(GoCSV.line(row, comma))
-      STDOUT.flush
+      Gum.stdout.print(GoCSV.line(row, comma))
+      Gum.stdout.flush
     end
 
     private def self.load(v : CLI::Values, comma : Char) : Data
       file = v.string("file")
       text = if file.empty?
                raise Error.new("no data provided") if Stdin.empty?
-               STDIN.gets_to_end
+               Gum.stdin.gets_to_end
              else
                begin
-                 File.read(file)
+                 File.read(Gum.context.path(file))
                rescue ex : File::Error
                  raise Error.new("could not render file: open #{file}: #{ex.os_error.try(&.message.try(&.downcase)) || ex.message}")
                end

@@ -5,7 +5,7 @@ module Gum::Commands
       file, directory = v.bool("file"), v.bool("directory")
       raise Error.new("at least one between --file and --directory must be set") unless file || directory
       path = v.string("path")
-      path = File.expand_path(path.empty? ? "." : path)
+      path = Gum.context.path(path.empty? ? "." : path)
 
       picker = Widgets::FilePicker.new(path)
       picker.height = v.int("height")
@@ -25,7 +25,7 @@ module Gum::Commands
         show_help: v.bool("show-help"), padding: CLI.spacing(v.string("padding")))
       TUI::Program.new(model, timeout: v.duration("timeout")).run
       selected = model.selected_path || raise Error.new("no file selected")
-      STDOUT.puts selected
+      Gum.stdout.puts selected
     end
 
     # The picker with an optional header and key help.

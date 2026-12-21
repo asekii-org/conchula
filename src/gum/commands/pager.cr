@@ -39,7 +39,7 @@ module Gum::Commands
     #
     # Raises `Error` when the file cannot be read.
     def self.file(path : String) : String?
-      return nil if path.includes?('\n') || !File.file?(path)
+      return nil if path.includes?('\n') || !File.file?(path = Gum.context.path(path))
       text = File.open(path) do |f|
         path.ends_with?(".gz") ? Compress::Gzip::Reader.open(f, &.gets_to_end) : f.gets_to_end
       end
@@ -55,7 +55,7 @@ module Gum::Commands
     #
     # Raises `Error` when the theme `GUM_FORMAT_THEME` names cannot be read.
     def self.renderer(content : String) : Proc(Int32, Markdown::CodeFit, Markdown::Layout)
-      styles = Markdown.styles(ENV["GUM_FORMAT_THEME"]?.presence || "pink")
+      styles = Markdown.styles(Gum.context["GUM_FORMAT_THEME"]?.presence || "pink")
       root : Markdown::Node? = nil
       ->(width : Int32, fit : Markdown::CodeFit) do
         tree = root

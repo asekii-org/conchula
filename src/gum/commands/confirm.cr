@@ -24,7 +24,7 @@ module Gum::Commands
       end
 
       if v.bool("show-output")
-        STDOUT.puts "#{model.prompt} #{model.confirmation? ? model.affirmative : model.negative}"
+        Gum.stdout.puts "#{model.prompt} #{model.confirmation? ? model.affirmative : model.negative}"
       end
       raise Exit.new(1) unless model.confirmation?
     end

@@ -204,7 +204,7 @@ module Gum
     #
     # Raises `Gum::Error` when that theme cannot be read or decoded.
     def self.code(input : String, language : String) : String
-      theme = ENV["GLAMOUR_STYLE"]?.presence || "dark"
+      theme = Gum.context["GLAMOUR_STYLE"]?.presence || "dark"
       styles = begin
         StyleConfig.load(theme)
       rescue e : Gum::Error

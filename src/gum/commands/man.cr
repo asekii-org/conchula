@@ -5,7 +5,7 @@ module Gum::Commands
     COPYRIGHT   = "(c) 2022-2024 Charmbracelet, Inc.\nReleased under MIT license."
 
     def self.run(app : CLI::App) : Nil
-      STDOUT << page(Completion.tree(app), Time.local)
+      Gum.stdout << page(Completion.tree(app), Time.local)
     end
 
     # Returns the man page of *root*, dated *date*.
