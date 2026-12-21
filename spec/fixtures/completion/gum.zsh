@@ -244,7 +244,7 @@ _gum_shell() {
         "--scrollback=[Output lines to keep]:output lines to keep:" \
         "--max-lines=[Lines the prompt grows to]:lines the prompt grows to:" \
         "--block-height=[Height of a command's output box (0 for none)]:height of a command's output box (0 for none):" \
-        "--fold=[How command output starts: auto boxes it but shows failures whole]:how command output starts: auto boxes it but shows failures whole:(auto all none)" \
+        "--fold=[How command output starts: auto boxes it but shows failures whole, all boxes every block, none boxes nothing]:how command output starts: auto boxes it but shows failures whole, all boxes every block, none boxes nothing:(auto all none)" \
         "--command.foreground=[Foreground Color]:foreground color:" \
         "--command.background=[Background Color]:background color:" \
         "--status.foreground=[Foreground Color]:foreground color:" \
