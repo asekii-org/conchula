@@ -185,6 +185,54 @@ _gum_pager() {
 
 }
 
+_gum_session_run() {
+    _arguments -C \
+        "--layout=[Panes, such as row(log, column(menu, preview):40%)]:panes, such as row(log, column(menu, preview):40%):" \
+        "--scrollback=[Log lines to keep]:log lines to keep:"
+}
+
+_gum_session_start() {
+    _arguments -C \
+        "--layout=[Panes, such as row(log, column(menu, preview):40%)]:panes, such as row(log, column(menu, preview):40%):" \
+        "--scrollback=[Log lines to keep]:log lines to keep:" \
+        "--owner=[Process whose end ends the session (default the parent)]:process whose end ends the session (default the parent):"
+}
+
+_gum_session_stop() {
+    _arguments -C \
+
+}
+
+_gum_session() {
+    local line state
+    _arguments -C \
+ \
+        "1: :->cmds" \
+        "*::arg:->args"
+    case "$state" in
+        cmds)
+            _values "gum_session command" \
+                "run[Run a command with its gum commands in panes]" \
+                "start[Start a session and print the lines that point gum at it]" \
+                "stop[End the session GUM_SESSION names]" \
+            ;;
+        args)
+            case "$line[1]" in
+                run)
+                    _gum_session_run
+                    ;;
+                start)
+                    _gum_session_start
+                    ;;
+                stop)
+                    _gum_session_stop
+                    ;;
+            esac
+            ;;
+    esac
+
+}
+
 _gum_shell() {
     _arguments -C \
         "--shell=[Shell that runs each command (default $SHELL)]:shell that runs each command (default $shell):" \
@@ -356,6 +404,7 @@ _gum() {
                 "input[Prompt for some input]" \
                 "join[Join text vertically or horizontally]" \
                 "pager[Scroll through a file]" \
+                "session[Show the gum commands of a script in panes]" \
                 "shell[Run commands from a prompt line with their output in a pager]" \
                 "spin[Display spinner while running a command]" \
                 "style[Apply coloring, borders, spacing to text]" \
@@ -389,6 +438,9 @@ _gum() {
                     ;;
                 pager)
                     _gum_pager
+                    ;;
+                session)
+                    _gum_session
                     ;;
                 shell)
                     _gum_shell

@@ -30,11 +30,12 @@ module Gum::Term
     getter pid : Int64
     @status : Channel(Int32)
 
-    # Starts *argv* in a new session with *tty* (a terminal device path) as its input, output and error, which on
-    # Linux also makes *tty* its controlling terminal. The environment and directory are this process's.
+    # Starts *argv* in a new session with *tty* (a terminal device path) as its output and error and, with *input*,
+    # its input, else `/dev/null`; on Linux *tty* also becomes its controlling terminal. The environment and
+    # directory are this process's.
     #
     # Raises `Gum::Error` when *argv*'s program cannot be started.
-    def initialize(argv : Array(String), tty : String)
+    def initialize(argv : Array(String), tty : String, *, input : Bool = true)
       attr = uninitialized LibSpawn::Opaque
       actions = uninitialized LibSpawn::Opaque
       LibSpawn.posix_spawnattr_init(pointerof(attr))
@@ -47,9 +48,14 @@ module Gum::Term
         LibSpawn.posix_spawnattr_setsigdefault(pointerof(attr), pointerof(all))
         LibSpawn.posix_spawnattr_setsigmask(pointerof(attr), pointerof(none))
         LibSpawn.posix_spawnattr_setflags(pointerof(attr), LibSpawn::SETSID | LibSpawn::SETSIGDEF | LibSpawn::SETSIGMASK)
-        LibSpawn.posix_spawn_file_actions_addopen(pointerof(actions), 0, tty, LibC::O_RDWR, 0)
-        LibSpawn.posix_spawn_file_actions_adddup2(pointerof(actions), 0, 1)
-        LibSpawn.posix_spawn_file_actions_adddup2(pointerof(actions), 0, 2)
+        if input
+          LibSpawn.posix_spawn_file_actions_addopen(pointerof(actions), 0, tty, LibC::O_RDWR, 0)
+          LibSpawn.posix_spawn_file_actions_adddup2(pointerof(actions), 0, 1)
+        else
+          LibSpawn.posix_spawn_file_actions_addopen(pointerof(actions), 1, tty, LibC::O_RDWR, 0)
+          LibSpawn.posix_spawn_file_actions_addopen(pointerof(actions), 0, "/dev/null", LibC::O_RDONLY, 0)
+        end
+        LibSpawn.posix_spawn_file_actions_adddup2(pointerof(actions), 1, 2)
         args = argv.map(&.check_no_null_byte.to_unsafe) << Pointer(UInt8).null
         env = ENV.map { |k, v| "#{k}=#{v}".to_unsafe } << Pointer(UInt8).null
         err = LibSpawn.posix_spawnp(out pid, argv[0], pointerof(actions), pointerof(attr), args.to_unsafe, env.to_unsafe)

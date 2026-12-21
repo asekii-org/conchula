@@ -760,6 +760,88 @@ _gum_pager()
     noun_aliases=()
 }
 
+_gum_session_run()
+{
+    last_command="gum_session_run"
+
+    command_aliases=()
+
+    commands=()
+
+    flags=()
+    two_word_flags=()
+    local_nonpersistent_flags=()
+    flags_with_completion=()
+    flags_completion=()
+
+    flags+=("--layout=")
+    two_word_flags+=("--layout")
+    flags+=("--scrollback")
+
+    noun_aliases=()
+}
+
+_gum_session_start()
+{
+    last_command="gum_session_start"
+
+    command_aliases=()
+
+    commands=()
+
+    flags=()
+    two_word_flags=()
+    local_nonpersistent_flags=()
+    flags_with_completion=()
+    flags_completion=()
+
+    flags+=("--layout=")
+    two_word_flags+=("--layout")
+    flags+=("--scrollback")
+    flags+=("--owner")
+
+    noun_aliases=()
+}
+
+_gum_session_stop()
+{
+    last_command="gum_session_stop"
+
+    command_aliases=()
+
+    commands=()
+
+    flags=()
+    two_word_flags=()
+    local_nonpersistent_flags=()
+    flags_with_completion=()
+    flags_completion=()
+
+
+    noun_aliases=()
+}
+
+_gum_session()
+{
+    last_command="gum_session"
+
+    command_aliases=()
+
+    commands=()
+    commands+=("run")
+    commands+=("start")
+    commands+=("stop")
+
+    flags=()
+    two_word_flags=()
+    local_nonpersistent_flags=()
+    flags_with_completion=()
+    flags_completion=()
+
+
+    noun_aliases=()
+}
+
 _gum_shell()
 {
     last_command="gum_shell"
@@ -1123,6 +1205,7 @@ _gum_root_command()
     commands+=("input")
     commands+=("join")
     commands+=("pager")
+    commands+=("session")
     commands+=("shell")
     commands+=("spin")
     commands+=("style")

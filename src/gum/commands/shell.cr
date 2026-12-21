@@ -136,8 +136,6 @@ module Gum::Commands
       getter id : Int32
       getter session : Term::Session
       getter pty : Term::Pty
-      @buf = Bytes.new(65_536)
-      @carry = Bytes.empty
 
       # Starts *argv* on a pseudo-terminal of *cols* by *rows*.
       #
@@ -159,32 +157,7 @@ module Gum::Commands
 
       # Returns the output that arrives within a moment of the next, or nil once the terminal closes.
       def read : String?
-        io = @pty.master
-        n = begin
-          io.read(@buf)
-        rescue IO::Error
-          0
-        end
-        return nil if n == 0
-        total = n
-        io.read_timeout = 15.milliseconds
-        begin
-          while total < @buf.size - 4096
-            m = io.read(@buf[total..])
-            break if m == 0
-            total += m
-          end
-        rescue IO::Error
-        ensure
-          io.read_timeout = nil
-        end
-        bytes = @carry.empty? ? @buf[0, total] : Bytes.new(@carry.size + total).tap do |b|
-          @carry.copy_to(b)
-          @buf[0, total].copy_to(b + @carry.size)
-        end
-        keep = Job.incomplete(bytes)
-        @carry = bytes[bytes.size - keep, keep].dup
-        String.new(bytes[0, bytes.size - keep]).scrub
+        @pty.read_text
       end
 
       # Sends *text* to the command's input.
@@ -196,20 +169,6 @@ module Gum::Commands
 
       def close : Nil
         @pty.close
-      end
-
-      # Returns how many bytes at the end of *bytes* start a UTF-8 character that has not ended.
-      def self.incomplete(bytes : Bytes) : Int32
-        back = 1
-        while back <= Math.min(3, bytes.size)
-          b = bytes[bytes.size - back]
-          if b & 0xC0 != 0x80
-            need = b >= 0xF0 ? 4 : b >= 0xE0 ? 3 : b >= 0xC0 ? 2 : 1
-            return need > back ? back : 0
-          end
-          back += 1
-        end
-        0
       end
     end
 

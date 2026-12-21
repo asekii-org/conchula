@@ -48,12 +48,12 @@ describe Shell::Scrollback do
   end
 end
 
-describe Shell::Job do
+describe Gum::Term::Pty do
   it "counts the bytes of a character cut off at the end" do
-    Shell::Job.incomplete("aé".to_slice[0, 2]).should eq(1)
-    Shell::Job.incomplete("a€".to_slice[0, 3]).should eq(2)
-    Shell::Job.incomplete("a€".to_slice).should eq(0)
-    Shell::Job.incomplete("ab".to_slice).should eq(0)
+    Gum::Term::Pty.incomplete("aé".to_slice[0, 2]).should eq(1)
+    Gum::Term::Pty.incomplete("a€".to_slice[0, 3]).should eq(2)
+    Gum::Term::Pty.incomplete("a€".to_slice).should eq(0)
+    Gum::Term::Pty.incomplete("ab".to_slice).should eq(0)
   end
 end
 

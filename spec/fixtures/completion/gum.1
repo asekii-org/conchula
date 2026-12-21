@@ -2158,6 +2158,50 @@ Underline text
 Text width
 .RE
 .TP
+\fBsession <command> [flags]\fP
+.RS 4
+Show the gum commands of a script in panes
+.RE
+.TP
+\fBCOMMANDS\fP
+.RS 4
+\fBsession run <command> \&.\&.\&. [flags]\fP
+.RS 4
+Run a command with its gum commands in panes
+.RE
+.TP
+\fBOPTIONS\fP
+.RS 4
+\fB--layout="log"\fP
+Panes, such as row(log, column(menu, preview):40%)
+.TP
+\fB--scrollback=10000\fP
+Log lines to keep
+.RE
+.TP
+\fBsession start [flags]\fP
+.RS 4
+Start a session and print the lines that point gum at it
+.RE
+.TP
+\fBOPTIONS\fP
+.RS 4
+\fB--layout="log"\fP
+Panes, such as row(log, column(menu, preview):40%)
+.TP
+\fB--owner=0\fP
+Process whose end ends the session (default the parent)
+.TP
+\fB--scrollback=10000\fP
+Log lines to keep
+.RE
+.TP
+\fBsession stop\fP
+.RS 4
+End the session GUM_SESSION names
+.RE
+.RE
+.TP
 \fBshell [flags]\fP
 .RS 4
 Run commands from a prompt line with their output in a pager
