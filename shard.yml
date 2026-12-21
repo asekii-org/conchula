@@ -1,5 +1,5 @@
 name: gum
-version: 0.6.0
+version: 0.7.0
 
 description: |
   A tool for glamorous shell scripts: a Crystal port of charmbracelet/gum.

@@ -2209,6 +2209,9 @@ Run commands from a prompt line with their output in a pager
 .TP
 \fBOPTIONS\fP
 .RS 4
+\fB--block-height=15\fP
+Height of a command's output box (0 for none)
+.TP
 \fB--command\&.align="left"\fP
 Text Alignment
 .TP
@@ -2253,6 +2256,9 @@ Underline text
 .TP
 \fB--command\&.width=0\fP
 Text width
+.TP
+\fB--fold="auto"\fP
+How command output starts: auto boxes it but shows failures whole
 .TP
 \fB--history=""\fP
 History file (- for none)
@@ -2346,6 +2352,9 @@ Underline text
 .TP
 \fB--match\&.width=0\fP
 Text width
+.TP
+\fB--max-lines=10\fP
+Lines the prompt grows to
 .TP
 \fB--placeholder="Type a command, ! for a full screen one"\fP
 Placeholder value

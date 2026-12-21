@@ -23,9 +23,9 @@ module Gum::Commands::Pager
 
   # A row of the screen: the buffer line it shows, or -1 for a box frame drawn as *frame*; the columns of that line
   # before its code (*prefix*), the columns hidden after the prefix (*shift*) and the columns shown after them
-  # (*room*); and the code block it belongs to, -1 for none.
+  # (*room*); the code block it belongs to, -1 for none; and the fold whose box shows it, -1 for none.
   record ScreenRow, line : Int32, prefix : Int32, shift : Int32, room : Int32, block : Int32 = -1,
-    frame : String? = nil do
+    frame : String? = nil, fold : Int32 = -1 do
     # Returns the column of the buffer line that column *x* of this row shows.
     def buffer_column(x : Int32) : Int32
       x < @prefix ? x : x + @shift

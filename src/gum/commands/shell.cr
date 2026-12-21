@@ -1,12 +1,14 @@
 module Gum::Commands
-  # `gum shell`: runs commands typed on a prompt line and shows their output in a pager above it.
+  # `gum shell`: runs commands typed on a prompt and shows each with its output as a block in a pager above it.
   module Shell
     def self.run(v : CLI::Values) : Nil
       model = Model.new(shell: v.string("shell").presence || ENV["SHELL"]?.presence || "/bin/sh",
         prompt: v.string("prompt"), prompt_style: v.style("prompt."), placeholder: v.string("placeholder"),
         command_style: v.style("command."), status_style: v.style("status."),
         history_path: history_path(v.string("history")), scrollback: v.int("scrollback"),
-        match_style: v.style("match."), match_highlight_style: v.style("match-highlight."))
+        match_style: v.style("match."), match_highlight_style: v.style("match-highlight."),
+        max_lines: v.int("max-lines"), block_height: v.int("block-height"),
+        fold: FoldPolicy.parse(v.string("fold")))
       TUI::Program.new(model, alt_screen: true, mouse: true, drag: true).run
     end
 
@@ -16,6 +18,130 @@ module Gum::Commands
       return path unless path.empty?
       state = ENV["XDG_STATE_HOME"]?.presence || Path.home.join(".local", "state").to_s
       File.join(state, "gum", "shell_history")
+    end
+
+    # Returns *span* as a short time: `12ms`, `1.2s` or `1m05s`.
+    def self.duration(span : Time::Span) : String
+      ms = span.total_milliseconds
+      return "#{ms.round.to_i}ms" if ms < 1000
+      return "#{(ms / 1000).round(1)}s" if ms < 60_000
+      seconds = span.total_seconds.to_i
+      "#{seconds // 60}m#{(seconds % 60).to_s.rjust(2, '0')}s"
+    end
+
+    # Words that open and close a compound command, and by how much.
+    KEYWORDS = {"if" => 1, "case" => 1, "for" => 1, "while" => 1, "until" => 1, "select" => 1, "{" => 1,
+                "fi" => -1, "esac" => -1, "done" => -1, "}" => -1}
+    # Words after which a command starts.
+    LEADERS = %w(if then else elif do while until ! { time)
+
+    # Returns whether *text* reads as a shell command that goes on: a trailing `\`, `|`, `&&` or `||`, an open
+    # quote or parenthesis, an `if`, `case`, loop or `{` without its end, or a heredoc without its end line.
+    def self.incomplete?(text : String) : Bool
+      chars = text.chars
+      quote : Char? = nil
+      depth = 0
+      balance = 0
+      heredocs = [] of {String, Bool}
+      word = String::Builder.new
+      command = true
+      trailing = false
+      ends = ->(w : String) do
+        unless w.empty?
+          balance += KEYWORDS[w]? || 0 if command
+          command = command && (LEADERS.includes?(w) || KEYWORDS[w]?.try(&.> 0) || false)
+          trailing = false
+        end
+        nil
+      end
+      i = 0
+      while i < chars.size
+        c = chars[i]
+        if q = quote
+          if c == '\\' && q != '\''
+            i += 2
+            next
+          end
+          quote = nil if c == q
+          i += 1
+          next
+        end
+        case c
+        when '\\'
+          return true if i == chars.size - 1
+          word << c << chars[i + 1]
+          i += 2
+          next
+        when '\'', '"', '`'
+          quote = c
+          word << c
+        when '#'
+          if word.empty?
+            while i + 1 < chars.size && chars[i + 1] != '\n'
+              i += 1
+            end
+          else
+            word << c
+          end
+        when ' ', '\t'
+          ends.call(word.to_s)
+          word = String::Builder.new
+        when '\n'
+          ends.call(word.to_s)
+          word = String::Builder.new
+          command = true unless trailing
+          until heredocs.empty?
+            term, dash = heredocs.shift
+            loop do
+              return true if i + 1 >= chars.size
+              stop = (i + 1...chars.size).find { |k| chars[k] == '\n' } || chars.size
+              line = chars[i + 1...stop].join
+              i = stop
+              break if (dash ? line.lstrip('\t') : line) == term
+            end
+          end
+        when ';', '&', '|', '(', ')', '<'
+          ends.call(word.to_s)
+          word = String::Builder.new
+          case c
+          when ';'
+            command = true
+            trailing = false
+          when '&', '|'
+            double = chars[i + 1]? == c
+            i += 1 if double
+            trailing = double || c == '|'
+            command = true
+          when '('
+            depth += 1
+            command = true
+          when ')'
+            depth -= 1
+            command = true
+          when '<'
+            if chars[i + 1]? == '<' && chars[i + 2]? != '<'
+              i += 2
+              dash = chars[i]? == '-'
+              i += 1 if dash
+              while chars[i]?.try(&.in?(' ', '\t'))
+                i += 1
+              end
+              start = i
+              while (d = chars[i]?) && !d.whitespace? && !d.in?(';', '&', '|', '<', '>', '(', ')')
+                i += 1
+              end
+              term = chars[start...i].join.delete("'\"\\")
+              heredocs << {term, dash} unless term.empty?
+              next
+            end
+          end
+        else
+          word << c
+        end
+        i += 1
+      end
+      ends.call(word.to_s)
+      !quote.nil? || depth > 0 || balance > 0 || !heredocs.empty? || trailing
     end
 
     # Output of a running command.
@@ -36,11 +162,20 @@ module Gum::Commands
       end
     end
 
-    # The end of a command that had the whole terminal.
+    # The end of the command of block *block* that had the whole terminal.
     class ExecDoneMsg < TUI::Msg
+      getter block : Int32
       getter? success : Bool
 
-      def initialize(@success : Bool)
+      def initialize(@block : Int32, @success : Bool)
+      end
+    end
+
+    # The moment to show how long the running command *job* has run.
+    class TickMsg < TUI::Msg
+      getter job : Int32
+
+      def initialize(@job : Int32)
       end
     end
 
@@ -131,6 +266,65 @@ module Gum::Commands
       end
     end
 
+    # How a block shows its output: in a box that scrolls, whole, or not at all.
+    enum Fold
+      Box
+      Full
+      Header
+
+      # Returns the next way, after `Header` the first.
+      def succ : Fold
+        Fold.from_value((value + 1) % 3)
+      end
+    end
+
+    # How blocks start: `Auto` boxes long output but shows a failed command's whole, `All` boxes every block and
+    # `None` shows every block whole.
+    enum FoldPolicy
+      Auto
+      All
+      None
+    end
+
+    # A command and its output.
+    class Block
+      getter id : Int32
+      getter command : String
+      getter output : Scrollback
+      property fold : Fold
+      # Whether the user changed `#fold`, which the end of the command then leaves alone.
+      property? folded_by_hand = false
+      getter started = Time.instant
+      getter elapsed : Time::Span? = nil
+      getter note : String? = nil
+      getter? failed = false
+
+      def initialize(@id : Int32, @command : String, @fold : Fold, limit : Int32)
+        @output = Scrollback.new(limit)
+      end
+
+      def running? : Bool
+        @elapsed.nil?
+      end
+
+      # Ends the block, *failed* or not, with *note* shown beside the command.
+      def finish(@failed : Bool, @note : String? = nil) : Nil
+        @elapsed = Time.instant - @started
+      end
+
+      # Returns the output lines, the line being written included, without blank lines at the end.
+      def lines : Array(String)
+        all = @output.partial.empty? ? @output.lines.dup : @output.lines + [@output.partial]
+        while all.last?.try { |l| Ansi.strip(l).blank? }
+          all.pop
+        end
+        all
+      end
+    end
+
+    # The content lines of a block: its first header line, its first output line and its last line.
+    record Span, header : Int32, body : Int32, last : Int32
+
     # A command running on a pseudo-terminal.
     class Job
       getter id : Int32
@@ -172,63 +366,167 @@ module Gum::Commands
       end
     end
 
-    # The prompt line.
+    # The prompt: a text area that grows with its lines, over a line of hints.
     class Prompt < TUI::Model
-      getter field : Widgets::TextInput
+      getter area : Widgets::TextArea
+      property hint = ""
+      @width = 0
 
-      def initialize(@field : Widgets::TextInput)
+      def initialize(@area : Widgets::TextArea, @hint_style : Style)
       end
 
       def update(msg : TUI::Msg) : TUI::Cmd?
         if msg.is_a?(TUI::ResizeMsg)
-          @field.width = Math.max(msg.width - Ansi.width(@field.prompt) - 1, 1)
+          @width = msg.width
+          @area.width = msg.width
+          @area.height = Math.max(msg.height - 1, 1)
           return nil
         end
-        @field.update(msg)
+        @area.update(msg)
       end
 
       def view : String
-        @field.view
+        @area.view + "\n" + Ansi.truncate(@hint_style.render(@hint), @width)
       end
 
       def focused=(value : Bool) : Nil
-        value ? @field.focus : @field.blur
+        value ? @area.focus : @area.blur
       end
     end
 
-    # The output pager above the prompt line.
+    # What a key in the output pane does.
+    enum OutputAction
+      Prompt
+      Next
+      Previous
+      Fold
+      FoldAll
+      Rerun
+      Recall
+      Drop
+      Interrupt
+    end
+
+    # A key the output pane adds to the pager's.
+    record OutputKey, keys : Array(String), label : String, help : String, action : OutputAction
+
+    # What a key at the prompt does.
+    enum PromptAction
+      Submit
+      Interrupt
+      EndInput
+      Clear
+      Older
+      Newer
+      PageUp
+      PageDown
+      BlockUp
+      BlockDown
+      Output
+      FoldLast
+      Search
+      Wrap
+    end
+
+    # The output pane above the prompt.
     class Model < TUI::Model
       BUILTINS = %w(cd export unset clear history exit quit)
 
+      OUTPUT_KEYS = [
+        OutputKey.new(%w(i a esc), "i a esc", "back to the prompt", OutputAction::Prompt),
+        OutputKey.new(%w(ctrl+n), "ctrl+n", "next command", OutputAction::Next),
+        OutputKey.new(%w(ctrl+p), "ctrl+p", "previous command", OutputAction::Previous),
+        OutputKey.new(%w(o), "o", "fold: box, whole, header", OutputAction::Fold),
+        OutputKey.new(%w(O), "O", "fold every command so", OutputAction::FoldAll),
+        OutputKey.new(%w(r), "r", "run again", OutputAction::Rerun),
+        OutputKey.new(%w(R), "R", "edit in the prompt", OutputAction::Recall),
+        OutputKey.new(%w(d), "d", "drop the command", OutputAction::Drop),
+        OutputKey.new(%w(ctrl+c), "ctrl+c", "interrupt", OutputAction::Interrupt),
+      ]
+
+      # The text objects the output pane adds, after the keys, in the help pane.
+      OBJECT_HELP = [{"alt+i o", "a command's output"}, {"alt+a o", "a command with its output"}]
+
+      PROMPT_KEYS = {
+        "enter" => PromptAction::Submit, "ctrl+c" => PromptAction::Interrupt, "ctrl+d" => PromptAction::EndInput,
+        "ctrl+l" => PromptAction::Clear, "up" => PromptAction::Older, "down" => PromptAction::Newer,
+        "pgup" => PromptAction::PageUp, "shift+pgup" => PromptAction::PageUp,
+        "pgdown" => PromptAction::PageDown, "shift+pgdown" => PromptAction::PageDown,
+        "alt+up" => PromptAction::BlockUp, "alt+down" => PromptAction::BlockDown, "esc" => PromptAction::Output,
+        "ctrl+o" => PromptAction::FoldLast, "ctrl+r" => PromptAction::Search, "ctrl+w" => PromptAction::Wrap,
+      }
+
+      FOOTER = [
+        Widgets::Binding.new(%w(i), "i", "prompt"),
+        Widgets::Binding.new(%w(ctrl+n), "ctrl+n/p", "command"),
+        Widgets::Binding.new(%w(o), "o", "fold"),
+        Widgets::Binding.new(%w(y), "y", "copy"),
+        Widgets::Binding.new(%w(f1), "f1", "help"),
+        Widgets::Binding.new(%w(q), "q", "quit"),
+      ]
+
+      OK_STYLE   = Style.new.foreground("2")
+      FAIL_STYLE = Style.new.foreground("1")
+
+      # The longest a double click takes.
+      DOUBLE_CLICK = 400.milliseconds
+
       getter panes : TUI::Panes
       getter output : Pager::Model
-      getter scrollback : Scrollback
+      getter blocks = [] of Block
       getter job : Job?
       getter history = [] of String
+      @spans = [] of Span
       @prompt : Prompt
+      @limit : Int32
+      @prompt_text : String
       @jobs = 0
+      @ids = 0
       # The entry of `#history` the prompt shows while browsing it, and the text typed before.
       @browsing : Int32? = nil
       @draft = ""
+      # The text searched for in the history with `ctrl+r`, and the entry found last.
+      @search : {String, Int32}? = nil
+      # The block clicked last, when, and its fold before the click.
+      @click : {Int32, Time::Instant, Fold}? = nil
+      # A command a key of the output pane starts, which `#update` returns itself so its answers come back here
+      # and not to the pane.
+      @later : TUI::Cmd? = nil
 
       def initialize(*, @shell : String, prompt : String, prompt_style : Style, @placeholder : String,
                      @command_style : Style, @status_style : Style, @history_path : String?, scrollback : Int32,
-                     match_style : Style, match_highlight_style : Style)
-        @scrollback = Scrollback.new(Math.max(scrollback, 1))
+                     match_style : Style, match_highlight_style : Style, @max_lines : Int32 = 10,
+                     @block_height : Int32 = 15, @fold : FoldPolicy = FoldPolicy::Auto)
+        @limit = Math.max(scrollback, 1)
+        @prompt_text = prompt
         @output = Pager::Model.new(Widgets::Viewport.new(0), "", Pager.renderer(""), rendered: false,
           show_line_numbers: false, line_number_style: Style.new, soft_wrap: true, match_style: match_style,
           match_highlight_style: match_highlight_style)
-        field = Widgets::TextInput.new
-        field.prompt = prompt
-        field.prompt_style = prompt_style
-        field.placeholder = @placeholder
-        @prompt = Prompt.new(field)
+        area = Widgets::TextArea.new
+        area.prompt = prompt
+        area.show_line_numbers = false
+        area.placeholder = @placeholder
+        area.styles = Widgets::TextArea::Styles.new(cursor_line: Style.new, end_of_buffer: Style.new,
+          prompt: prompt_style)
+        area.insert_newline = Widgets::Binding.new(%w(alt+enter ctrl+j))
+        @prompt = Prompt.new(area, @status_style)
         @panes = TUI::Panes.new(TUI.column(
           TUI.pane("output", @output, closable: false),
-          TUI.pane("prompt", @prompt, TUI::Size.cells(1), closable: false)))
+          TUI.pane("prompt", @prompt, TUI::Size.cells(2), closable: false)))
         @panes.focus(@panes["prompt"])
         @panes.on_quit { |leaf, interrupted| pane_quit(leaf, interrupted) }
+        @output.footer_keys = FOOTER
+        @output.fold_height = Math.max(@block_height, 0)
+        @output.extra_help = [{"Commands", OUTPUT_KEYS.map { |k| {k.label, k.help} } + OBJECT_HELP}]
+        keys = {} of String => Proc(Int32, TUI::Cmd?)
+        OUTPUT_KEYS.each do |k|
+          action = k.action
+          k.keys.each { |name| keys[name] = ->(n : Int32) { output_key(action, n).as(TUI::Cmd?) } }
+        end
+        @output.extra_keys = keys
+        @output.extra_objects = {'o' => ->(inner : Bool) { object(inner) }}
         load_history
+        update_hint
       end
 
       def init : TUI::Cmd?
@@ -236,27 +534,43 @@ module Gum::Commands
       end
 
       def update(msg : TUI::Msg) : TUI::Cmd?
+        cmd = handle(msg)
+        later, @later = @later, nil
+        TUI.batch(cmd, later)
+      end
+
+      private def handle(msg : TUI::Msg) : TUI::Cmd?
         case msg
         when OutputMsg
           job = @job
           return nil unless job && job.id == msg.job
-          @scrollback << msg.text
-          @output.content = @scrollback.text
+          running.try(&.output.<<(msg.text))
+          refresh
           read(job)
         when DoneMsg
           finish(msg) if @job.try(&.id) == msg.job
           nil
+        when TickMsg
+          return nil unless @job.try(&.id) == msg.job
+          refresh
+          tick(msg.job)
         when ExecDoneMsg
-          status_line(msg.success? ? nil : "failed")
+          if block = @blocks.find { |b| b.id == msg.block }
+            block.finish(!msg.success?, msg.success? ? nil : "failed")
+            settle(block)
+          end
+          refresh
           nil
         when TUI::ResizeMsg
           cmd = @panes.update(msg)
           resize_job
           cmd
         when TUI::KeyMsg
-          key(msg) || @panes.update(msg)
+          key(msg) || TUI.batch(@panes.update(msg), fit_prompt)
+        when TUI::MouseMsg
+          click(msg) || @panes.update(msg)
         else
-          @panes.update(msg)
+          TUI.batch(@panes.update(msg), fit_prompt)
         end
       end
 
@@ -264,18 +578,24 @@ module Gum::Commands
         @panes.view
       end
 
-      # Runs *line*: a builtin, `!` and a command that gets the whole terminal, or a command whose output the pager
-      # shows.
+      # Returns the prompt's text area.
+      def area : Widgets::TextArea
+        @prompt.area
+      end
+
+      # Runs *line*: a builtin, `!` and a command that gets the whole terminal, or a command whose output its
+      # block shows.
       def submit(line : String) : TUI::Cmd?
         line = line.strip
         return nil if line.empty?
         remember(line)
-        @scrollback.line(@command_style.render(@prompt.field.prompt + line))
-        refresh
         if line.starts_with?('!')
           rest = line[1..].strip
           return nil if rest.empty?
-          return ->{ TUI::ExecMsg.new([@shell, "-c", rest]) { |ok| ExecDoneMsg.new(ok).as(TUI::Msg?) }.as(TUI::Msg?) }
+          block = add_block(line)
+          id = block.id
+          tail
+          return ->{ TUI::ExecMsg.new([@shell, "-c", rest]) { |ok| ExecDoneMsg.new(id, ok).as(TUI::Msg?) }.as(TUI::Msg?) }
         end
         args = begin
           Process.parse_arguments_posix(line)
@@ -283,54 +603,167 @@ module Gum::Commands
           [] of String
         end
         if (name = args.first?) && BUILTINS.includes?(name) && plain?(line)
-          return builtin(name, args[1..])
+          return builtin(line, name, args[1..])
         end
         start(line)
       end
 
-      # Handles a key for the prompt line, or returns nil to pass it on.
+      # Handles a key for the prompt, or returns nil to pass it on.
       private def key(msg : TUI::KeyMsg) : TUI::Cmd?
         return nil if @panes.pending? || @panes.focused.try(&.name) != "prompt"
-        field = @prompt.field
-        job = @job
-        case msg.key.to_s
-        when "enter"
-          line = field.value
-          field.value = ""
-          @browsing = nil
-          if job
-            job.write(line + "\n")
+        name = msg.key.to_s
+        if (search = @search) && name != "ctrl+r"
+          @search = nil
+          if name == "esc"
+            area.value = search[0]
+            update_hint
             return true_cmd
           end
-          submit(line) || true_cmd
-        when "ctrl+c"
+          update_hint
+        end
+        action = PROMPT_KEYS[name]? || return nil
+        prompt_key(action, msg)
+      end
+
+      private def prompt_key(action : PromptAction, msg : TUI::KeyMsg) : TUI::Cmd?
+        job = @job
+        case action
+        in .submit?
+          text = area.value
+          if job
+            area.value = ""
+            job.write(text + "\n")
+            return TUI.batch(true_cmd, fit_prompt)
+          end
+          # An empty last line runs what reads as unfinished all the same.
+          if Shell.incomplete?(text) && !text.ends_with?('\n')
+            return TUI.batch(area.update(TUI::KeyMsg.new(TUI::Key.new("j", ctrl: true))), fit_prompt, true_cmd)
+          end
+          area.value = ""
+          @browsing = nil
+          TUI.batch(submit(text) || true_cmd, fit_prompt)
+        in .interrupt?
           if job
             job.session.signal(Signal::INT)
           else
-            field.value = ""
+            area.value = ""
             @browsing = nil
           end
-          true_cmd
-        when "ctrl+d"
+          TUI.batch(true_cmd, fit_prompt)
+        in .end_input?
           if job
             job.write("\u0004")
             true_cmd
-          elsif field.value.empty?
+          elsif area.value.empty?
             TUI::QUIT
           end
-        when "ctrl+l"
-          @scrollback.clear
-          refresh
+        in .clear?
+          clear
           true_cmd
-        when "up", "down"
+        in .older?, .newer?
           return nil if job
-          browse(msg.key.to_s == "up" ? -1 : 1)
+          lines = area.value.count('\n')
+          return nil if action.older? ? area.line > 0 : area.line < lines
+          browse(action.older? ? -1 : 1)
+          TUI.batch(true_cmd, fit_prompt)
+        in .page_up?, .page_down?
+          key = TUI::Key.new(action.page_up? ? "pgup" : "pgdown")
+          @panes.deliver(@panes["output"], TUI::KeyMsg.new(key)) || true_cmd
+        in .block_up?, .block_down?
+          jump(action.block_up? ? -1 : 1)
           true_cmd
-        when "pgup", "pgdown"
-          @panes.deliver(@panes["output"], msg) || true_cmd
-        when "esc"
-          @panes.focus(@panes["output"]) || true_cmd
+        in .output?
+          to_output
+        in .fold_last?
+          if last = @blocks.last?
+            cycle(last)
+            refresh
+          end
+          true_cmd
+        in .search?
+          search
+          TUI.batch(true_cmd, fit_prompt)
+        in .wrap?
+          area.soft_wrap = !area.soft_wrap?
+          TUI.batch(true_cmd, fit_prompt)
         end
+      end
+
+      # Runs a key of the output pane; what it starts waits in `@later`.
+      private def output_key(action : OutputAction, count : Int32) : Nil
+        n = Math.max(count, 1)
+        case action
+        in .prompt?
+          @later = @panes.focus(@panes["prompt"])
+        in .next?
+          jump(n)
+        in .previous?
+          jump(-n)
+        in .interrupt?
+          @job.try(&.session.signal(Signal::INT))
+        in .fold?, .fold_all?, .rerun?, .recall?, .drop?
+          index = block_at(@output.content_line) || return nil
+          block = @blocks[index]
+          case action
+          when .fold?
+            cycle(block)
+            refresh
+            goto_block(index)
+          when .fold_all?
+            fold = next_fold(block.fold)
+            @blocks.each do |b|
+              b.fold = fold
+              b.folded_by_hand = true
+            end
+            refresh
+            goto_block(index)
+          when .rerun?
+            @later = run_again(block.command)
+          when .recall?
+            @later = recall(block.command)
+          when .drop?
+            if block.running?
+              @output.message = "the command is still running"
+            else
+              @blocks.delete_at(index)
+              refresh
+              goto_block(Math.min(index, @blocks.size - 1)) unless @blocks.empty?
+            end
+          end
+        end
+        nil
+      end
+
+      # Returns the content lines of the block at the cursor: its output when *inner*, else all of it.
+      private def object(inner : Bool) : Range(Int32, Int32)?
+        index = block_at(@output.content_line) || return nil
+        span = @spans[index]
+        return span.header..span.last unless inner
+        span.last >= span.body ? span.body..span.last : nil
+      end
+
+      # Cycles a block's fold, or recalls its command on a double click, when a click lands on its header.
+      private def click(msg : TUI::MouseMsg) : TUI::Cmd?
+        return nil unless msg.button.left? && !msg.release? && !msg.motion? && !msg.shift?
+        rect = @panes["output"].rect
+        return nil unless rect.contains?(msg.x, msg.y) && @panes.visible.includes?(@panes["output"])
+        line = @output.content_line_at(msg.y - rect.y) || return nil
+        index = block_at(line) || return nil
+        span = @spans[index]
+        return nil unless line < span.body
+        block = @blocks[index]
+        now = Time.instant
+        if (last = @click) && last[0] == block.id && now - last[1] < DOUBLE_CLICK
+          @click = nil
+          block.fold = last[2]
+          refresh
+          return recall(block.command)
+        end
+        @click = {block.id, now, block.fold}
+        cycle(block)
+        refresh
+        goto_block(index)
+        true_cmd
       end
 
       # A command that does nothing, which tells `#update` the key is handled.
@@ -339,13 +772,60 @@ module Gum::Commands
       end
 
       private def pane_quit(leaf : TUI::Leaf, interrupted : Bool) : TUI::Cmd?
+        if leaf.name == "output" && !interrupted
+          return TUI::QUIT unless @job
+          @output.message = "a command is still running: ctrl+c interrupts it"
+          return nil
+        end
         @panes.focus(@panes["prompt"])
       end
 
-      private def builtin(name : String, args : Array(String)) : TUI::Cmd?
+      private def to_output : TUI::Cmd?
+        goto_block(@blocks.size - 1) unless @blocks.empty?
+        @panes.focus(@panes["output"]) || true_cmd
+      end
+
+      private def recall(command : String) : TUI::Cmd?
+        area.value = command
+        @browsing = nil
+        TUI.batch(@panes.focus(@panes["prompt"]), fit_prompt, true_cmd)
+      end
+
+      private def run_again(command : String) : TUI::Cmd?
+        if @job
+          @output.message = "a command is still running"
+          return true_cmd
+        end
+        submit(command) || true_cmd
+      end
+
+      # Sizes the prompt pane to its text, up to `--max-lines` lines, and the hint line.
+      private def fit_prompt : TUI::Cmd?
+        rows = area.rows.clamp(1, Math.max(@max_lines, 1))
+        cmd = @panes.resize_pane(@panes["prompt"], TUI::Size.cells(rows + 1))
+        resize_job if cmd
+        cmd
+      end
+
+      private def update_hint : Nil
+        @prompt.hint = if search = @search
+                         "history holding \"#{search[0]}\" • ctrl+r older • esc back to it"
+                       elsif block = running
+                         "input goes to #{block.command.lines.first? || ""} • ctrl+c interrupt • ctrl+d end input"
+                       else
+                         "enter run • alt+enter newline • esc output • ctrl+d exit"
+                       end
+      end
+
+      private def builtin(line : String, name : String, args : Array(String)) : TUI::Cmd?
+        return TUI::QUIT if name.in?("exit", "quit")
+        if name == "clear"
+          clear
+          return nil
+        end
+        block = add_block(line)
+        failure = nil
         case name
-        when "exit", "quit"
-          return TUI::QUIT
         when "cd"
           target = args.first? || Path.home.to_s
           target = ENV["OLDPWD"]? || Dir.current if target == "-"
@@ -356,7 +836,7 @@ module Gum::Commands
             ENV["OLDPWD"] = old
             ENV["PWD"] = Dir.current
           rescue e : File::Error
-            status_line("cd: #{target}: #{e.os_error.try(&.message) || e.message}")
+            failure = "cd: #{target}: #{e.os_error.try(&.message) || e.message}"
           end
         when "export"
           args.each do |arg|
@@ -365,32 +845,43 @@ module Gum::Commands
           end
         when "unset"
           args.each { |k| ENV.delete(k) }
-        when "clear"
-          @scrollback.clear
         when "history"
-          @history.each_with_index { |h, i| @scrollback.line("#{(i + 1).to_s.rjust(5)}  #{h}") }
+          @history.each_with_index do |h, i|
+            first, _, rest = h.partition('\n')
+            block.output.line("#{(i + 1).to_s.rjust(5)}  #{first}#{rest.empty? ? "" : " …"}")
+          end
         end
+        block.output.line(failure) if failure
+        block.finish(!failure.nil?, failure ? "failed" : nil)
+        settle(block)
         refresh
+        tail
         nil
       end
 
       # Whether *line* is one simple command, which builtins handle themselves.
       private def plain?(line : String) : Bool
-        !line.matches?(/[;&|<>`$()]/)
+        !line.matches?(/[;&|<>`$()\n]/)
       end
 
       private def start(line : String) : TUI::Cmd?
         @jobs += 1
         rect = @panes["output"].rect
+        block = add_block(line)
         job = begin
           Job.new(@jobs, [@shell, "-c", line], rect.width, Math.max(rect.height - 1, 1))
         rescue e : Error
-          status_line(e.message)
+          block.output.line(e.message || "cannot start")
+          block.finish(true, "failed")
+          settle(block)
+          refresh
           return nil
         end
         @job = job
-        @prompt.field.placeholder = "input for #{line} (ctrl+c interrupts, ctrl+d ends input)"
-        read(job)
+        update_hint
+        refresh
+        tail
+        TUI.batch(read(job), tick(job.id))
       end
 
       private def read(job : Job) : TUI::Cmd
@@ -401,27 +892,142 @@ module Gum::Commands
         }
       end
 
+      private def tick(id : Int32) : TUI::Cmd
+        TUI.tick(1.second) { TickMsg.new(id).as(TUI::Msg?) }
+      end
+
       private def finish(msg : DoneMsg) : Nil
         @job.try(&.close)
         @job = nil
-        @prompt.field.placeholder = @placeholder
         status = msg.status
         note = if status.signal_exit?
                  status.exit_signal?.try(&.to_s.downcase) || "signal"
                elsif (code = status.exit_code?) && code != 0
                  "exit #{code}"
                end
-        @scrollback.line("") unless @scrollback.partial.empty?
-        status_line(note)
-      end
-
-      private def status_line(note : String?) : Nil
-        @scrollback.line(@status_style.render(note)) if note
+        if block = running
+          block.finish(!note.nil?, note)
+          settle(block)
+        end
+        update_hint
         refresh
       end
 
+      # Returns the block whose command runs.
+      private def running : Block?
+        @blocks.reverse_each { |b| return b if b.running? && !b.command.starts_with?('!') }
+        nil
+      end
+
+      private def add_block(command : String) : Block
+        @ids += 1
+        block = Block.new(@ids, command, @fold.none? ? Fold::Full : boxed, @limit)
+        @blocks << block
+        block
+      end
+
+      # Gives an ended block the fold `--fold` asks for, unless the user chose one.
+      private def settle(block : Block) : Nil
+        return if block.folded_by_hand?
+        block.fold = case @fold
+                     in .auto? then block.failed? ? Fold::Full : boxed
+                     in .all?  then boxed
+                     in .none? then Fold::Full
+                     end
+      end
+
+      private def cycle(block : Block) : Nil
+        block.fold = next_fold(block.fold)
+        block.folded_by_hand = true
+      end
+
+      # Returns the fold after *fold*, past `Fold::Box` when output has no box.
+      private def next_fold(fold : Fold) : Fold
+        fold = fold.succ
+        fold.box? && @block_height <= 0 ? fold.succ : fold
+      end
+
+      # Returns the fold of long output: a box, or whole when output has no box.
+      private def boxed : Fold
+        @block_height > 0 ? Fold::Box : Fold::Full
+      end
+
+      # Drops the blocks, all but a running one.
+      private def clear : Nil
+        @blocks.select!(&.running?)
+        refresh
+      end
+
+      # Shows the blocks in the output pane, dropping the oldest ended ones past `--scrollback` lines.
       private def refresh : Nil
-        @output.content = @scrollback.text
+        total = @blocks.sum { |b| b.output.lines.size }
+        while total > @limit && @blocks.size > 1 && !@blocks.first.running?
+          total -= @blocks.shift.output.lines.size
+        end
+        @spans.clear
+        folds = [] of Range(Int32, Int32)
+        lines = [] of String
+        @blocks.each_with_index do |block, i|
+          lines << "" if i > 0
+          head = lines.size
+          rows = block.lines
+          lines.concat(header(block, rows.size))
+          body = lines.size
+          lines.concat(rows) unless block.fold.header?
+          last = lines.size - 1
+          @spans << Span.new(head, body, last)
+          folds << (body..last) if block.fold.box? && last >= body && @block_height > 0
+        end
+        @output.folds = folds
+        @output.content = lines.join('\n')
+      end
+
+      # Returns the header lines of *block*: a mark, the command and what became of it.
+      private def header(block : Block, size : Int32) : Array(String)
+        mark = if block.running?
+                 @status_style.render("⋯")
+               elsif block.failed?
+                 FAIL_STYLE.render("✗")
+               else
+                 OK_STYLE.render("✓")
+               end
+        details = [] of String
+        block.note.try { |n| details << n }
+        details << Shell.duration(block.elapsed || Time.instant - block.started) unless block.command.starts_with?('!') && block.running?
+        details << "▸ #{size} line#{size == 1 ? "" : "s"}" if block.fold.header? && size > 0
+        indent = " " * Ansi.width(@prompt_text)
+        block.command.split('\n').map_with_index do |line, i|
+          if i == 0
+            "#{mark} #{@command_style.render(@prompt_text + line)}  #{@status_style.render(details.join(" · "))}"
+          else
+            "  #{@command_style.render(indent + line)}"
+          end
+        end
+      end
+
+      # Returns the block whose lines hold content line *line*.
+      private def block_at(line : Int32) : Int32?
+        return nil if @spans.empty?
+        index = @spans.rindex { |s| s.header <= line } || 0
+        index
+      end
+
+      private def goto_block(index : Int32) : Nil
+        span = @spans[index]? || return
+        @output.goto_content(span.header)
+      end
+
+      # Moves the output's cursor *n* blocks on, back when negative.
+      private def jump(n : Int32) : Nil
+        return if @spans.empty?
+        current = block_at(@output.content_line) || 0
+        goto_block((current + n).clamp(0, @spans.size - 1))
+      end
+
+      # Moves the output's cursor to the last line, so the view follows what comes.
+      private def tail : Nil
+        last = @spans.last? || return
+        @output.goto_content(last.last)
       end
 
       private def resize_job : Nil
@@ -432,23 +1038,35 @@ module Gum::Commands
 
       private def browse(step : Int32) : Nil
         return if @history.empty?
-        field = @prompt.field
         at = @browsing
         if at.nil?
           return if step > 0
-          @draft = field.value
+          @draft = area.value
           at = @history.size
         end
         at += step
         if at >= @history.size
           @browsing = nil
-          field.value = @draft
+          area.value = @draft
         else
           at = at.clamp(0, @history.size - 1)
           @browsing = at
-          field.value = @history[at]
+          area.value = @history[at]
         end
-        field.pos = field.value.size
+      end
+
+      # Shows the next older history entry holding the text searched for.
+      private def search : Nil
+        query, from = @search || {area.value, @history.size}
+        found = (0...from).reverse_each.find { |i| @history[i].includes?(query) }
+        if found
+          @search = {query, found}
+          area.value = @history[found]
+        else
+          @search = {query, from}
+          @output.message = "no older command holds #{query}"
+        end
+        update_hint
       end
 
       private def remember(line : String) : Nil
@@ -456,16 +1074,39 @@ module Gum::Commands
         @history << line
         path = @history_path || return
         Dir.mkdir_p(File.dirname(path))
-        File.open(path, "a") { |f| f.puts line }
+        File.open(path, "a") { |f| f.puts Shell.history_entry(line) }
       rescue File::Error | IO::Error
       end
 
       private def load_history : Nil
         path = @history_path || return
         return unless File.file?(path)
-        @history = File.read_lines(path).reject(&.empty?).last(1000)
+        @history = Shell.history_entries(File.read_lines(path)).last(1000)
       rescue File::Error | IO::Error
       end
+    end
+
+    # Returns *entry* as history file lines: each line but the last ends in `\`.
+    def self.history_entry(entry : String) : String
+      entry.split('\n').join("\\\n")
+    end
+
+    # Returns the entries the lines of a history file hold, a line ending in `\` going on with the next.
+    def self.history_entries(lines : Array(String)) : Array(String)
+      entries = [] of String
+      current = [] of String
+      lines.each do |line|
+        if line.ends_with?('\\')
+          current << line[0...-1]
+        else
+          current << line
+          entry = current.join('\n')
+          entries << entry unless entry.empty?
+          current.clear
+        end
+      end
+      entries << current.join('\n') unless current.empty?
+      entries
     end
   end
 end

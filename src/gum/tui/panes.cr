@@ -396,6 +396,13 @@ module Gum::TUI
       lines.join('\n')
     end
 
+    # Gives *leaf* the size *size* and lays the panes out again.
+    def resize_pane(leaf : Leaf, size : Size) : Cmd?
+      return nil if leaf.size == size
+      leaf.size = size
+      relayout
+    end
+
     private def resize(width : Int32, height : Int32) : Cmd?
       @width = width
       @height = height
