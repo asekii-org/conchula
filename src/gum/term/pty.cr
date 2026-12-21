@@ -1,38 +1,18 @@
+require "xpty"
+
 module Gum::Term
-  @[Link("util")]
-  lib LibPty
-    TIOCSWINSZ = 0x5414_u64
-
-    fun openpty(amaster : Int32*, aslave : Int32*, name : UInt8*, termp : Void*, winp : LibTerm::Winsize*) : Int32
-  end
-
-  # A pseudo-terminal pair: the child writes to `#slave`, the parent reads `#master`.
+  # A pseudo-terminal: programs started with `#spawn` see it as their terminal, and this process reads what they
+  # write from it and types into it.
   class Pty
-    getter master : IO::FileDescriptor
-    getter slave : IO::FileDescriptor
+    @pty : Xpty::UnixPty
 
     # Opens a pseudo-terminal sized *cols* by *rows*; raises `Gum::Error` when the system has none left.
     def initialize(cols : Int32, rows : Int32)
-      ws = LibTerm::Winsize.new
-      ws.col = cols.to_u16
-      ws.row = rows.to_u16
-      if LibPty.openpty(out m, out s, nil, nil, pointerof(ws)) != 0
-        raise Error.new("could not open pty: #{Errno.value.message}")
+      @pty = begin
+        Xpty::UnixPty.new(Math.max(cols, 1), Math.max(rows, 1))
+      rescue e : IO::Error | RuntimeError
+        raise Error.new("could not open pty: #{e.message}")
       end
-      # Without blocking, reading the master in a fiber leaves the other fibers running.
-      IO::FileDescriptor.set_blocking(m, false)
-      @master = IO::FileDescriptor.new(m)
-      @slave = IO::FileDescriptor.new(s)
-      @master.close_on_exec = true
-      @slave.close_on_exec = true
-    end
-
-    # Tells the programs on the terminal that it is now *cols* by *rows*.
-    def resize(cols : Int32, rows : Int32) : Nil
-      ws = LibTerm::Winsize.new
-      ws.col = cols.to_u16
-      ws.row = rows.to_u16
-      LibTerm.ioctl(@master.fd, LibPty::TIOCSWINSZ, pointerof(ws))
     end
 
     # Opens a pseudo-terminal the size of the terminal on *io*, or nil when *io* is no terminal.
@@ -41,30 +21,90 @@ module Gum::Term
       new(cols, rows)
     end
 
+    # Returns the side programs write to.
+    def slave : IO::FileDescriptor
+      @pty.slave
+    end
+
+    # Returns the device path of the side programs see, as `tty` prints it.
+    def name : String
+      @pty.slave_name
+    end
+
+    # Starts *argv* in the command's context, with *env* added, in a session of its own with this terminal as its
+    # controlling terminal and standard streams; with *input* false its standard input is `/dev/null`.
+    #
+    # Raises `Gum::Error` when *argv*'s program cannot be started.
+    def spawn(argv : Array(String), env : Hash(String, String)? = nil, *, input : Bool = true) : Process
+      # The terminal must be the program's input for it to become the controlling terminal, so a shell between
+      # them swaps the input after that.
+      argv = ["/bin/sh", "-c", %(exec "$@" </dev/null), "gum", *argv] unless input
+      context = Gum.context
+      vars = context.vars
+      vars = (vars || ENV.to_h).merge(env) if env
+      command = argv[0]
+      unless command.includes?('/')
+        command = Process.find_executable(command, (vars || ENV.to_h)["PATH"]?, context.dir || Dir.current) || command
+      end
+      @pty.spawn(command, argv[1..], env: vars, clear_env: !vars.nil?, chdir: context.dir)
+    rescue e : IO::Error | File::Error | RuntimeError
+      raise Error.new("#{argv[0]}: #{e.message}")
+    end
+
+    # Stops this process's own use of the programs' side, so reads end once the programs are gone.
+    def release : Nil
+      @pty.close_slave
+    end
+
+    # Sends *signal* to the job in the terminal's foreground, as a terminal does for ctrl+c; returns false when
+    # there is none.
+    def signal(signal : Signal) : Bool
+      @pty.signal_foreground(signal)
+      true
+    rescue IO::Error | RuntimeError
+      false
+    end
+
+    # Tells the programs on the terminal that it is now *cols* by *rows*.
+    def resize(cols : Int32, rows : Int32) : Nil
+      @pty.resize(Math.max(cols, 1), Math.max(rows, 1))
+    rescue IO::Error
+    end
+
+    # Reads what the programs wrote into *buffer*; returns 0 once the terminal closes.
+    def read(buffer : Bytes) : Int32
+      @pty.read(buffer)
+    rescue IO::Error
+      0
+    end
+
+    # Types *bytes* into the terminal, as keys pressed on it.
+    def write(bytes : Bytes) : Nil
+      @pty.write(bytes)
+      @pty.flush
+    rescue IO::Error
+    end
+
     @buf = Bytes.new(65_536)
     @carry = Bytes.empty
 
-    # Returns the output on the master that arrives within a moment of the next, or nil once the terminal closes.
+    # Returns the output that arrives within a moment of the next, or nil once the terminal closes.
     # A character cut off at the end waits for the next read.
     def read_text : String?
-      io = @master
-      n = begin
-        io.read(@buf)
-      rescue IO::Error
-        0
-      end
+      n = read(@buf)
       return nil if n == 0
       total = n
-      io.read_timeout = 15.milliseconds
+      master = @pty.master
+      master.read_timeout = 15.milliseconds
       begin
         while total < @buf.size - 4096
-          m = io.read(@buf[total..])
+          m = master.read(@buf[total..])
           break if m == 0
           total += m
         end
       rescue IO::Error
       ensure
-        io.read_timeout = nil
+        master.read_timeout = nil unless master.closed?
       end
       bytes = @carry.empty? ? @buf[0, total] : Bytes.new(@carry.size + total).tap do |b|
         @carry.copy_to(b)
@@ -90,8 +130,13 @@ module Gum::Term
     end
 
     def close : Nil
-      @slave.close unless @slave.closed?
-      @master.close unless @master.closed?
+      @pty.close unless @pty.closed?
+    rescue IO::Error
     end
+  end
+
+  # Sends *signal* to *process* and every process of its group; returns false when none is left.
+  def self.signal_group(process : Process, signal : Signal) : Bool
+    LibC.kill(-process.pid.to_i32, signal.value) == 0
   end
 end

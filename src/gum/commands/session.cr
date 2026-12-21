@@ -12,17 +12,15 @@ module Gum::Commands
       path = socket_path
       listener = UNIXServer.new(path)
       pty = Term::Pty.like(STDERR) || Term::Pty.new(80, 24)
-      log = Term.tty_name(pty.slave) || raise Error.new("no name for the pseudo-terminal")
+      log = pty.name
       script = begin
-        with_env({"GUM_SESSION" => path, "GUM_SESSION_LOG" => log}) do
-          Term::Session.new(argv, log, input: false)
-        end
+        pty.spawn(argv, {"GUM_SESSION" => path, "GUM_SESSION_LOG" => log}, input: false)
       rescue e
         listener.close
         pty.close
         raise e
       end
-      pty.slave.close
+      pty.release
       model = Server.new(layout, listener, pty, log, script: script, scrollback: v.int("scrollback"))
       begin
         TUI::Program.new(model, alt_screen: true, mouse: true, drag: true).run
@@ -30,7 +28,7 @@ module Gum::Commands
         model.try(&.stopped)
         listener.close
         File.delete?(path)
-        script.signal(Signal::HUP) unless model.status
+        Term.signal_group(script, Signal::HUP) unless model.status
         pty.close
       end
       text = model.scrollback.text
@@ -89,7 +87,7 @@ module Gum::Commands
       tty = File.open("/dev/tty", "w")
       listener = UNIXServer.new(path)
       pty = Term::Pty.like(tty) || Term::Pty.new(80, 24)
-      log = Term.tty_name(pty.slave) || raise Error.new("no name for the pseudo-terminal")
+      log = pty.name
       model = Server.new(layout, listener, pty, log, owner: v.int("owner").to_i64, scrollback: v.int("scrollback"))
       begin
         TUI::Program.new(model, output: tty, alt_screen: true, mouse: true, drag: true).run
@@ -124,14 +122,6 @@ module Gum::Commands
       answer ? JSON.parse(answer) : nil
     rescue Socket::Error | IO::Error | JSON::ParseException
       nil
-    end
-
-    private def self.with_env(vars : Hash(String, String), &)
-      old = vars.keys.to_h { |k| {k, ENV[k]?} }
-      vars.each { |k, v| ENV[k] = v }
-      yield
-    ensure
-      old.try &.each { |k, v| v ? (ENV[k] = v) : ENV.delete(k) }
     end
 
     # Reads layouts such as `row(log, column(menu:10, preview):40%)`: `row`, `column` and `stack` hold panes
@@ -341,7 +331,7 @@ module Gum::Commands
     # A pane of a session: the guest using it, else its own content (the log's pager).
     class Slot < TUI::Model
       getter name : String
-      property guest : Guest? = nil
+      getter guest : Guest? = nil
       getter queue = Deque(Guest).new
       property base : TUI::Model? = nil
       # Called with the pane's new width and height.
@@ -350,9 +340,29 @@ module Gum::Commands
       property? temporary = false
       getter width = 0
       getter height = 0
+      # The terminal a guest's program runs on in place of the guest, and the request that started it.
+      getter overlay : {Widgets::Terminal, TUI::ExecMsg}? = nil
       @focused = false
 
       def initialize(@name : String)
+      end
+
+      # Gives the pane to *guest*; a program the guest before ran on a terminal here ends.
+      def guest=(guest : Guest?) : Guest?
+        if guest != @guest && (overlay = @overlay)
+          overlay[0].close
+          @overlay = nil
+        end
+        @guest = guest
+      end
+
+      # Returns whether a pane named *name* runs a shell on a terminal while no guest has it.
+      def self.terminal?(name : String) : Bool
+        name.starts_with?("term")
+      end
+
+      def init : TUI::Cmd?
+        @base.try(&.init)
       end
 
       def update(msg : TUI::Msg) : TUI::Cmd?
@@ -363,6 +373,8 @@ module Gum::Commands
 
       private def handle(msg : TUI::Msg) : TUI::Cmd?
         case msg
+        when Widgets::Terminal::OutputMsg, Widgets::Terminal::ExitMsg
+          terminal_msg(msg)
         when TUI::ResizeMsg
           @width = msg.width
           @height = msg.height
@@ -370,6 +382,7 @@ module Gum::Commands
           cmds = [] of TUI::Cmd?
           @guest.try { |g| cmds << wrap(g, g.update(msg)) }
           @base.try { |b| cmds << b.update(msg) }
+          @overlay.try { |(t, _)| cmds << t.update(msg) }
           TUI.batch(cmds)
         when ActivateMsg
           guest = @guest = msg.guest
@@ -391,11 +404,15 @@ module Gum::Commands
             TUI::QUIT
           when TUI::BatchMsg
             TUI.batch(inner.cmds.map { |c| wrap(guest, c).as(TUI::Cmd?) })
+          when TUI::ExecMsg
+            hand_over(guest, inner)
           else
             wrap(guest, guest.update(inner))
           end
         else
-          if guest = @guest
+          if (overlay = @overlay) && (msg.is_a?(TUI::KeyMsg) || msg.is_a?(TUI::MouseMsg) || msg.is_a?(TUI::PasteMsg))
+            overlay[0].update(msg)
+          elsif guest = @guest
             return nil if msg.is_a?(TUI::MouseMsg) && !guest.mouse?
             wrap(guest, guest.update(msg))
           else
@@ -405,6 +422,9 @@ module Gum::Commands
       end
 
       def view : String
+        if overlay = @overlay
+          return overlay[0].view
+        end
         (guest = @guest) ? guest.view : (@base.try(&.view) || "")
       end
 
@@ -412,10 +432,49 @@ module Gum::Commands
         @focused = value
         @base.try(&.focused = value)
         @guest.try(&.focused = value)
+        @overlay.try(&.[0].focused = value)
       end
 
-      # Returns *cmd* run in *guest*'s context with its answer addressed to *guest*; a pane has no terminal to hand
-      # over, so asking for one fails.
+      # Ends the programs on the pane's terminals.
+      def close : Nil
+        @overlay.try(&.[0].close)
+        @overlay = nil
+        @base.as?(Widgets::Terminal).try(&.close)
+      end
+
+      # Runs the program *msg* asks for on a terminal in place of *guest*, in its context, and answers *guest* once
+      # it ends.
+      private def hand_over(guest : Guest, msg : TUI::ExecMsg) : TUI::Cmd?
+        term = begin
+          Gum.with_context(guest.context) do
+            Widgets::Terminal.new(msg.argv, Math.max(@width, 1), Math.max(@height, 1))
+          end
+        rescue Error
+          return wrap(guest, ->{ msg.callback.call(false) })
+        end
+        term.focused = @focused
+        @overlay = {term, msg}
+        term.init
+      end
+
+      # Gives *msg* to the terminal it belongs to; when the overlay's program ends, its guest gets the answer.
+      private def terminal_msg(msg : Widgets::Terminal::OutputMsg | Widgets::Terminal::ExitMsg) : TUI::Cmd?
+        if (overlay = @overlay) && overlay[0].id == msg.id
+          term, exec = overlay
+          cmd = term.update(msg)
+          return cmd unless cmd == TUI::QUIT
+          @overlay = nil
+          term.close
+          success = term.status.try(&.success?) || false
+          guest = @guest || return nil
+          return wrap(guest, ->{ exec.callback.call(success) })
+        end
+        base = @base.as?(Widgets::Terminal) || return nil
+        cmd = base.update(msg)
+        cmd == TUI::QUIT ? nil : cmd
+      end
+
+      # Returns *cmd* run in *guest*'s context with its answer addressed to *guest*.
       private def wrap(guest : Guest, cmd : TUI::Cmd?) : TUI::Cmd?
         return nil unless cmd
         return ->{ GuestMsg.new(guest, TUI::QuitMsg.new).as(TUI::Msg?) } if cmd == TUI::QUIT
@@ -424,9 +483,6 @@ module Gum::Commands
         ->{
           Gum.with_context(context) do
             msg = cmd.call
-            while msg.is_a?(TUI::ExecMsg)
-              msg = msg.callback.call(false)
-            end
             msg ? GuestMsg.new(guest, msg).as(TUI::Msg?) : nil
           rescue ex
             GuestMsg.new(guest, CrashMsg.new(ex)).as(TUI::Msg?)
@@ -623,7 +679,7 @@ module Gum::Commands
       @stoppers = [] of Run
 
       def initialize(layout : TUI::Node, @listener : UNIXServer, @pty : Term::Pty, @log_path : String, *,
-                     @script : Term::Session? = nil, @owner : Int64 = 0, scrollback : Int32 = 10_000)
+                     @script : Process? = nil, @owner : Int64 = 0, scrollback : Int32 = 10_000)
         @scrollback = Shell::Scrollback.new(Math.max(scrollback, 1))
         @log = Pager::Model.new(Widgets::Viewport.new(0), "", Pager.renderer(""), rendered: false,
           show_line_numbers: false, line_number_style: Style.new, soft_wrap: true,
@@ -632,7 +688,9 @@ module Gum::Commands
         @panes.leaves.each do |leaf|
           slot = leaf.model.as(Slot)
           @slots[slot.name] = slot
-          if slot.name == "log"
+          if Slot.terminal?(slot.name)
+            slot.base = Widgets::Terminal.new([ENV["SHELL"]?.presence || "/bin/sh"], 80, 24, env: {"GUM_SESSION" => @listener.path.to_s, "GUM_SESSION_LOG" => @log_path})
+          elsif slot.name == "log"
             slot.base = @log
             pty = @pty
             slot.on_resize = ->(w : Int32, h : Int32) { pty.resize(Math.max(w, 1), Math.max(h - 1, 1)); nil }
@@ -693,6 +751,7 @@ module Gum::Commands
 
       # Answers the runs that stopped the session; call once the terminal is restored.
       def stopped : Nil
+        @slots.each_value(&.close)
         @stoppers.each(&.finish(0))
       end
 
@@ -700,9 +759,9 @@ module Gum::Commands
       private def interrupt(msg : TUI::KeyMsg) : TUI::Cmd?
         return nil unless msg.key.to_s == "ctrl+c" && !@panes.pending?
         slot = @panes.focused.try(&.model.as?(Slot))
-        return nil if slot.try(&.guest)
+        return nil if slot.try { |s| s.guest || s.overlay || s.base.is_a?(Widgets::Terminal) }
         if script = @script
-          script.signal(Signal::INT)
+          @pty.signal(Signal::INT) || Term.signal_group(script, Signal::INT)
           ->{ nil.as(TUI::Msg?) }
         else
           TUI::QUIT

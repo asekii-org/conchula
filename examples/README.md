@@ -17,6 +17,7 @@ they run in turn with the gum from `bin/` first on `PATH`. [`run.sh`](run.sh) is
 | [`notes.sh`](notes.sh) | `write` a Markdown note, preview it with `format` and `pager`, save it after `confirm` |
 | [`session-run.sh`](session-run.sh) | `session run` around [`deploy.sh`](deploy.sh): its output in the log pane, its gum commands in side panes |
 | [`session-start.sh`](session-start.sh) | `session start` and `stop` inside a bash script |
+| [`terminal.sh`](terminal.sh) | a session with a shell in a `term` pane, and `gum term` opening `less` in the log pane |
 | [`session.fish`](session.fish) | the same in fish: `gum session start \| source`, and `gum session stop` on every way out |
 
 In a session, `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` move the focus, `z` zooms, `o` cycles. ctrl+c aborts

@@ -356,6 +356,13 @@ module Gum::Widgets
       false
     end
 
+    # Puts *text* on the clipboard with a clipboard tool, else asks the terminal to with OSC 52.
+    def self.copy(text : String) : Nil
+      return if write(text)
+      # The terminal itself, which is not stderr when gum runs in a session's pane.
+      File.open("/dev/tty", "w", &.print(osc52(text))) rescue nil
+    end
+
     # Returns the OSC 52 sequence that asks the terminal to put *text* on the clipboard, for when no clipboard
     # tool runs, as over SSH.
     def self.osc52(text : String) : String

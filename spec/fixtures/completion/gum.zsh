@@ -247,6 +247,9 @@ _gum_shell() {
         "--max-lines=[Lines the prompt grows to]:lines the prompt grows to:" \
         "--block-height=[Height of a command's output box (0 for none)]:height of a command's output box (0 for none):" \
         "--fold=[How command output starts: auto boxes it but shows failures whole, all boxes every block, none boxes nothing]:how command output starts: auto boxes it but shows failures whole, all boxes every block, none boxes nothing:(auto all none)" \
+        "--border=[Box around the shell]:box around the shell:(rounded thick normal double hidden none)" \
+        "--border.foreground=[Foreground Color]:foreground color:" \
+        "--border.background=[Background Color]:background color:" \
         "--command.foreground=[Foreground Color]:foreground color:" \
         "--command.background=[Background Color]:background color:" \
         "--status.foreground=[Foreground Color]:foreground color:" \
@@ -256,6 +259,12 @@ _gum_shell() {
         "--match-highlight.foreground=[Foreground Color]:foreground color:" \
         "--match-highlight.background=[Background Color]:background color:" \
 
+}
+
+_gum_term() {
+    _arguments -C \
+        "--scrollback=[Lines of history to keep]:lines of history to keep:" \
+        "--timeout=[Timeout until the program is ended]:timeout until the program is ended:"
 }
 
 _gum_spin() {
@@ -411,6 +420,7 @@ _gum() {
                 "pager[Scroll through a file]" \
                 "session[Show the gum commands of a script in panes]" \
                 "shell[Run commands from a prompt line with their output in a pager]" \
+                "term[Run a program on a terminal in gum's screen or a session pane]" \
                 "spin[Display spinner while running a command]" \
                 "style[Apply coloring, borders, spacing to text]" \
                 "table[Render a table of data]" \
@@ -449,6 +459,9 @@ _gum() {
                     ;;
                 shell)
                     _gum_shell
+                    ;;
+                term)
+                    _gum_term
                     ;;
                 spin)
                     _gum_spin

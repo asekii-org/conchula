@@ -83,12 +83,12 @@ module Gum::Commands
       begin
         process = Gum.context.process(argv, output: out_pty.slave, error: err_pty.slave)
         result.process = process
-        out_pty.slave.close
-        err_pty.slave.close
+        out_pty.release
+        err_pty.release
         done = Channel(Nil).new(2)
         {% for pair in [{"out_pty", "stdout"}, {"err_pty", "stderr"}] %}
           spawn do
-            copy({{pair[0].id}}.master, result.{{pair[1].id}}, result.both)
+            copy({{pair[0].id}}, result.{{pair[1].id}}, result.both)
             done.send(nil)
           end
         {% end %}
@@ -101,14 +101,10 @@ module Gum::Commands
       end
     end
 
-    private def self.copy(from : IO, to : IO, both : IO) : Nil
+    private def self.copy(from : Term::Pty, to : IO, both : IO) : Nil
       buf = Bytes.new(4096)
       loop do
-        n = begin
-          from.read(buf)
-        rescue IO::Error
-          0
-        end
+        n = from.read(buf)
         break if n == 0
         to.write(buf[0, n])
         both.write(buf[0, n])

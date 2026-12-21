@@ -8,7 +8,7 @@ Flags:
 
       --shell=""            Shell that runs each command (default $SHELL) ($GUM_SHELL_SHELL)
       --prompt="> "         Prompt to display ($GUM_SHELL_PROMPT)
-      --placeholder="Type a command, ! for full screen, / for gum's"
+      --placeholder="Type a command, ! for a terminal, / for gum's"
                             Placeholder value ($GUM_SHELL_PLACEHOLDER)
       --history=""          History file (- for none) ($GUM_SHELL_HISTORY)
       --scrollback=10000    Output lines to keep ($GUM_SHELL_SCROLLBACK)
@@ -16,10 +16,13 @@ Flags:
       --block-height=15     Height of a command's output box (0 for none) ($GUM_SHELL_BLOCK_HEIGHT)
       --fold="auto"         How command output starts: auto boxes it but shows failures whole, all boxes every block,
                             none boxes nothing ($GUM_SHELL_FOLD)
+      --border="rounded"    Box around the shell ($GUM_SHELL_BORDER)
 
 Style Flags
   --prompt.foreground="212"             Foreground Color ($GUM_SHELL_PROMPT_FOREGROUND)
   --prompt.background=""                Background Color ($GUM_SHELL_PROMPT_BACKGROUND)
+  --border.foreground="240"             Foreground Color ($GUM_SHELL_BORDER_FOREGROUND)
+  --border.background=""                Background Color ($GUM_SHELL_BORDER_BACKGROUND)
   --command.foreground="212"            Foreground Color ($GUM_SHELL_COMMAND_FOREGROUND)
   --command.background=""               Background Color ($GUM_SHELL_COMMAND_BACKGROUND)
   --status.foreground="241"             Foreground Color ($GUM_SHELL_STATUS_FOREGROUND)

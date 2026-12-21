@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.12.0] - 2026-12-21
+
+### Breaking
+
+- shell: run programs on terminals in the shell and sessions
+
 ## [0.11.0] - 2026-12-21
 
 ### Added

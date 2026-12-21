@@ -875,6 +875,12 @@ _gum_shell()
     flags+=("--block-height")
     flags+=("--fold=")
     two_word_flags+=("--fold")
+    flags+=("--border=")
+    two_word_flags+=("--border")
+    flags+=("--border.foreground=")
+    two_word_flags+=("--border.foreground")
+    flags+=("--border.background=")
+    two_word_flags+=("--border.background")
     flags+=("--command.foreground=")
     two_word_flags+=("--command.foreground")
     flags+=("--command.background=")
@@ -891,6 +897,26 @@ _gum_shell()
     two_word_flags+=("--match-highlight.foreground")
     flags+=("--match-highlight.background=")
     two_word_flags+=("--match-highlight.background")
+
+    noun_aliases=()
+}
+
+_gum_term()
+{
+    last_command="gum_term"
+
+    command_aliases=()
+
+    commands=()
+
+    flags=()
+    two_word_flags=()
+    local_nonpersistent_flags=()
+    flags_with_completion=()
+    flags_completion=()
+
+    flags+=("--scrollback")
+    flags+=("--timeout")
 
     noun_aliases=()
 }
@@ -1213,6 +1239,7 @@ _gum_root_command()
     commands+=("pager")
     commands+=("session")
     commands+=("shell")
+    commands+=("term")
     commands+=("spin")
     commands+=("style")
     commands+=("table")

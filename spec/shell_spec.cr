@@ -133,14 +133,30 @@ describe "Gum::Commands::Shell.duration" do
 end
 
 describe Shell::Model do
-  it "exports and unsets variables, each in a block" do
-    model = shell_model
+  it "exports and unsets variables for its commands, each in a block" do
+    model = shell_model(Shell::FoldPolicy::None)
     run_line(model, "export GUM_SHELL_SPEC=yes")
-    ENV["GUM_SHELL_SPEC"]?.should eq("yes")
-    run_line(model, "unset GUM_SHELL_SPEC")
+    run_line(model, "echo spec=$GUM_SHELL_SPEC")
     ENV["GUM_SHELL_SPEC"]?.should be_nil
-    model.blocks.map(&.command).should eq(["export GUM_SHELL_SPEC=yes", "unset GUM_SHELL_SPEC"])
+    run_line(model, "unset GUM_SHELL_SPEC")
+    run_line(model, "echo spec=$GUM_SHELL_SPEC.")
+    model.blocks.map(&.command).should eq(["export GUM_SHELL_SPEC=yes", "echo spec=$GUM_SHELL_SPEC",
+                                           "unset GUM_SHELL_SPEC", "echo spec=$GUM_SHELL_SPEC."])
     model.blocks.none?(&.failed?).should be_true
+    content(model).should contain("spec=yes")
+    content(model).should contain("spec=.")
+  end
+
+  it "changes its commands' directory with cd, leaving the process's" do
+    model = shell_model(Shell::FoldPolicy::None)
+    here = Dir.current
+    run_line(model, "cd /")
+    run_line(model, "pwd")
+    run_line(model, "cd /no/such/dir")
+    Dir.current.should eq(here)
+    content(model).should contain("/")
+    model.blocks.last.failed?.should be_true
+    content(model).should contain("cd: /no/such/dir: no such directory")
   end
 
   it "browses the history with up and down" do
@@ -288,7 +304,7 @@ describe "Gum::Commands::Shell::Model while a command runs" do
     before.first.should contain("echo first")
     model.update(Shell::TickMsg.new(model.job.not_nil!.id))
     model.output.selected.should eq(before)
-    model.job.not_nil!.session.signal(Signal::INT)
+    model.job.not_nil!.signal(Signal::INT)
     deadline = Time.instant + 5.seconds
     while model.job
       select
@@ -414,5 +430,24 @@ describe "Gum::Commands::Shell::Model / commands" do
     run_line(model, "exit 3")
     model.blocks.last.failed?.should be_true
     model.blocks.last.note.should eq("exit 3")
+  end
+end
+
+describe "Gum::Commands::Shell ! commands" do
+  it "runs on a terminal in place of the output and keeps its text in the block" do
+    model = shell_model(Gum::Commands::Shell::FoldPolicy::None)
+    model.update(Gum::TUI::ResizeMsg.new(40, 10))
+    cmd = model.submit("!printf 'on a tty: '; test -t 1 && echo yes")
+    queue = [cmd]
+    while c = queue.shift?
+      next unless c
+      msg = c.call || next
+      case msg
+      when Gum::TUI::BatchMsg then queue.concat(msg.cmds)
+      else                         queue << model.update(msg)
+      end
+    end
+    Gum::Ansi.strip(model.view).should contain "on a tty: yes"
+    Gum::Ansi.strip(model.view).should contain "✓"
   end
 end

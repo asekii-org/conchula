@@ -211,6 +211,9 @@ complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l scrollback -d "O
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l max-lines -d "Lines the prompt grows to"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l block-height -d "Height of a command's output box (0 for none)"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -xa 'auto all none' -l fold -d "How command output starts: auto boxes it but shows failures whole, all boxes every block, none boxes nothing"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -xa 'rounded thick normal double hidden none' -l border -d "Box around the shell"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l border.foreground -d "Foreground Color"
+complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l border.background -d "Background Color"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l command.foreground -d "Foreground Color"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l command.background -d "Background Color"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l status.foreground -d "Foreground Color"
@@ -219,6 +222,11 @@ complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l match.foreground
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l match.background -d "Background Color"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l match-highlight.foreground -d "Foreground Color"
 complete -c gum -f -n '__fish_seen_subcommand_from shell' -x -l match-highlight.background -d "Background Color"
+
+# term
+complete -c gum -f -n '__fish_use_subcommand' -a term -d 'Run a program on a terminal in gum's screen or a session pane'
+complete -c gum -f -n '__fish_seen_subcommand_from term' -x -l scrollback -d "Lines of history to keep"
+complete -c gum -f -n '__fish_seen_subcommand_from term' -x -l timeout -d "Timeout until the program is ended"
 
 # spin
 complete -c gum -f -n '__fish_use_subcommand' -a spin -d 'Display spinner while running a command'

@@ -2218,6 +2218,54 @@ Run commands from a prompt line with their output in a pager
 \fB--block-height=15\fP
 Height of a command's output box (0 for none)
 .TP
+\fB--border\&.align="left"\fP
+Text Alignment
+.TP
+\fB--border\&.background=""\fP
+Background Color
+.TP
+\fB--border\&.bold\fP
+Bold text
+.TP
+\fB--border\&.border-background=""\fP
+Border Background Color
+.TP
+\fB--border\&.border-foreground=""\fP
+Border Foreground Color
+.TP
+\fB--border\&.border="none"\fP
+Border Style
+.TP
+\fB--border\&.faint\fP
+Faint text
+.TP
+\fB--border\&.foreground="240"\fP
+Foreground Color
+.TP
+\fB--border\&.height=0\fP
+Text height
+.TP
+\fB--border\&.italic\fP
+Italicize text
+.TP
+\fB--border\&.margin="0 0"\fP
+Text margin
+.TP
+\fB--border\&.padding="0 0"\fP
+Text padding
+.TP
+\fB--border\&.strikethrough\fP
+Strikethrough text
+.TP
+\fB--border\&.underline\fP
+Underline text
+.TP
+\fB--border\&.width=0\fP
+Text width
+.TP
+\fB--border="rounded"\fP
+Box around the shell
+.TP
 \fB--command\&.align="left"\fP
 Text Alignment
 .TP
@@ -2362,7 +2410,7 @@ Text width
 \fB--max-lines=10\fP
 Lines the prompt grows to
 .TP
-\fB--placeholder="Type a command, ! for full screen, / for gum's"\fP
+\fB--placeholder="Type a command, ! for a terminal, / for gum's"\fP
 Placeholder value
 .TP
 \fB--prompt\&.align="left"\fP
@@ -2877,6 +2925,20 @@ Timeout until choose returns selected element
 .TP
 \fB-w, --widths=WIDTHS,\&.\&.\&.\fP
 Column widths
+.RE
+.TP
+\fBterm [<command> \&.\&.\&.] [flags]\fP
+.RS 4
+Run a program on a terminal in gum's screen or a session pane
+.RE
+.TP
+\fBOPTIONS\fP
+.RS 4
+\fB--scrollback=10000\fP
+Lines of history to keep
+.TP
+\fB--timeout=0s\fP
+Timeout until the program is ended
 .RE
 .TP
 \fBversion-check <constraint> [flags]\fP

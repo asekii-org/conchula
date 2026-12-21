@@ -179,17 +179,25 @@ module Gum
       .flag("shell", :string, "Shell that runs each command (default $SHELL)", default: "", env: "GUM_SHELL_SHELL")
       .flag("prompt", :string, "Prompt to display", default: "> ", env: "GUM_SHELL_PROMPT")
       .styles("prompt.", "GUM_SHELL_PROMPT_", {"foreground" => "212"})
-      .flag("placeholder", :string, "Placeholder value", default: "Type a command, ! for full screen, / for gum's", env: "GUM_SHELL_PLACEHOLDER")
+      .flag("placeholder", :string, "Placeholder value", default: "Type a command, ! for a terminal, / for gum's", env: "GUM_SHELL_PLACEHOLDER")
       .flag("history", :string, "History file (- for none)", default: "", env: "GUM_SHELL_HISTORY")
       .flag("scrollback", :int, "Output lines to keep", default: "10000", env: "GUM_SHELL_SCROLLBACK")
       .flag("max-lines", :int, "Lines the prompt grows to", default: "10", env: "GUM_SHELL_MAX_LINES")
       .flag("block-height", :int, "Height of a command's output box (0 for none)", default: "15", env: "GUM_SHELL_BLOCK_HEIGHT")
       .flag("fold", :string, "How command output starts: auto boxes it but shows failures whole, all boxes every block, none boxes nothing", default: "auto",
         env: "GUM_SHELL_FOLD", choices: %w(auto all none))
+      .flag("border", :string, "Box around the shell", default: "rounded", env: "GUM_SHELL_BORDER",
+        choices: %w(rounded thick normal double hidden none))
+      .styles("border.", "GUM_SHELL_BORDER_", {"foreground" => "240"})
       .styles("command.", "GUM_SHELL_COMMAND_", {"foreground" => "212", "bold" => "true"})
       .styles("status.", "GUM_SHELL_STATUS_", {"foreground" => "241"})
       .styles("match.", "GUM_SHELL_MATCH_", {"foreground" => "212", "bold" => "true"})
       .styles("match-highlight.", "GUM_SHELL_MATCH_HIGH_", {"foreground" => "235", "background" => "225", "bold" => "true"})
+
+    app.command("term", "Run a program on a terminal in gum's screen or a session pane") { |v| Commands::TermCommand.run(v) }
+      .arg("command", :strings, "Program to run (default $SHELL)", optional: true)
+      .flag("scrollback", :int, "Lines of history to keep", default: "10000", env: "GUM_TERM_SCROLLBACK")
+      .flag("timeout", :duration, "Timeout until the program is ended", default: "0s", env: "GUM_TERM_TIMEOUT")
 
     app.command("spin", "Display spinner while running a command") { |v| Commands::Spin.run(v) }
       .arg("command", :strings, "Command to run")

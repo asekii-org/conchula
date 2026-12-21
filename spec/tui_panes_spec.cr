@@ -211,3 +211,50 @@ describe Gum::TUI::Panes do
     a.msgs.count(&.is_a?(Answer)).should eq(1)
   end
 end
+
+describe "Gum::TUI::Panes frames" do
+  it "boxes a column with a heading, a caption and a joined rule" do
+    a, b = Fake.new("a"), Fake.new("b")
+    split = Gum::TUI.column(Gum::TUI.pane("a", a), Gum::TUI.pane("b", b, Gum::TUI::Size.cells(1)),
+      frame: Gum::Border::ROUNDED, heading: "box")
+    split.frame_style = Gum::Style.new
+    split.caption = "hint"
+    panes = Gum::TUI::Panes.new(split)
+    panes.update(Gum::TUI::ResizeMsg.new(12, 6))
+    Gum::Ansi.strip(panes.view).split('\n').should eq [
+      "╭─ box ────╮",
+      "│a 10x2    │",
+      "│a         │",
+      "├──────────┤",
+      "│b 10x1    │",
+      "╰─ hint ───╯",
+    ]
+  end
+
+  it "joins a row's dividers to the edges and offsets the mouse" do
+    a, b = Fake.new("a"), Fake.new("b")
+    split = Gum::TUI.row(Gum::TUI.pane("a", a, Gum::TUI::Size.cells(4)), Gum::TUI.pane("b", b), frame: Gum::Border::NORMAL)
+    split.frame_style = Gum::Style.new
+    panes = Gum::TUI::Panes.new(split)
+    panes.update(Gum::TUI::ResizeMsg.new(10, 3))
+    Gum::Ansi.strip(panes.view).split('\n').should eq ["┌────┬───┐", "│a 4x│b 3│", "└────┴───┘"]
+    panes.update(Gum::TUI::MouseMsg.new(Gum::TUI::MouseMsg::Button::Left, 6, 1))
+    b.mice.last.x.should eq 0
+    b.mice.last.y.should eq 0
+  end
+end
+
+describe "Gum::TUI::Panes#cover" do
+  it "shows a pane in place of another until it closes" do
+    a, b, c = Fake.new("a"), Fake.new("b"), Fake.new("c")
+    panes = Gum::TUI::Panes.new(Gum::TUI.column(Gum::TUI.pane("a", a), Gum::TUI.pane("b", b, Gum::TUI::Size.cells(1))))
+    panes.update(Gum::TUI::ResizeMsg.new(6, 4))
+    cover = Gum::TUI.pane("c", c)
+    panes.cover(cover, panes["a"])
+    panes.focused.should eq cover
+    Gum::Ansi.strip(panes.view).split('\n').should eq ["c 6x2 ", "c     ", "──────", "b 6x1 "]
+    panes.close(cover)
+    panes.focused.try(&.name).should eq "a"
+    Gum::Ansi.strip(panes.view).split('\n')[0].should eq "a 6x2 "
+  end
+end
