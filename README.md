@@ -47,6 +47,35 @@ gum confirm "Commit?" && git commit -m "$TYPE($SCOPE): $(gum write)"
 gum format -t template '{{ Bold "done" }} in {{ printf "%.1fs" 1.25 }}'
 ```
 
+### Sessions
+
+`gum session run` runs a script on a screen of panes. Its output goes to the `log` pane, and each gum command it runs draws in the pane `GUM_PANE` names (the focused one by default) instead of taking the whole terminal; results still go to the script's stdout. When the script ends, the log is printed and gum exits with the script's status.
+
+```sh
+gum session run --layout 'row(log, column(menu, preview):40%)' -- ./deploy.sh
+# in deploy.sh:
+ENV=$(GUM_PANE=menu gum choose staging production)
+```
+
+A script can also start and stop a session itself. `start` prints the variables to export and an `EXIT` trap that stops the session should the script end first (it replaces an `EXIT` trap set before); send output to `$GUM_SESSION_LOG` to show it in the log pane, since the session draws over the terminal and reads the keyboard:
+
+```sh
+eval "$(gum session start --layout 'row(log, side:30)')"
+make >"$GUM_SESSION_LOG" 2>&1
+NAME=$(GUM_PANE=side gum input --placeholder name)
+gum session stop
+```
+
+- A layout nests `row(…)`, `column(…)` and `stack(…)` (tabs) around pane names. A size after `:` is a cell count, a percentage, or `Nfr` for a weighted share of the rest. A pane named by `GUM_PANE` but missing from the layout opens beside the focused pane and closes when its command ends; two commands for one pane take turns.
+- `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` or arrows move focus, `o` cycles, `z` zooms, `x` closes, `n`/`p` switch tabs. A click focuses a pane.
+- ctrl+c aborts the gum command of the focused pane (status 130), or interrupts the script when the pane runs none. A session started with `start` ends with `stop` or with the shell that started it.
+- A command that only draws, such as `spin`, leaves the focus where it is. The log terminal takes the log pane's size.
+- Commands that hand over the terminal, such as `pager` opening `$EDITOR`, cannot do so in a pane.
+
+### Shell
+
+`gum shell` runs each command line from a prompt in `$SHELL` on a pseudo-terminal and appends its output, colours kept, to a pager above the prompt (esc focuses the pager, `q` returns to the prompt). `cd`, `export`, `unset`, `clear`, `history` and `exit` are built in; `up`/`down` walk the history in `$XDG_STATE_HOME/gum/shell_history`; a line starting with `!` runs full screen, for editors and other gum commands; ctrl+c interrupts the running command. Output that moves the cursor, other than `\r` progress lines, is not emulated.
+
 ## Differences from gum
 
 - `gum --version` prints the port's version; `version-check` compares against gum 2.0.2, the version the port follows.
@@ -60,34 +89,7 @@ gum format -t template '{{ Bold "done" }} in {{ printf "%.1fs" 1.25 }}'
 - `pager` reads the mouse: a click places the cursor, a drag selects, the wheel scrolls three lines, shift+wheel or a tilting wheel scrolls sideways (the code block under the pointer, or the text with wrapping off). Hold shift to select text with the terminal instead. The `match.` styles draw selections and the `match-highlight.` styles their cursors.
 - `pager` opens the file its argument names, gunzipping `.gz` files such as man pages; an argument naming no file is shown as text, as in gum.
 - `pager` renders content that reads as a document (Markdown, reStructuredText, a man page or AsciiDoc) in the theme `GUM_FORMAT_THEME` names, `pink` by default, wrapped to its width and reflowed on resize; search runs over the rendered text. Markdown counts when it shows a closed code fence, a table, or two kinds of other construct (headings, lists, links, emphasis, code spans). Text with escape sequences (such as `gum format` output), HTML, scripts, JSON, diffs, source code, configuration and logs is shown as is.
-### Sessions
-
-`gum session run` runs a script on a screen of panes. Its output goes to the `log` pane, and each gum command it runs draws in the pane `GUM_PANE` names (the focused one by default) instead of taking the whole terminal; results still go to the script's stdout. When the script ends, the log is printed and gum exits with the script's status.
-
-```sh
-gum session run --layout 'row(log, column(menu, preview):40%)' -- ./deploy.sh
-# in deploy.sh:
-ENV=$(GUM_PANE=menu gum choose staging production)
-```
-
-A script can also start and stop a session itself. `start` prints the variables to export; send output to `$GUM_SESSION_LOG` to show it in the log pane, since the session draws over the terminal:
-
-```sh
-eval "$(gum session start --layout 'row(log, side:30)')"
-make >"$GUM_SESSION_LOG" 2>&1
-NAME=$(GUM_PANE=side gum input --placeholder name)
-gum session stop
-```
-
-- A layout nests `row(…)`, `column(…)` and `stack(…)` (tabs) around pane names. A size after `:` is a cell count, a percentage, or `Nfr` for a weighted share of the rest. A pane named by `GUM_PANE` but missing from the layout opens beside the focused pane and closes when its command ends; two commands for one pane take turns.
-- `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` or arrows move focus, `o` cycles, `z` zooms, `x` closes, `n`/`p` switch tabs. A click focuses a pane.
-- ctrl+c aborts the gum command of the focused pane (status 130), or interrupts the script when the pane runs none. A session started with `start` ends with `stop` or with the shell that started it.
-- Commands that hand over the terminal, such as `pager` opening `$EDITOR`, cannot do so in a pane.
-
-### Shell
-
-`gum shell` runs each command line from a prompt in `$SHELL` on a pseudo-terminal and appends its output, colours kept, to a pager above the prompt (esc focuses the pager, `q` returns to the prompt). `cd`, `export`, `unset`, `clear`, `history` and `exit` are built in; `up`/`down` walk the history in `$XDG_STATE_HOME/gum/shell_history`; a line starting with `!` runs full screen, for editors and other gum commands; ctrl+c interrupts the running command. Output that moves the cursor, other than `\r` progress lines, is not emulated.
-
+- `shell` and `session` are new; gum 2.0.2 runs one command on the whole terminal at a time.
 - `format` renders Markdown in glamour's themes but reads it with docutil: HTML blocks and inline HTML, link reference definitions, definition lists and footnotes show as plain text.
 - Code is highlighted by tree-sitter grammars mapped onto chroma's token types, so some tokens get other colors than chroma's lexers give them; a language without an installed grammar is plain text.
 

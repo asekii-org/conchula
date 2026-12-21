@@ -58,6 +58,8 @@ module Gum::Commands
       raise Error.new("the session server did not start") unless log
       STDOUT.puts "export GUM_SESSION=#{Process.quote(path)}"
       STDOUT.puts "export GUM_SESSION_LOG=#{Process.quote(log)}"
+      # Ends the session before the shell takes the terminal back, should the script exit without `stop`.
+      STDOUT.puts "trap #{Process.quote("#{Process.quote(exe)} session stop")} EXIT"
     end
 
     # `gum session stop`: ends the session `GUM_SESSION` names.
@@ -80,6 +82,9 @@ module Gum::Commands
     def self.serve(v : CLI::Values) : Nil
       path = v.string("socket")
       layout = Layout.parse(v.string("layout"))
+      # A server left in the background once its script ends must not stop on its last writes.
+      Signal::TTIN.ignore
+      Signal::TTOU.ignore
       tty = File.open("/dev/tty", "w")
       listener = UNIXServer.new(path)
       pty = Term::Pty.like(tty) || Term::Pty.new(80, 24)
@@ -242,6 +247,8 @@ module Gum::Commands
       getter socket : UNIXSocket
       property pane : String? = nil
       property? mouse = false
+      # Whether the client reads keys and takes the focus.
+      property? input = true
 
       def initialize(@socket : UNIXSocket)
       end
@@ -273,6 +280,8 @@ module Gum::Commands
       getter client : Client?
       getter queue = Deque(Client).new
       property base : TUI::Model? = nil
+      # Called with the pane's new width and height.
+      property on_resize : Proc(Int32, Int32, Nil)? = nil
       # Whether the server added the pane for a client and removes it once no client wants it.
       property? temporary = false
       getter width = 0
@@ -297,6 +306,7 @@ module Gum::Commands
         if msg.is_a?(TUI::ResizeMsg)
           @width = msg.width
           @height = msg.height
+          @on_resize.try(&.call(@width, @height))
           @client.try(&.send(msg))
           return @base.try(&.update(msg))
         end
@@ -375,7 +385,11 @@ module Gum::Commands
         @panes.leaves.each do |leaf|
           slot = leaf.model.as(Slot)
           @slots[slot.name] = slot
-          slot.base = @log if slot.name == "log"
+          if slot.name == "log"
+            slot.base = @log
+            pty = @pty
+            slot.on_resize = ->(w : Int32, h : Int32) { pty.resize(Math.max(w, 1), Math.max(h - 1, 1)); nil }
+          end
         end
         @panes.on_quit { |_, _| nil }
       end
@@ -460,7 +474,7 @@ module Gum::Commands
         owner = @owner
         ->{
           while LibC.kill(owner.to_i32, 0) == 0
-            sleep 500.milliseconds
+            sleep 100.milliseconds
           end
           EndMsg.new.as(TUI::Msg?)
         }
@@ -481,6 +495,7 @@ module Gum::Commands
           TUI::QUIT
         when "hello"
           client.mouse = any["mouse"]?.try(&.as_bool?) || false
+          client.input = any["input"]?.try(&.as_bool?) != false
           TUI.batch(claim(client, any["pane"]?.try(&.as_s?).presence), read(client))
         when "frame"
           if (slot = slot_of(client)) && slot.client == client
@@ -513,6 +528,7 @@ module Gum::Commands
 
       private def activate(slot : Slot, client : Client) : TUI::Cmd?
         slot.client = client
+        return nil unless client.input?
         leaf = @panes[slot.name]
         if (focused = @panes.focused) && focused != leaf
           @before[client] = focused

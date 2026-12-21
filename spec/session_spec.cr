@@ -113,6 +113,16 @@ describe Session::Server do
     path.try { |p| File.delete?(p) }
   end
 
+  it "leaves the focus to clients that read keys" do
+    model, listener, path = server
+    _client, theirs = connect(model, %({"t":"hello","pane":"menu","input":false}))
+    theirs.gets.should_not be_nil
+    model.panes.focused.try(&.name).should eq("log")
+  ensure
+    listener.try &.close
+    path.try { |p| File.delete?(p) }
+  end
+
   it "answers info with the log terminal" do
     model, listener, path = server
     _client, theirs = connect(model, %({"t":"info"}))

@@ -174,8 +174,8 @@ module Gum::TUI
     # Runs the model until it quits. Inside a session (`GUM_SESSION` names its socket) the model runs in the pane
     # `GUM_PANE` names, or the focused one, instead of on the terminal.
     def run : Nil
-      if @input && (path = ENV["GUM_SESSION"]?.presence) &&
-         (remote = Remote.connect(path, ENV["GUM_PANE"]?.presence, @mouse))
+      if (path = ENV["GUM_SESSION"]?.presence) &&
+         (remote = Remote.connect(path, ENV["GUM_PANE"]?.presence, @mouse, @input))
         return run_remote(remote)
       end
       @tty = tty = @input ? Term.open_input : nil

@@ -4,7 +4,7 @@ require "socket"
 module Gum::TUI
   # The messages a session server and its clients exchange, one JSON object per line.
   #
-  # A client sends `hello` (`pane`, `mouse`), then `frame` (`view`) for each frame and `bye` at the end; the
+  # A client sends `hello` (`pane`, `mouse`, `input`), then `frame` (`view`) for each frame and `bye` at the end; the
   # server answers with `size` once the pane is the client's, then `key`, `paste`, `mouse` and `size` events.
   # `info` asks for `log`, the session's log terminal, and `stop` ends the session.
   module Wire
@@ -58,11 +58,11 @@ module Gum::TUI
     end
 
     # Connects to the session server at *path* for the pane *pane* (nil for the focused one) and waits for the
-    # pane; returns nil when no server answers.
-    def self.connect(path : String, pane : String?, mouse : Bool) : Remote?
+    # pane; returns nil when no server answers. A client without *input* leaves the focus where it is.
+    def self.connect(path : String, pane : String?, mouse : Bool, input : Bool = true) : Remote?
       socket = UNIXSocket.new(path)
       socket.sync = true
-      socket.puts({t: "hello", pane: pane, mouse: mouse}.to_json)
+      socket.puts({t: "hello", pane: pane, mouse: mouse, input: input}.to_json)
       while line = socket.gets
         if (msg = Wire.decode(line)).is_a?(ResizeMsg)
           return new(socket, msg)
