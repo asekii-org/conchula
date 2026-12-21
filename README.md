@@ -8,9 +8,10 @@ The binary is `gum`. Commands, flags, `GUM_*` environment variables, output, key
 
 ```sh
 shards install
-shards build --release
-bin/gum --help
+make install        # bin/gum into ~/.local/bin, with bash, zsh and fish completions and the man page
 ```
+
+`make install PREFIX=/usr/local` installs elsewhere; `make uninstall` takes the same `PREFIX`. `make spec` runs the specs.
 
 Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard and highlights code with tree-sitter grammars through the `treesitter` shard.
 
