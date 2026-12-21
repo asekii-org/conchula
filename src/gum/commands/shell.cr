@@ -2,7 +2,7 @@ module Gum::Commands
   # `gum shell`: runs commands typed on a prompt and shows each with its output as a block in a pager above it.
   module Shell
     def self.run(v : CLI::Values) : Nil
-      model = Model.new(shell: v.string("shell").presence || ENV["SHELL"]?.presence || "/bin/sh",
+      model = Model.new(shell: v.string("shell").presence || Gum.context["SHELL"]?.presence || "/bin/sh",
         prompt: v.string("prompt"), prompt_style: v.style("prompt."), placeholder: v.string("placeholder"),
         command_style: v.style("command."), status_style: v.style("status."),
         history_path: history_path(v.string("history")), scrollback: v.int("scrollback"),
@@ -17,7 +17,7 @@ module Gum::Commands
     def self.history_path(path : String) : String?
       return nil if path == "-"
       return path unless path.empty?
-      state = ENV["XDG_STATE_HOME"]?.presence || Path.home.join(".local", "state").to_s
+      state = Gum.context["XDG_STATE_HOME"]?.presence || Path.home.join(".local", "state").to_s
       File.join(state, "gum", "shell_history")
     end
 
@@ -508,6 +508,9 @@ module Gum::Commands
       @command_history = [] of String
       # The block of each terminal a `!` command runs on, by the terminal's id.
       @terminals = {} of Int32 => Int32
+      # The working directory and environment of the commands.
+      @dir : String = Gum.context.dir || Dir.current
+      @vars : Hash(String, String) = Gum.context.vars.try(&.dup) || ENV.to_h
 
       def initialize(*, @shell : String, prompt : String, prompt_style : Style, @placeholder : String,
                      @command_style : Style, @status_style : Style, @history_path : String?, scrollback : Int32,
@@ -675,7 +678,7 @@ module Gum::Commands
             job.write("\u0004")
             true_cmd
           elsif area.value.empty?
-            TUI::QUIT
+            quit
           end
         in .clear?
           clear
@@ -792,18 +795,39 @@ module Gum::Commands
           return TUI.batch(cmd, @panes.focus(@panes["prompt"]), tail, fit_prompt)
         end
         if leaf.name == "output" && !interrupted
-          return TUI::QUIT unless @job
-          @output.message = "a command is still running: ctrl+c interrupts it"
-          return nil
+          return quit
         end
         @panes.focus(@panes["prompt"])
+      end
+
+      # Returns the context commands run in: the shell's directory and environment, which `cd`, `export` and
+      # `unset` change, with the streams of the context the shell started in.
+      private def context : Context
+        outer = Gum.context
+        Context.new(outer.stdin, outer.stdout, outer.stderr, @vars, @dir)
+      end
+
+      # Returns whether a command runs, at the prompt or on a terminal.
+      private def busy? : Bool
+        !@job.nil? || !@terminals.empty?
+      end
+
+      private def busy_message : String
+        @job ? "a command is still running: ctrl+c interrupts it" : "a ! command is still open: ctrl+space k goes to it"
+      end
+
+      # Quits, unless a command still runs.
+      private def quit : TUI::Cmd?
+        return TUI::QUIT unless busy?
+        @output.message = busy_message
+        true_cmd
       end
 
       # Runs *command* for *block* on a terminal shown in place of the output until it ends.
       private def terminal(block : Block, command : String) : TUI::Cmd?
         rect = @panes["output"].rect
         term = begin
-          Widgets::Terminal.new([@shell, "-c", command], rect.width, rect.height)
+          Gum.with_context(context) { Widgets::Terminal.new([@shell, "-c", command], rect.width, rect.height) }
         rescue e : Error
           block.finish(true, e.message)
           settle(block)
@@ -966,8 +990,8 @@ module Gum::Commands
             nil
           })
         table << Pager::CommandSpec.new("quit", "", "quit, unless a command runs", ->(_args : Array(String)) : TUI::Cmd? {
-          if @job
-            @output.message = "a command is still running: ctrl+c interrupts it"
+          if busy?
+            @output.message = busy_message
           else
             @later = TUI::QUIT
           end
@@ -1025,7 +1049,7 @@ module Gum::Commands
         @prompt.hint = hint
         return unless @box.framed?
         @box.caption = @status_style.render(hint)
-        @box.heading = Shell.place(Dir.current)
+        @box.heading = Shell.place(@dir)
       end
 
       private def builtin(line : String, name : String, args : Array(String)) : TUI::Cmd?
@@ -1033,24 +1057,23 @@ module Gum::Commands
         failure = nil
         case name
         when "cd"
-          target = args.first? || Path.home.to_s
-          target = ENV["OLDPWD"]? || Dir.current if target == "-"
-          target = Path[target].expand(home: true).to_s
-          begin
-            old = Dir.current
-            Dir.cd(target)
-            ENV["OLDPWD"] = old
-            ENV["PWD"] = Dir.current
-          rescue e : File::Error
-            failure = "cd: #{target}: #{e.os_error.try(&.message) || e.message}"
+          target = args.first? || @vars["HOME"]? || Path.home.to_s
+          target = @vars["OLDPWD"]? || @dir if target == "-"
+          target = Path[target].expand(base: @dir, home: true).normalize.to_s
+          if Dir.exists?(target)
+            @vars["OLDPWD"] = @dir
+            @dir = target
+            @vars["PWD"] = target
+          else
+            failure = "cd: #{target}: #{File.exists?(target) ? "not a directory" : "no such directory"}"
           end
         when "export"
           args.each do |arg|
             key, eq, value = arg.partition('=')
-            ENV[key] = value unless eq.empty? || key.empty?
+            @vars[key] = value unless eq.empty? || key.empty?
           end
         when "unset"
-          args.each { |k| ENV.delete(k) }
+          args.each { |k| @vars.delete(k) }
         end
         block.output.line(failure) if failure
         block.finish(!failure.nil?, failure ? "failed" : nil)
@@ -1070,7 +1093,7 @@ module Gum::Commands
         rect = @panes["output"].rect
         block = add_block(line)
         job = begin
-          Job.new(@jobs, [@shell, "-c", line], rect.width, Math.max(rect.height - 1, 1))
+          Gum.with_context(context) { Job.new(@jobs, [@shell, "-c", line], rect.width, Math.max(rect.height - 1, 1)) }
         rescue e : Error
           block.output.line(e.message || "cannot start")
           block.finish(true, "failed")

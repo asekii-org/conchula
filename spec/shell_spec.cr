@@ -133,14 +133,30 @@ describe "Gum::Commands::Shell.duration" do
 end
 
 describe Shell::Model do
-  it "exports and unsets variables, each in a block" do
-    model = shell_model
+  it "exports and unsets variables for its commands, each in a block" do
+    model = shell_model(Shell::FoldPolicy::None)
     run_line(model, "export GUM_SHELL_SPEC=yes")
-    ENV["GUM_SHELL_SPEC"]?.should eq("yes")
-    run_line(model, "unset GUM_SHELL_SPEC")
+    run_line(model, "echo spec=$GUM_SHELL_SPEC")
     ENV["GUM_SHELL_SPEC"]?.should be_nil
-    model.blocks.map(&.command).should eq(["export GUM_SHELL_SPEC=yes", "unset GUM_SHELL_SPEC"])
+    run_line(model, "unset GUM_SHELL_SPEC")
+    run_line(model, "echo spec=$GUM_SHELL_SPEC.")
+    model.blocks.map(&.command).should eq(["export GUM_SHELL_SPEC=yes", "echo spec=$GUM_SHELL_SPEC",
+                                           "unset GUM_SHELL_SPEC", "echo spec=$GUM_SHELL_SPEC."])
     model.blocks.none?(&.failed?).should be_true
+    content(model).should contain("spec=yes")
+    content(model).should contain("spec=.")
+  end
+
+  it "changes its commands' directory with cd, leaving the process's" do
+    model = shell_model(Shell::FoldPolicy::None)
+    here = Dir.current
+    run_line(model, "cd /")
+    run_line(model, "pwd")
+    run_line(model, "cd /no/such/dir")
+    Dir.current.should eq(here)
+    content(model).should contain("/")
+    model.blocks.last.failed?.should be_true
+    content(model).should contain("cd: /no/such/dir: no such directory")
   end
 
   it "browses the history with up and down" do

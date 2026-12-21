@@ -33,9 +33,9 @@ private class Fake < Gum::TUI::Model
       return Gum::TUI::QUIT if msg.key.to_s == "enter"
       raise "boom" if msg.key.to_s == "x"
       return Gum::TUI::Cmd.new { raise "late boom" } if msg.key.to_s == "y"
-      if msg.key.to_s == "e"
+      if command = {"e" => "printf edited; exit 0", "s" => "sleep 30"}[msg.key.to_s]?
         return Gum::TUI::Cmd.new {
-          Gum::TUI::ExecMsg.new(["sh", "-c", "printf edited; exit 0"]) { |ok| Done.new(ok).as(Gum::TUI::Msg?) }.as(Gum::TUI::Msg?)
+          Gum::TUI::ExecMsg.new(["sh", "-c", command]) { |ok| Done.new(ok).as(Gum::TUI::Msg?) }.as(Gum::TUI::Msg?)
         }
       end
       @keys << msg.key.to_s
@@ -227,6 +227,23 @@ describe Session::Server do
     pump(model, model.update(Session::StartMsg.new(g)))
     pump(model, model.update(key("e")))
     model.view.should contain("EXEC true")
+  ensure
+    listener.try &.close
+    path.try { |p| File.delete?(p) }
+  end
+
+  it "ends the program a guest handed the terminal to when the guest goes" do
+    model, listener, path = server
+    g = guest("menu")
+    pump(model, model.update(Session::StartMsg.new(g)))
+    slot = model.panes["menu"].model.as(Session::Slot)
+    cmd = model.update(key("s"))
+    pump(model, cmd, 10) # runs the exec request without waiting on the terminal's reads
+    term = slot.overlay.not_nil![0]
+    leaf = model.panes["menu"]
+    pump(model, model.update(Gum::TUI::PaneMsg.new(leaf.id, Session::GuestMsg.new(g, Gum::TUI::QuitMsg.new))), 10)
+    slot.overlay.should be_nil
+    term.process.wait.signal_exit?.should be_true
   ensure
     listener.try &.close
     path.try { |p| File.delete?(p) }

@@ -32,10 +32,13 @@ module Gum::Term
     end
 
     # Starts *argv* in the command's context, with *env* added, in a session of its own with this terminal as its
-    # controlling terminal and standard streams.
+    # controlling terminal and standard streams; with *input* false its standard input is `/dev/null`.
     #
     # Raises `Gum::Error` when *argv*'s program cannot be started.
-    def spawn(argv : Array(String), env : Hash(String, String)? = nil) : Process
+    def spawn(argv : Array(String), env : Hash(String, String)? = nil, *, input : Bool = true) : Process
+      # The terminal must be the program's input for it to become the controlling terminal, so a shell between
+      # them swaps the input after that.
+      argv = ["/bin/sh", "-c", %(exec "$@" </dev/null), "gum", *argv] unless input
       context = Gum.context
       vars = context.vars
       vars = (vars || ENV.to_h).merge(env) if env

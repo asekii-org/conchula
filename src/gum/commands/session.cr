@@ -14,7 +14,7 @@ module Gum::Commands
       pty = Term::Pty.like(STDERR) || Term::Pty.new(80, 24)
       log = pty.name
       script = begin
-        pty.spawn(argv, {"GUM_SESSION" => path, "GUM_SESSION_LOG" => log})
+        pty.spawn(argv, {"GUM_SESSION" => path, "GUM_SESSION_LOG" => log}, input: false)
       rescue e
         listener.close
         pty.close
@@ -331,7 +331,7 @@ module Gum::Commands
     # A pane of a session: the guest using it, else its own content (the log's pager).
     class Slot < TUI::Model
       getter name : String
-      property guest : Guest? = nil
+      getter guest : Guest? = nil
       getter queue = Deque(Guest).new
       property base : TUI::Model? = nil
       # Called with the pane's new width and height.
@@ -345,6 +345,15 @@ module Gum::Commands
       @focused = false
 
       def initialize(@name : String)
+      end
+
+      # Gives the pane to *guest*; a program the guest before ran on a terminal here ends.
+      def guest=(guest : Guest?) : Guest?
+        if guest != @guest && (overlay = @overlay)
+          overlay[0].close
+          @overlay = nil
+        end
+        @guest = guest
       end
 
       # Returns whether a pane named *name* runs a shell on a terminal while no guest has it.
