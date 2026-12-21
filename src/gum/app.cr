@@ -150,6 +150,8 @@ module Gum
       .flag("show-line-numbers", :bool, "Show line numbers", default: "true")
       .styles("line-number.", "GUM_PAGER_LINE_NUMBER_", {"foreground" => "237"})
       .flag("soft-wrap", :bool, "Soft wrap lines", default: "true", negatable: true)
+      .flag("code-blocks", :string, "How code lines wider than the pager show while wrapping", default: "wrap",
+        env: "GUM_PAGER_CODE_BLOCKS", choices: %w(wrap cut scroll box))
       .styles("match.", "GUM_PAGER_MATCH_", {"foreground" => "212", "bold" => "true"})
       .styles("match-highlight.", "GUM_PAGER_MATCH_HIGH_", {"foreground" => "235", "background" => "225", "bold" => "true"})
       .flag("timeout", :duration, "Timeout until command exits", default: "0s", env: "GUM_PAGER_TIMEOUT")
