@@ -12,17 +12,15 @@ module Gum::Commands
       path = socket_path
       listener = UNIXServer.new(path)
       pty = Term::Pty.like(STDERR) || Term::Pty.new(80, 24)
-      log = Term.tty_name(pty.slave) || raise Error.new("no name for the pseudo-terminal")
+      log = pty.name
       script = begin
-        with_env({"GUM_SESSION" => path, "GUM_SESSION_LOG" => log}) do
-          Term::Session.new(argv, log, input: false)
-        end
+        pty.spawn(argv, {"GUM_SESSION" => path, "GUM_SESSION_LOG" => log})
       rescue e
         listener.close
         pty.close
         raise e
       end
-      pty.slave.close
+      pty.release
       model = Server.new(layout, listener, pty, log, script: script, scrollback: v.int("scrollback"))
       begin
         TUI::Program.new(model, alt_screen: true, mouse: true, drag: true).run
@@ -30,7 +28,7 @@ module Gum::Commands
         model.try(&.stopped)
         listener.close
         File.delete?(path)
-        script.signal(Signal::HUP) unless model.status
+        Term.signal_group(script, Signal::HUP) unless model.status
         pty.close
       end
       text = model.scrollback.text
@@ -89,7 +87,7 @@ module Gum::Commands
       tty = File.open("/dev/tty", "w")
       listener = UNIXServer.new(path)
       pty = Term::Pty.like(tty) || Term::Pty.new(80, 24)
-      log = Term.tty_name(pty.slave) || raise Error.new("no name for the pseudo-terminal")
+      log = pty.name
       model = Server.new(layout, listener, pty, log, owner: v.int("owner").to_i64, scrollback: v.int("scrollback"))
       begin
         TUI::Program.new(model, output: tty, alt_screen: true, mouse: true, drag: true).run
@@ -124,14 +122,6 @@ module Gum::Commands
       answer ? JSON.parse(answer) : nil
     rescue Socket::Error | IO::Error | JSON::ParseException
       nil
-    end
-
-    private def self.with_env(vars : Hash(String, String), &)
-      old = vars.keys.to_h { |k| {k, ENV[k]?} }
-      vars.each { |k, v| ENV[k] = v }
-      yield
-    ensure
-      old.try &.each { |k, v| v ? (ENV[k] = v) : ENV.delete(k) }
     end
 
     # Reads layouts such as `row(log, column(menu:10, preview):40%)`: `row`, `column` and `stack` hold panes
@@ -623,7 +613,7 @@ module Gum::Commands
       @stoppers = [] of Run
 
       def initialize(layout : TUI::Node, @listener : UNIXServer, @pty : Term::Pty, @log_path : String, *,
-                     @script : Term::Session? = nil, @owner : Int64 = 0, scrollback : Int32 = 10_000)
+                     @script : Process? = nil, @owner : Int64 = 0, scrollback : Int32 = 10_000)
         @scrollback = Shell::Scrollback.new(Math.max(scrollback, 1))
         @log = Pager::Model.new(Widgets::Viewport.new(0), "", Pager.renderer(""), rendered: false,
           show_line_numbers: false, line_number_style: Style.new, soft_wrap: true,
@@ -702,7 +692,7 @@ module Gum::Commands
         slot = @panes.focused.try(&.model.as?(Slot))
         return nil if slot.try(&.guest)
         if script = @script
-          script.signal(Signal::INT)
+          @pty.signal(Signal::INT) || Term.signal_group(script, Signal::INT)
           ->{ nil.as(TUI::Msg?) }
         else
           TUI::QUIT

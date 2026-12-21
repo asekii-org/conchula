@@ -288,7 +288,7 @@ describe "Gum::Commands::Shell::Model while a command runs" do
     before.first.should contain("echo first")
     model.update(Shell::TickMsg.new(model.job.not_nil!.id))
     model.output.selected.should eq(before)
-    model.job.not_nil!.session.signal(Signal::INT)
+    model.job.not_nil!.signal(Signal::INT)
     deadline = Time.instant + 5.seconds
     while model.job
       select

@@ -330,25 +330,21 @@ module Gum::Commands
     # A command running on a pseudo-terminal.
     class Job
       getter id : Int32
-      getter session : Term::Session
+      getter process : Process
       getter pty : Term::Pty
 
       # Starts *argv* on a pseudo-terminal of *cols* by *rows*.
       #
       # Raises `Gum::Error` when it cannot start.
       def initialize(@id : Int32, argv : Array(String), cols : Int32, rows : Int32)
-        @pty = Term::Pty.new(Math.max(cols, 1), Math.max(rows, 1))
-        tty = Term.tty_name(@pty.slave) || begin
-          @pty.close
-          raise Error.new("no name for the pseudo-terminal")
-        end
-        @session = begin
-          Term::Session.new(argv, tty)
+        @pty = Term::Pty.new(cols, rows)
+        @process = begin
+          @pty.spawn(argv)
         rescue e
           @pty.close
           raise e
         end
-        @pty.slave.close
+        @pty.release
       end
 
       # Returns the output that arrives within a moment of the next, or nil once the terminal closes.
@@ -358,9 +354,12 @@ module Gum::Commands
 
       # Sends *text* to the command's input.
       def write(text : String) : Nil
-        @pty.master.write(text.to_slice)
-        @pty.master.flush
-      rescue IO::Error
+        @pty.write(text.to_slice)
+      end
+
+      # Sends *signal* to the job in the command's foreground, as ctrl+c does on a terminal.
+      def signal(signal : Signal) : Nil
+        @pty.signal(signal) || Term.signal_group(@process, signal)
       end
 
       def close : Nil
@@ -658,7 +657,7 @@ module Gum::Commands
           TUI.batch(submit(text) || true_cmd, fit_prompt)
         in .interrupt?
           if job
-            job.session.signal(Signal::INT)
+            job.signal(Signal::INT)
           else
             area.value = ""
             @browsing = nil
@@ -714,7 +713,7 @@ module Gum::Commands
         in .previous?
           jump(-n)
         in .interrupt?
-          @job.try(&.session.signal(Signal::INT))
+          @job.try(&.signal(Signal::INT))
         in .fold?
           index = block_at(@output.content_line) || return nil
           fold_blocks([index], next_fold(@blocks[index].fold))
@@ -1042,7 +1041,7 @@ module Gum::Commands
         id = job.id
         ->{
           text = job.read
-          (text ? OutputMsg.new(id, text) : DoneMsg.new(id, job.session.wait)).as(TUI::Msg?)
+          (text ? OutputMsg.new(id, text) : DoneMsg.new(id, job.process.wait)).as(TUI::Msg?)
         }
       end
 
