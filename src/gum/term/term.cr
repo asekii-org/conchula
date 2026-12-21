@@ -3,6 +3,11 @@ module Gum
   module Term
     lib LibTerm
       TIOCGWINSZ = 0x5413_u64
+      {% if flag?(:darwin) %}
+        FIONREAD = 0x4004667f_u64
+      {% else %}
+        FIONREAD = 0x541b_u64
+      {% end %}
 
       struct Winsize
         row : UInt16
@@ -25,6 +30,12 @@ module Gum
     # :ditto:
     def self.size(io : IO::FileDescriptor) : {Int32, Int32}?
       size(io.fd)
+    end
+
+    # Returns how many bytes wait to be read from *io*, or 0 when that can't be told.
+    def self.pending(io : IO::FileDescriptor) : Int32
+      count = 0
+      LibTerm.ioctl(io.fd, LibTerm::FIONREAD, pointerof(count)) == 0 ? count : 0
     end
 
     # Returns whether *io* is a terminal.

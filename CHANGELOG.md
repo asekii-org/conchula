@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.12.2] - 2026-12-21
+
+### Fixed
+
+- filter on pasted text, submit with enter typed ahead
+
 ## [0.12.1] - 2026-12-21
 
 ### Fixed

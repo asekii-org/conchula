@@ -151,6 +151,7 @@ module Gum::Commands
       end
 
       def update(msg : TUI::Msg) : TUI::Cmd?
+        query = @input.value
         cmd = @input.update(msg)
         case msg
         when TUI::ResizeMsg
@@ -207,10 +208,10 @@ module Gum::Commands
             if @limit > 1
               @num_selected < @matches.size && @num_selected < @limit ? select_all : deselect_all
             end
-          else
-            refilter
           end
         end
+        # Keys, pastes and clipboard text all change the query; filter again whenever it changed.
+        refilter if @input.value != query
 
         focused = @input.focused?
         @focus_in.enabled = !focused
