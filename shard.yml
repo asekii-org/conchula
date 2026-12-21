@@ -28,3 +28,6 @@ dependencies:
   docutil:
     github: asekii-org/docutil
     version: ~> 0.3.0
+  calamus:
+    github: asekii-org/calamus
+    version: ~> 0.2.1

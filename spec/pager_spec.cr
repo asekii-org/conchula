@@ -48,3 +48,222 @@ describe "Gum::Commands::Pager.overlay" do
     out.split('\n').size.should eq(2)
   end
 end
+
+private def pager_model(src : String, *, rendered = false, wrap = true, mode = Gum::Commands::Pager::CodeMode::Wrap,
+                        width = 40, height = 14) : Gum::Commands::Pager::Model
+  viewport = Gum::Widgets::Viewport.new(0, 0)
+  viewport.style = Gum::Style.new.border(Gum::Border::ROUNDED).padding(0, 1)
+  model = Gum::Commands::Pager::Model.new(viewport, src, Gum::Commands::Pager.renderer(src), rendered: rendered,
+    show_line_numbers: true, line_number_style: Gum::Style.new, soft_wrap: wrap, match_style: Gum::Style.new.bold,
+    match_highlight_style: Gum::Style.new.reverse, code_mode: mode)
+  model.update(Gum::TUI::ResizeMsg.new(width, height))
+  model
+end
+
+private def press(model : Gum::Commands::Pager::Model, *keys : String) : Gum::TUI::Cmd?
+  cmd = nil
+  keys.each do |k|
+    name = k.split('+').last
+    key = if k.size == 1
+            Gum::TUI::Key.char(k[0])
+          elsif !k.includes?('+') || name.size > 1
+            Gum::TUI::Key.new(name, ctrl: k.includes?("ctrl+"), alt: k.includes?("alt+"))
+          else
+            Gum::TUI::Key.new(name.downcase, alt: true, shift: k.includes?("shift+"))
+          end
+    cmd = model.update(Gum::TUI::KeyMsg.new(key))
+  end
+  cmd
+end
+
+private def type(model : Gum::Commands::Pager::Model, text : String) : Nil
+  text.each_char { |c| press(model, c.to_s) }
+  press(model, "enter")
+end
+
+private def screen(model : Gum::Commands::Pager::Model) : String
+  Gum::Ansi.strip(model.view)
+end
+
+CODE_DOC = "# Title\n\nSome text.\n\n```crystal\n" +
+           (1..12).map { |i| "line #{i} of code that is rather long and goes on" }.join('\n') + "\n```\n\nafter (a word) end\n"
+
+describe Gum::Commands::Pager::Model do
+  it "moves and selects with Kakoune's keys" do
+    model = pager_model("alpha beta\ngamma delta\nepsilon\n")
+    press(model, "w")
+    model.selected.should eq(["alpha "])
+    press(model, "j", "x")
+    model.selected.should eq(["gamma delta\n"])
+    press(model, "%", "s")
+    type(model, "\\w+a")
+    model.selected.should eq(%w(alpha beta gamma delta))
+  end
+
+  it "searches in Kakoune's regex dialect and moves to the next match" do
+    model = pager_model("one fit\ntwo fit\nthree fit\n")
+    press(model, "/")
+    type(model, "f.t")
+    model.selected.should eq(["fit"])
+    press(model, "n", "x")
+    model.selected.should eq(["two fit\n"])
+    press(model, "alt+n", "x")
+    model.selected.should eq(["one fit\n"])
+  end
+
+  it "takes counts, goto and pending character keys" do
+    model = pager_model("a\nb\nc (x y) d\ne\n")
+    press(model, "3", "g", "x")
+    model.selected.should eq(["c (x y) d\n"])
+    press(model, ";", "g", "h", "f", "(", "alt+i", "b")
+    model.selected.should eq(["x y"])
+    press(model, "g", "e", "x")
+    model.selected.should eq(["e\n"])
+  end
+
+  it "reports what goes wrong in the footer instead of raising" do
+    model = pager_model("text\n")
+    press(model, "/")
+    type(model, "(")
+    screen(model).lines.last.should_not contain("hjkl")
+    press(model, "/")
+    type(model, "nowhere")
+    screen(model).lines.last.should_not contain("hjkl")
+    press(model, "j")
+    screen(model).lines.last.should contain("hjkl")
+  end
+
+  it "keeps code lines whole and cuts them with … in cut mode" do
+    model = pager_model(CODE_DOC, rendered: true, mode: Gum::Commands::Pager::CodeMode::Cut)
+    lines = screen(model).lines
+    lines.count(&.includes?("line 1 of code")).should eq(1)
+    lines.find!(&.includes?("line 1 of code")).should contain("…")
+  end
+
+  it "wraps code lines with the block's indent in wrap mode" do
+    model = pager_model(CODE_DOC, rendered: true)
+    lines = screen(model).lines
+    first = lines.index!(&.includes?("line 1 of code"))
+    indent = lines[first].index!("line")
+    lines[first + 1][indent - 1].should eq(' ')
+    lines[first + 1][indent].should_not eq(' ')
+  end
+
+  it "scrolls a code block sideways to the cursor in scroll mode" do
+    model = pager_model(CODE_DOC, rendered: true, mode: Gum::Commands::Pager::CodeMode::Scroll)
+    screen(model).should_not contain("goes on")
+    press(model, "/")
+    type(model, "goes on")
+    model.selected.should eq(["goes on"])
+    screen(model).should contain("goes on")
+  end
+
+  it "boxes long code blocks and follows the cursor into them" do
+    model = pager_model(CODE_DOC, rendered: true, mode: Gum::Commands::Pager::CodeMode::Box, height: 18)
+    screen(model).should contain("── 1–")
+    screen(model).should_not contain("line 9 ")
+    press(model, "/")
+    type(model, "line 9 ")
+    screen(model).should contain("line 9 ")
+    screen(model).should_not contain("line 1 ")
+  end
+
+  it "keeps searching the code a mode hides" do
+    model = pager_model(CODE_DOC, rendered: true, mode: Gum::Commands::Pager::CodeMode::Cut)
+    press(model, "/")
+    type(model, "goes on")
+    model.selected.should eq(["goes on"])
+  end
+
+  it "cycles code modes, wrapping and the raw view, keeping the cursor's line" do
+    model = pager_model("one\ntwo\nthree\n", rendered: false)
+    press(model, "2", "g", "alt+c")
+    screen(model).should contain("code blocks: cut")
+    press(model, "ctrl+w", "x")
+    model.selected.should eq(["two\n"])
+  end
+
+  it "runs pager commands from the prompt" do
+    model = pager_model(CODE_DOC, rendered: true)
+    press(model, ":")
+    type(model, "code cut")
+    screen(model).lines.count(&.includes?("line 1 of code")).should eq(1)
+    press(model, ":")
+    type(model, "4")
+    press(model, "x")
+    model.selected.should eq(["  Some text.\n"])
+    press(model, ":")
+    press(model, "q")
+    press(model, "enter").should_not be_nil
+  end
+
+  it "goes to content lines past wrapped ones" do
+    model = pager_model("short\n" + "long " * 20 + "\nthird\nfourth\n")
+    press(model, "3", "g", "x")
+    model.selected.should eq(["third\n"])
+    press(model, ":")
+    type(model, "4")
+    press(model, "x")
+    model.selected.should eq(["fourth\n"])
+  end
+
+  it "copies content lines without wrapping breaks or code indent" do
+    model = pager_model("short\n" + "long " * 20 + "\nthird\n")
+    press(model, "%")
+    model.copied.should eq("short\n" + "long " * 20 + "\nthird\n")
+    model = pager_model(CODE_DOC, rendered: true)
+    press(model, "/")
+    type(model, "line 2 ")
+    press(model, "x")
+    model.copied.should eq("line 2 of code that is rather long and goes on\n")
+  end
+
+  it "keeps the cursor on its line while cycling code modes in a document" do
+    model = pager_model(CODE_DOC, rendered: true)
+    press(model, "/")
+    type(model, "line 11 ")
+    press(model, "alt+c", "x")
+    model.selected[0].should contain("line 11 ")
+    press(model, "alt+c", "alt+c", "x")
+    model.selected[0].should contain("line 11 ")
+  end
+
+  it "places the cursor with a click and selects with a drag" do
+    model = pager_model("one two three\nfour five six\n")
+    # The frame takes a column and the padding one more, then the gutter seven.
+    model.update(Gum::TUI::MouseMsg.new(:left, 13, 1))
+    model.selected.should eq(["t"])
+    model.update(Gum::TUI::MouseMsg.new(:left, 12, 2, motion: true))
+    model.selected.should eq(["two three\nfour"])
+  end
+
+  it "scrolls the help pane and closes it" do
+    model = pager_model("text\n", height: 10)
+    press(model, "f1")
+    screen(model).should contain("Move")
+    screen(model).should contain("j/k scroll")
+    press(model, "j")
+    screen(model).should_not contain("Move")
+    press(model, "q").should be_nil
+    screen(model).should_not contain("j/k scroll")
+    press(model, "q").should_not be_nil
+  end
+end
+
+describe "Gum::Commands::Pager.paint" do
+  it "draws styles over columns and pads past the end" do
+    painted = Gum::Commands::Pager.paint("abc", [Gum::Commands::Pager::Paint.new(1, 2, Gum::Style.new.reverse),
+                                                 Gum::Commands::Pager::Paint.new(3, 4, Gum::Style.new.bold)])
+    Gum::Ansi.strip(painted).should eq("abc ")
+    painted.should contain("\e[7mb")
+  end
+end
+
+describe "Gum::Commands::Pager.byte_at" do
+  it "finds the character covering a column" do
+    Gum::Commands::Pager.byte_at("a界b", 0).should eq(0)
+    Gum::Commands::Pager.byte_at("a界b", 2).should eq(1)
+    Gum::Commands::Pager.byte_at("a界b", 3).should eq(4)
+    Gum::Commands::Pager.byte_at("a界b", 9).should eq(5)
+  end
+end

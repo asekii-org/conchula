@@ -1,5 +1,9 @@
 version: 2.0
 shards:
+  calamus:
+    git: https://github.com/asekii-org/calamus.git
+    version: 0.2.1
+
   docutil:
     git: https://github.com/asekii-org/docutil.git
     version: 0.3.0

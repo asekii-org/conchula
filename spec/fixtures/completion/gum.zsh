@@ -174,6 +174,7 @@ _gum_pager() {
         "--line-number.foreground=[Foreground Color]:foreground color:" \
         "--line-number.background=[Background Color]:background color:" \
         "--soft-wrap[Soft wrap lines]" \
+        "--code-blocks=[How code lines wider than the pager show while wrapping]:how code lines wider than the pager show while wrapping:(wrap cut scroll box)" \
         "--match.foreground=[Foreground Color]:foreground color:" \
         "--match.background=[Background Color]:background color:" \
         "--match-highlight.foreground=[Foreground Color]:foreground color:" \

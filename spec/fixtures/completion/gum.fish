@@ -171,6 +171,7 @@ complete -c gum -f -n '__fish_seen_subcommand_from pager' -l show-line-numbers -
 complete -c gum -f -n '__fish_seen_subcommand_from pager' -x -l line-number.foreground -d "Foreground Color"
 complete -c gum -f -n '__fish_seen_subcommand_from pager' -x -l line-number.background -d "Background Color"
 complete -c gum -f -n '__fish_seen_subcommand_from pager' -l soft-wrap -d "Soft wrap lines"
+complete -c gum -f -n '__fish_seen_subcommand_from pager' -xa 'wrap cut scroll box' -l code-blocks -d "How code lines wider than the pager show while wrapping"
 complete -c gum -f -n '__fish_seen_subcommand_from pager' -x -l match.foreground -d "Foreground Color"
 complete -c gum -f -n '__fish_seen_subcommand_from pager' -x -l match.background -d "Background Color"
 complete -c gum -f -n '__fish_seen_subcommand_from pager' -x -l match-highlight.foreground -d "Foreground Color"

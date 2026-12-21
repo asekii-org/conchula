@@ -4,6 +4,7 @@ require "./markdown/emojis"
 require "./markdown/writers"
 require "./markdown/highlight"
 require "./markdown/tree"
+require "./markdown/layout"
 require "./markdown/renderer"
 
 module Gum

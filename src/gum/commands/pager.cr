@@ -1,12 +1,17 @@
 require "compress/gzip"
+require "calamus"
+require "./pager/keymap"
+require "./pager/screen"
 
 module Gum::Commands
-  # `gum pager`: scrolls through text with line numbers and regex search.
+  # `gum pager`: moves through text with Kakoune's keys: selections, regex search and text objects on a buffer that
+  # cannot change.
   #
   # A *content* argument naming a file shows that file, gunzipped when its name ends in `.gz`. Content that
   # reads as a document (`Markdown.document?`) starts rendered in the theme `GUM_FORMAT_THEME` names (`pink` by
-  # default), wrapped to the pager's width and rendered again when the width changes; `r` switches between the
-  # rendered and the raw view of any content, `w` the wrapping, and `h` shows every key.
+  # default), wrapped to the pager's width and rendered again when the width changes; `alt+r` switches between the
+  # rendered and the raw view of any content, `ctrl+w` the wrapping, `alt+c` how code blocks show, and `f1` lists
+  # every key.
   module Pager
     def self.run(v : CLI::Values) : Nil
       content = v.string("content")
@@ -23,8 +28,9 @@ module Gum::Commands
       model = Model.new(viewport, content, renderer(content), rendered: Markdown.document?(content),
         show_line_numbers: v.bool("show-line-numbers"), line_number_style: v.style("line-number."),
         soft_wrap: v.bool("soft-wrap"), match_style: v.style("match."),
-        match_highlight_style: v.style("match-highlight."))
-      TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: true, mouse: true).run
+        match_highlight_style: v.style("match-highlight."),
+        code_mode: CodeMode.parse(v.string("code-blocks")))
+      TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: true, mouse: true, drag: true).run
     end
 
     # Returns the text of the file *path* names, gunzipped when it ends in `.gz`, or nil when *path* names no
@@ -43,32 +49,23 @@ module Gum::Commands
       raise Error.new("unable to read #{path}: #{path.ends_with?(".gz") ? "invalid gzip data" : e.message}")
     end
 
-    # Returns a renderer of *content* as a document at a given width, 0 for no wrapping; it parses on first
-    # use.
+    # Returns a renderer of *content* as a document at a given width, 0 for no wrapping, with its code laid out
+    # as a given fit; it parses on first use.
     #
     # Raises `Error` when the theme `GUM_FORMAT_THEME` names cannot be read.
-    def self.renderer(content : String) : Proc(Int32, String)
+    def self.renderer(content : String) : Proc(Int32, Markdown::CodeFit, Markdown::Layout)
       styles = Markdown.styles(ENV["GUM_FORMAT_THEME"]?.presence || "pink")
       root : Markdown::Node? = nil
-      ->(width : Int32) do
+      ->(width : Int32, fit : Markdown::CodeFit) do
         tree = root
         unless tree
           tree = Markdown.parse(content)
           root = tree
         end
-        Markdown.render(tree, styles, width).rstrip('\n')
+        layout = Markdown::Renderer.new(styles, width, fit: fit).layout(tree)
+        Markdown::Layout.new(layout.text.rstrip('\n'), layout.blocks)
       end
     end
-
-    # The keys the help pane lists, by section: the keys and what they do.
-    HELP_KEYS = [
-      {"Scroll", [{"↑/k ↓/j", "line"}, {"b/pgup f/pgdn", "page"}, {"u d", "half page"},
-                  {"g/home G/end", "top / bottom"}, {"wheel", "three lines"}]},
-      {"Sideways, wrap off", [{"←/→", "six columns"}, {"0 $", "line start / end"}, {"shift+wheel", "six columns"}]},
-      {"Search", [{"/", "search a regex"}, {"n N", "next / previous match"}]},
-      {"View", [{"w", "wrap"}, {"r", "rendered / raw"}, {"h ?", "this help"}]},
-      {"Quit", [{"q esc", "quit"}, {"ctrl+c", "abort"}]},
-    ]
 
     # Returns *base* with *box* drawn over its middle, in a screen *width* by *height* cells; rows of *box*
     # past *height* are cut.
@@ -93,364 +90,808 @@ module Gum::Commands
       lines.join('\n')
     end
 
-    # The viewport over the content, with a search prompt.
+    # Returns *columns* of rows side by side, *gap* columns apart.
+    def self.side_by_side(columns : Array(Array(String)), gap : Int32 = 3) : String
+      widths = columns.map { |rows| rows.max_of? { |r| Ansi.width(r) } || 0 }
+      height = columns.max_of?(&.size) || 0
+      String.build do |io|
+        height.times do |i|
+          io << '\n' if i > 0
+          row = String.build do |line|
+            columns.each_with_index do |rows, c|
+              cell = rows[i]? || ""
+              line << " " * gap if c > 0
+              line << cell << " " * (widths[c] - Ansi.width(cell))
+            end
+          end
+          io << row.rstrip
+        end
+      end
+    end
+
+    # The content in a read-only calamus buffer, one buffer line per row the pager shows, driven by Kakoune's
+    # keys and the mouse.
     class Model < TUI::Model
-      NAVIGATE      = Widgets::Binding.new(%w(up down), "↓↑", "navigate")
-      HOME          = Widgets::Binding.new(%w(g home), "h", "home")
-      END_          = Widgets::Binding.new(%w(G end), "G", "end")
-      SEARCH        = Widgets::Binding.new(%w(/), "/", "search")
-      ABORT         = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "abort")
-      QUIT          = Widgets::Binding.new(%w(q esc), "esc", "quit")
-      CONFIRM       = Widgets::Binding.new(%w(enter), "enter", "confirm")
-      CANCEL_SEARCH = Widgets::Binding.new(%w(ctrl+c ctrl+d esc), "ctrl+c", "cancel")
-      WRAP          = Widgets::Binding.new(%w(w), "w", "wrap")
-      RAW           = Widgets::Binding.new(%w(r), "r", "raw")
-      HELP          = Widgets::Binding.new(%w(h ?), "h", "help")
-      CLOSE_HELP    = Widgets::Binding.new(%w(h ? q esc), "h", "close")
-      LINE_START    = Widgets::Binding.new(%w(0), "0", "line start")
-      LINE_END      = Widgets::Binding.new(%w($), "$", "line end")
-      # `l` scrolls the viewport right; with `h` taken by the help, ←/→ scroll instead.
-      RIGHT_LETTER  = Widgets::Binding.new(%w(l), "l", "")
+      CONFIRM = Widgets::Binding.new(%w(enter), "enter", "confirm")
+      CANCEL  = Widgets::Binding.new(%w(ctrl+c ctrl+d esc), "esc", "cancel")
+      ABORT   = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "abort")
+      CLOSE   = Widgets::Binding.new(%w(f1 q esc), "f1", "close")
+      # The keys that scroll the help pane.
+      HELP_DOWN = Widgets::Binding.new(%w(j down ctrl+e), "j", "down")
+      HELP_UP   = Widgets::Binding.new(%w(k up ctrl+y), "k", "up")
+      HELP_PAGE = Widgets::Binding.new(%w(pgdown ctrl+d ctrl+f space), "pgdn", "page down")
+      HELP_BACK = Widgets::Binding.new(%w(pgup ctrl+u ctrl+b), "pgup", "page up")
+
+      # The keys the footer lists.
+      FOOTER = [
+        Widgets::Binding.new(%w(h), "hjkl", "move"),
+        Widgets::Binding.new(%w(/), "/", "search"),
+        Widgets::Binding.new(%w(n), "n", "next"),
+        Widgets::Binding.new(%w(y), "y", "copy"),
+        Widgets::Binding.new(%w(f1), "f1", "help"),
+        Widgets::Binding.new(%w(q), "q", "quit"),
+      ]
+
+      # What each prompt shows before the typed text.
+      PROMPTS = {
+        Command::Prompt          => ":",
+        Command::SearchForward   => "/",
+        Command::SearchBackward  => "search back: ",
+        Command::ExtendForward   => "?",
+        Command::ExtendBackward  => "extend back: ",
+        Command::SelectMatches   => "select: ",
+        Command::SplitMatches    => "split: ",
+        Command::KeepMatching    => "keep: ",
+        Command::KeepNotMatching => "drop: ",
+      }
+
+      # What a key can run into that the footer reports instead.
+      alias Failure = Calamus::ActionError | Calamus::NoSelectionsError | Calamus::PatternError |
+                      Calamus::ReadOnlyError | Calamus::RegisterError
 
       # The width of the line number gutter, `"     │ "`.
       GUTTER = 7
 
-      @prev_match = Widgets::Binding.new(%w(p N), "N", "previous match")
-      @next_match = Widgets::Binding.new(%w(n), "n", "next match")
       @help = Widgets::Help.new
-      @searching = false
       @input = Widgets::TextInput.new
-      @query : Regex? = nil
-      @match_index = -1
-      @match_rendered = ""
-      @match_string = ""
-      @max_width = 0
-      # What the text was laid out for: a rendering width, or -1 for the raw view.
-      @layout = Int32::MIN
+      # The command whose prompt is open, with the count typed before it.
+      @prompt : Command? = nil
+      @prompt_count = 0
+      # The key that waits for a character, with the count typed before it.
+      @pending : CharAct | Command | Nil = nil
+      @pending_count = 0
+      @count = 0
+      @message : String? = nil
+      @show_help = false
+      # The first row of the help pane in view.
+      @help_top = 0
       @term_width = 0
       @term_height = 0
-      @show_help = false
-      @original : String
-      # The content line each row of the laid-out text shows.
+      @buffers = 0
+      @editor = Calamus::Editor.new
+      @view : Calamus::View
+      # Each buffer line as drawn and as text, the content line it comes from, and for a code line its layout and
+      # block.
+      @styled = [] of String
+      @plain = [] of String
       @row_lines = [] of Int32
-      @content : String
+      @line_code = [] of Markdown::CodeLine?
+      # The columns of each buffer line that a code block's indent takes, which `y` leaves out.
+      @line_prefix = [] of Int32
+      @line_block = [] of Int32
+      @blocks = [] of Markdown::CodeBlock
+      # How far each code block scrolls sideways and, boxed, down.
+      @shifts = [] of Int32
+      @tops = [] of Int32
+      @longest = 0
+      # The screen rows, the screen row of each buffer line (-1 when a box hides it), the first row in view and
+      # how far the text scrolls sideways with wrapping off.
+      @screen = [] of ScreenRow
+      @screen_of_line = [] of Int32
+      @top = 0
+      @x = 0
 
-      # *render* returns *source* rendered as a document for a width; the pager starts *rendered* or raw.
-      def initialize(@viewport : Widgets::Viewport, @source : String, @render : Proc(Int32, String), *,
-                     @rendered : Bool, @show_line_numbers : Bool, @line_number_style : Style, @soft_wrap : Bool,
-                     @match_style : Style, @match_highlight_style : Style)
-        @original = @source
-        @content = @source
+      # *render* returns *source* rendered as a document for a width and code fit; the pager starts *rendered* or
+      # raw.
+      def initialize(@viewport : Widgets::Viewport, @source : String,
+                     @render : Proc(Int32, Markdown::CodeFit, Markdown::Layout), *, @rendered : Bool,
+                     @show_line_numbers : Bool, @line_number_style : Style, @soft_wrap : Bool, @match_style : Style,
+                     @match_highlight_style : Style, @code_mode : CodeMode = CodeMode::Wrap)
+        @view = @editor.open_view(@editor.buffers.create("pager0", "", read_only: true, undo_enabled: false))
       end
 
       def init : TUI::Cmd?
         nil
       end
 
+      # Returns the text of each selection, in buffer order.
+      def selected : Array(String)
+        @view.selections.contents
+      end
+
+      # Returns the text `y` copies: each selection's content lines, without the breaks wrapping added or the
+      # indent of code blocks, joined by newlines.
+      def copied : String
+        @view.selections.map { |sel| content_of(sel) }.join('\n')
+      end
+
+      private def content_of(sel : Calamus::Selection) : String
+        min, max = sel.min, sel.max
+        last = max.line.to_i
+        # A selection that takes a row's line break takes the rows wrapping continues that line on.
+        if max.column.to_i >= @plain[last].bytesize
+          while @row_lines[last + 1]? == @row_lines[last]
+            last += 1
+          end
+        end
+        String.build do |io|
+          (min.line.to_i..last).each do |line|
+            plain = @plain[line]
+            from = line == min.line.to_i ? min.column.to_i : 0
+            from = Math.max(from, Pager.byte_at(plain, @line_prefix[line])) if @line_prefix[line] > 0
+            to = line == max.line.to_i && line == last ? max.column.to_i + char_size(plain, max.column.to_i) : plain.bytesize + 1
+            stop = Math.min(to, plain.bytesize)
+            io << plain.byte_slice(from, stop - from) if stop > from
+            io << '\n' if to > plain.bytesize && @row_lines[line + 1]? != @row_lines[line]
+          end
+        end
+      end
+
+      private def char_size(line : String, byte : Int32) : Int32
+        byte < line.bytesize ? line.byte_slice(byte)[0].bytesize : 1
+      end
+
       def update(msg : TUI::Msg) : TUI::Cmd?
         case msg
         when TUI::ResizeMsg
           @term_width, @term_height = msg.width, msg.height
-          process_text(msg.height, msg.width)
+          relayout { }
+          nil
         when TUI::KeyMsg
-          return handle_key(msg)
+          handle_key(msg)
         when TUI::MouseMsg
-          @viewport.update(msg) unless @searching || @show_help
-          return nil
+          handle_mouse(msg) unless @show_help || @prompt
+          nil
+        else
+          @input.update(msg)
         end
-        @prev_match.enabled = @next_match.enabled = !@query.nil?
-        @input.update(msg)
       end
 
       def view : String
-        base = @searching ? @viewport.render + "\n " + @input.view : @viewport.render + "\n" + help_view
+        @viewport.content = visible_rows.join('\n')
+        base = @viewport.render + "\n" + footer
         @show_help ? Pager.overlay(base, help_pane, @term_width, @term_height) : base
       end
 
-      private def help_view : String
-        @help.short_view([NAVIGATE, QUIT, SEARCH, @next_match, @prev_match, HELP].select(&.enabled?))
+      private def footer : String
+        return " " + @input.view if @prompt
+        if message = @message
+          return " " + @match_style.render(message)
+        end
+        hint = @count > 0 ? " #{@count}" : ""
+        hint = " #{@pending_count > 0 ? @pending_count : ""}…" if @pending
+        @help.short_view(FOOTER) + hint
       end
 
-      # Returns the floating pane listing every key, with the wrap and view states.
+      # Returns the pane listing every key in as many columns as fit the screen, from row `@help_top`, with the
+      # wrap, view and code states.
       private def help_pane : String
         key_style = Style.new.foreground("212")
         text_style = Style.new.foreground("250")
         title_style = Style.new.bold
-        key_width = HELP_KEYS.max_of { |(_, keys)| keys.max_of { |(k, _)| Ansi.width(k) } }
-        rows = [] of String
-        HELP_KEYS.each_with_index do |(title, keys), i|
-          rows << "" if i > 0
-          rows << title_style.render(title)
-          keys.each do |(k, text)|
-            text = "#{text} (#{@soft_wrap ? "on" : "off"})" if k == "w"
-            text = "#{text} (#{@rendered ? "rendered" : "raw"})" if k == "r"
-            rows << key_style.render(k.ljust(key_width)) + "  " + text_style.render(text)
+        sections = SECTIONS.map do |(title, entries)|
+          shown = entries.reject(&.label.empty?)
+          width = shown.max_of { |e| Ansi.width(e.label) }
+          [title_style.render(title)] + shown.map do |e|
+            key_style.render(e.label.ljust(width)) + "  " + text_style.render(help_text(e))
           end
         end
-        Style.new.border(Border::ROUNDED).border_foreground("212").padding(0, 2).render(rows.join('\n'))
+        frame = Style.new.border(Border::ROUNDED).border_foreground("212").padding(0, 2)
+        widest = sections.max_of { |rows| rows.max_of { |r| Ansi.width(r) } }
+        fit = (@term_width - frame.horizontal_frame_size + 3) // (widest + 3)
+        count = fit.clamp(1, sections.size)
+        total = sections.sum(&.size) + sections.size - 1
+        columns = [[] of String]
+        sections.each do |rows|
+          column = columns.last
+          if !column.empty? && columns.size < count && column.size + rows.size > total // count
+            columns << rows.dup
+          else
+            column << "" unless column.empty?
+            column.concat(rows)
+          end
+        end
+        lines = Pager.side_by_side(columns).split('\n')
+        room = Math.max(@term_height - 1 - frame.vertical_frame_size, 1)
+        @help_top = @help_top.clamp(0, Math.max(lines.size - room, 0))
+        shown = lines[@help_top, room]
+        shown[-1] = Style.new.faint.render("↓ j/k scroll") if @help_top + room < lines.size
+        frame.render(shown.join('\n'))
+      end
+
+      private def help_text(entry : Entry) : String
+        case entry.effect
+        when Command::Wrap     then "#{entry.help} (#{@soft_wrap ? "on" : "off"})"
+        when Command::Raw      then "#{entry.help} (#{@rendered ? "rendered" : "raw"})"
+        when Command::CodeMode then "#{entry.help} (#{@code_mode.to_s.downcase})"
+        else                        entry.help
+        end
       end
 
       private def handle_key(msg : TUI::KeyMsg) : TUI::Cmd?
         if @show_help
           case msg
-          when ABORT      then return TUI::INTERRUPT
-          when CLOSE_HELP then @show_help = false
+          when ABORT     then return TUI::INTERRUPT
+          when CLOSE     then @show_help = false
+          when HELP_DOWN then @help_top += 1
+          when HELP_UP   then @help_top -= 1
+          when HELP_PAGE then @help_top += page // 2
+          when HELP_BACK then @help_top -= page // 2
           end
           return nil
         end
-        if @searching
-          case msg
-          when CONFIRM
-            if @input.value.empty?
-              search_done
-            else
-              @content = @original
-              execute_search
-              next_match
-              relayout
-            end
-          when CANCEL_SEARCH
-            search_done
-          else
-            return @input.update(msg)
+        return handle_prompt(msg) if @prompt
+        @message = nil
+        key = msg.key
+        if pending = @pending
+          @pending = nil
+          c = key.char?
+          return c ? finish_pending(pending, @pending_count, c) : nil
+        end
+        if (c = key.char?) && c.ascii_number? && (@count > 0 || c != '0')
+          @count = @count * 10 + c.to_i
+          return nil
+        end
+        count, @count = @count, 0
+        effect = KEYS[key.to_s]? || return nil
+        case effect
+        in Command
+          command(effect, count)
+        in CharAct
+          wait(effect, count)
+        in Act
+          run(effect.call(count))
+          nil
+        end
+      end
+
+      private def wait(effect : CharAct | Command, count : Int32) : Nil
+        @pending = effect
+        @pending_count = count
+      end
+
+      private def finish_pending(pending : CharAct | Command, count : Int32, c : Char) : TUI::Cmd?
+        case pending
+        in Command
+          if pending.view?
+            view_motion(VIEW[c]? || return nil)
+          elsif target = GOTO[c]?
+            run(Calamus::Actions::Goto.new(target, pending.goto_extend?))
           end
-          return nil
+        in CharAct
+          pending.call(count, c).try { |action| run(action) }
         end
-        case msg
-        when HOME
-          @viewport.goto_top
-        when END_
-          @viewport.goto_bottom
-        when SEARCH
-          begin_search
-          return @input.focus
-        when @prev_match
-          prev_match
-          relayout
-        when @next_match
-          next_match
-          relayout
-        when QUIT
-          return TUI::QUIT
-        when ABORT
-          return TUI::INTERRUPT
-        when HELP
-          @show_help = true
-          return nil
-        when WRAP
-          switch_layout(exact: !@rendered) { @soft_wrap = !@soft_wrap }
-          return nil
-        when RAW
-          switch_layout(exact: false) { @rendered = !@rendered }
-          return nil
-        when RIGHT_LETTER
-          return nil
-        when LINE_START
-          @viewport.goto_line_start
-        when LINE_END
-          @viewport.goto_line_end
-        end
-        @viewport.update(msg)
         nil
       end
 
-      # Changes the layout in the block, keeping the line at the top in view: the same content line when
-      # *exact*, else the same share of the text.
-      private def switch_layout(exact : Bool, &) : Nil
-        rows = @row_lines.size
-        y = @viewport.y_offset
-        top = @row_lines[y]? || 0
-        yield
-        relayout
-        @viewport.x_offset = 0
-        @viewport.y_offset = if exact
-                               @row_lines.index(top) || 0
-                             else
-                               rows == 0 ? 0 : (y.to_f * @row_lines.size / rows).round.to_i
-                             end
-      end
-
-      private def relayout : Nil
-        process_text(@term_height, @term_width)
-      end
-
-      private def process_text(height : Int32, width : Int32) : Nil
-        @viewport.height = height - (help_view.count('\n') + 1)
-        @viewport.width = width
-        text_style = Style.new.width(width)
-        lay_out_source(width)
-        @viewport.horizontal = !@soft_wrap
-        @max_width = width
-        if @soft_wrap
-          @max_width -= @viewport.style.horizontal_border_size + @viewport.style.horizontal_margins + @viewport.style.horizontal_padding
-          @max_width -= GUTTER if @show_line_numbers
+      private def command(cmd : Command, count : Int32) : TUI::Cmd?
+        case cmd
+        when .quit?  then return TUI::QUIT
+        when .abort? then return TUI::INTERRUPT
+        when .help?
+          @show_help = true
+          @help_top = 0
+        when .wrap? then relayout { @soft_wrap = !@soft_wrap }
+        when .raw?  then relayout { @rendered = !@rendered }
+        when .code_mode?
+          relayout { @code_mode = @code_mode.succ }
+          @message = "code blocks: #{@code_mode.to_s.downcase}"
+        when .yank?      then return yank
+        when .page_down? then scroll(page * Math.max(count, 1))
+        when .page_up?   then scroll(-page * Math.max(count, 1))
+        when .half_down? then scroll(page // 2 * Math.max(count, 1))
+        when .half_up?   then scroll(-(page // 2) * Math.max(count, 1))
+        when .line_down? then scroll(Math.max(count, 1))
+        when .line_up?   then scroll(-Math.max(count, 1))
+        when .view?      then wait(cmd, count)
+        when .goto?, .goto_extend?
+          if count > 0
+            run(Calamus::Actions::GotoLine.new(row_of(count), cmd.goto_extend?))
+          else
+            wait(cmd, count)
+          end
+        else
+          open_prompt(cmd, count)
         end
-        @row_lines.clear
-        return layout_unwrapped unless @soft_wrap
+        nil
+      end
+
+      private def open_prompt(cmd : Command, count : Int32) : Nil
+        @input = Widgets::TextInput.new
+        @input.prompt = PROMPTS[cmd]? || ":"
+        @input.prompt_style = Style.new.foreground("240")
+        @input.focus
+        @prompt = cmd
+        @prompt_count = count
+      end
+
+      private def handle_prompt(msg : TUI::KeyMsg) : TUI::Cmd?
+        case msg
+        when CONFIRM
+          cmd = @prompt
+          @prompt = nil
+          return finish_prompt(cmd, @input.value, @prompt_count) if cmd
+        when CANCEL
+          @prompt = nil
+        else
+          return @input.update(msg)
+        end
+        nil
+      end
+
+      private def finish_prompt(cmd : Command, value : String, count : Int32) : TUI::Cmd?
+        return execute(value) if cmd.prompt?
+        guard do
+          pattern = value.empty? ? nil : Calamus::Pattern.new(value)
+          n = Math.max(count, 1)
+          action = case cmd
+                   when .search_backward?   then Calamus::Actions::Search.new(pattern, backward: true, count: n)
+                   when .extend_forward?    then Calamus::Actions::Search.new(pattern, extend: true, count: n)
+                   when .extend_backward?   then Calamus::Actions::Search.new(pattern, backward: true, extend: true, count: n)
+                   when .select_matches?    then Calamus::Actions::SelectMatches.new(pattern)
+                   when .split_matches?     then Calamus::Actions::SplitMatches.new(pattern)
+                   when .keep_matching?     then Calamus::Actions::KeepMatching.new(pattern)
+                   when .keep_not_matching? then Calamus::Actions::KeepMatching.new(pattern, invert: true)
+                   else                          Calamus::Actions::Search.new(pattern, count: n)
+                   end
+          @view.run(action)
+        end
+        follow
+        nil
+      end
+
+      # Runs the pager command *line*: `q`, `wrap`, `raw`, `code [wrap|cut|scroll|box]`, `help` or a line number.
+      private def execute(line : String) : TUI::Cmd?
+        words = line.split
+        name = words[0]? || return nil
+        case name
+        when "q", "quit" then return TUI::QUIT
+        when "wrap"      then command(Command::Wrap, 0)
+        when "raw"       then command(Command::Raw, 0)
+        when "help"      then command(Command::Help, 0)
+        when "code"
+          if arg = words[1]?
+            mode = CodeMode.parse?(arg) || (@message = "unknown code block mode: #{arg}"; return nil)
+            relayout { @code_mode = mode }
+          else
+            command(Command::CodeMode, 0)
+          end
+        else
+          if n = name.to_i?
+            run(Calamus::Actions::GotoLine.new(row_of(n)))
+          else
+            @message = "unknown command: #{name}"
+          end
+        end
+        nil
+      end
+
+      private def yank : TUI::Cmd
+        list = @view.selections
+        text = copied
+        @message = "copied #{list.size} selection#{list.size == 1 ? "" : "s"}"
+        -> do
+          unless Widgets::Clipboard.write(text)
+            STDERR.print(Widgets::Clipboard.osc52(text))
+            STDERR.flush
+          end
+          nil.as(TUI::Msg?)
+        end
+      end
+
+      # Runs *action* on the buffer, showing what goes wrong in the footer, and brings the cursor into view.
+      private def run(action : Calamus::Action) : Nil
+        guard { @view.run(action) }
+        follow
+      end
+
+      private def guard(&) : Nil
+        yield
+      rescue e : Failure
+        @message = e.message
+      end
+
+      private def handle_mouse(msg : TUI::MouseMsg) : Nil
+        if msg.wheel?
+          sideways = msg.button.wheel_left? || msg.button.wheel_right? || msg.shift?
+          back = msg.button.wheel_up? || msg.button.wheel_left?
+          if sideways
+            scroll_sideways(back ? -@viewport.horizontal_step : @viewport.horizontal_step, row_at(msg.y))
+          else
+            scroll(back ? -@viewport.wheel_delta : @viewport.wheel_delta)
+          end
+          return
+        end
+        return unless msg.button.left? && !msg.release?
+        coord = coord_at(msg.x, msg.y) || return
+        anchor = msg.motion? || msg.shift? ? @view.selections.main.anchor : coord
+        guard { select_only(Calamus::Selection.new(anchor, coord)) }
+        follow
+      end
+
+      # Returns the screen row at terminal row *y*.
+      private def row_at(y : Int32) : ScreenRow?
+        style = @viewport.style
+        top = y - style.margin_top - style.border_top_size - style.padding_top
+        return nil if top < 0 || top >= page
+        @screen[@top + top]?
+      end
+
+      # Returns the buffer position at terminal cell *x*, *y*.
+      private def coord_at(x : Int32, y : Int32) : Calamus::Coord?
+        row = row_at(y) || @screen.last? || return nil
+        return nil if row.line < 0
+        style = @viewport.style
+        col = Math.max(x - style.margin_left - style.border_left_size - style.padding_left - gutter, 0)
+        col = wide? ? col + @x : row.buffer_column(col)
+        Calamus::Coord.new(row.line, Pager.byte_at(@plain[row.line], col))
+      end
+
+      # Returns the first buffer line of content line *n*, counted from 1.
+      private def row_of(n : Int32) : Int32
+        @row_lines.bsearch_index { |line| line >= n - 1 } || Math.max(@row_lines.size - 1, 0)
+      end
+
+      private def select_only(selection : Calamus::Selection) : Nil
+        @view.selections = Calamus::SelectionList.new(@view.buffer, selection)
+      end
+
+      # The rows of text in view.
+      private def page : Int32
+        Math.max(@viewport.max_height, 1)
+      end
+
+      private def gutter : Int32
+        @show_line_numbers ? GUTTER : 0
+      end
+
+      private def cols : Int32
+        Math.max(@viewport.max_width - gutter, 1)
+      end
+
+      # Whether lines keep their width and the text scrolls sideways.
+      private def wide? : Bool
+        !@soft_wrap
+      end
+
+      private def max_top : Int32
+        Math.max(@screen.size - page, 0)
+      end
+
+      # Scrolls *n* rows down, back when negative, and moves the cursor into view when it leaves.
+      private def scroll(n : Int32) : Nil
+        @top = (@top + n).clamp(0, max_top)
+        row = @screen_of_line[cursor.line.to_i]? || 0
+        target = if row < @top
+                   @screen[@top, page].find(&.line.>=(0))
+                 elsif row >= @top + page
+                   @screen[@top, page].reverse.find(&.line.>=(0))
+                 end
+        if target
+          guard { select_only(Calamus::Selection.new(Calamus::Coord.new(target.line))) }
+          follow
+        end
+      end
+
+      # Scrolls the code block in *row* sideways by *n* columns, or the whole text with wrapping off.
+      private def scroll_sideways(n : Int32, row : ScreenRow?) : Nil
+        if row && row.block >= 0
+          @shifts[row.block] = (@shifts[row.block] + n).clamp(0, @blocks[row.block].max_x + 1)
+          build_screen
+        elsif wide?
+          @x = (@x + n).clamp(0, Math.max(@longest - cols, 0))
+        end
+      end
+
+      private def view_motion(motion : ViewMotion) : Nil
+        row = @screen_of_line[cursor.line.to_i]? || 0
+        case motion
+        in .center? then @top = (row - page // 2).clamp(0, max_top)
+        in .top?    then @top = row.clamp(0, max_top)
+        in .bottom? then @top = (row - page + 1).clamp(0, max_top)
+        in .down?   then scroll(1)
+        in .up?     then scroll(-1)
+        in .left?   then scroll_sideways(-@viewport.horizontal_step, @screen[row]?)
+        in .right?  then scroll_sideways(@viewport.horizontal_step, @screen[row]?)
+        end
+      end
+
+      private def cursor : Calamus::Coord
+        @view.selections.main.cursor
+      end
+
+      # Returns the columns the character at byte *byte* of *line* covers, 1 past its end.
+      private def cell(line : String, byte : Int32) : Int32
+        return 1 if byte >= line.bytesize
+        Math.max(Ansi.width(line.byte_slice(byte)[0].to_s), 1)
+      end
+
+      # Scrolls the code block and the text so the main cursor is in view.
+      private def follow : Nil
+        return if @plain.empty?
+        coord = cursor
+        line = coord.line.to_i.clamp(0, @plain.size - 1)
+        plain = @plain[line]
+        col = Pager.width_at(plain, coord.column.to_i)
+        width = cell(plain, coord.column.to_i)
+        block = @line_block[line]? || -1
+        @shifts.fill { |i| i == block ? @shifts[i] : 0 } if @code_mode.cut?
+        if block >= 0 && (code = @line_code[line])
+          if col >= code.prefix_width
+            c = col - code.prefix_width
+            if @code_mode.cut?
+              # Only as far as the cursor needs, clear of the `…` at the right edge.
+              shift = c + width > code.room - 1 ? c + width - code.room + 1 : 0
+            else
+              shift = @shifts[block]
+              shift = c if c < shift
+              shift = c + width - code.room if c + width > shift + code.room
+            end
+            @shifts[block] = shift.clamp(0, @blocks[block].max_x + 1)
+          end
+          if @code_mode.box?
+            first = @blocks[block].lines.first.row
+            index = line - first
+            top = @tops[block]
+            top = index if index < top
+            top = index - box_height + 1 if index >= top + box_height
+            @tops[block] = top
+          end
+        end
+        build_screen
+        row = @screen_of_line[line]
+        @top = row if row < @top
+        @top = row - page + 1 if row >= @top + page
+        @top = @top.clamp(0, max_top)
+        return unless wide?
+        @x = col if col < @x
+        @x = col + width - cols if col + width > @x + cols
+        @x = @x.clamp(0, Math.max(@longest + 1 - cols, 0))
+      end
+
+      # The most code rows a box shows.
+      private def box_height : Int32
+        Math.max(page // 2, 3)
+      end
+
+      private def build_screen : Nil
+        @screen.clear
+        @screen_of_line = Array.new(@plain.size, -1)
+        i = 0
+        while i < @plain.size
+          block = @line_block[i]
+          if block >= 0 && @code_mode.box? && @blocks[block].lines.size > box_height
+            lines = @blocks[block].lines
+            height = box_height
+            top = @tops[block] = @tops[block].clamp(0, lines.size - height)
+            @screen << ScreenRow.new(-1, 0, 0, 0, block, frame(lines, top, height))
+            height.times { |k| add_row(i + top + k) }
+            i += lines.size
+            next
+          end
+          add_row(i)
+          i += 1
+        end
+      end
+
+      private def add_row(line : Int32) : Nil
+        @screen_of_line[line] = @screen.size
+        block = @line_block[line]
+        @screen << if block >= 0 && (code = @line_code[line])
+          # Cut mode scrolls only the cursor's line.
+          shift = @code_mode.cut? && line != cursor.line.to_i ? 0 : @shifts[block]
+          ScreenRow.new(line, code.prefix_width, shift, code.room, block)
+        else
+          ScreenRow.new(line, 0, 0, Int32::MAX)
+        end
+      end
+
+      # Returns the row above a box: the block's indent and which of its *lines* show.
+      private def frame(lines : Array(Markdown::CodeLine), top : Int32, height : Int32) : String
+        indent = " " * lines.first.prefix_width
+        indent + Style.new.faint.render("── #{top + 1}–#{top + height} of #{lines.size} ──")
+      end
+
+      private def visible_rows : Array(String)
+        rows = @screen[@top, page]? || [] of ScreenRow
+        lines = rows.map { |row| draw(row) }
+        filler = @show_line_numbers ? @line_number_style.render("   ~ │ ") : ""
+        (page - lines.size).times { lines << filler }
+        lines
+      end
+
+      private def draw(row : ScreenRow) : String
+        number = ""
+        if @show_line_numbers
+          line = row.line
+          first = line >= 0 && (line == 0 || @row_lines[line - 1] != @row_lines[line])
+          number = @line_number_style.render(first ? "#{(@row_lines[line] + 1).to_s.rjust(4)} │ " : "     │ ")
+        end
+        if frame = row.frame
+          return number + frame
+        end
+        line = row.line
+        text = @styled[line]
+        text = if code = @line_code[line]
+                 code_cells(row, code, text)
+               elsif wide?
+                 Ansi.cut(text, @x, @x + cols)
+               else
+                 Ansi.truncate(text, cols)
+               end
+        number + Pager.paint(text, paints(row)) + Ansi::RESET
+      end
+
+      # Returns the cells of the code line *code* that *row* shows: the prefix, then the code from the block's
+      # shift, padded to the room and marked `…` where cut in `CodeMode::Cut`.
+      private def code_cells(row : ScreenRow, code : Markdown::CodeLine, text : String) : String
+        left = row.prefix + row.shift
+        piece = Ansi.cut(text, left, left + row.room)
+        used = Ansi.width(piece)
+        piece += code.pad * (row.room - used) if used < row.room
+        if @code_mode.cut?
+          mark = code.pad.includes?(' ') ? code.pad.sub(' ', '…') : "…"
+          piece = Ansi.truncate(piece, row.room - 1) + mark if code.width > row.shift + row.room
+          piece = Ansi.truncate_left(piece, 1, mark) if row.shift > 0
+        end
+        Ansi.cut(text, 0, row.prefix) + piece
+      end
+
+      # Returns the selections and cursors on *row*, in the columns of the row.
+      private def paints(row : ScreenRow) : Array(Paint)
+        line = row.line
+        plain = @plain[line]
+        # 1 marks a selected column, 2 a cursor.
+        marks = [] of Int8
+        mark = ->(from : Int32, to : Int32, kind : Int8) do
+          each_segment(row, from, to) do |a, b|
+            marks.concat(Array(Int8).new(b - marks.size, 0_i8)) if marks.size < b
+            (a...b).each { |c| marks[c] = kind if kind > marks[c] }
+          end
+        end
+        @view.selections.each do |sel|
+          min, max = sel.min, sel.max
+          next if line < min.line.to_i || line > max.line.to_i
+          from = min.line.to_i == line ? Pager.width_at(plain, min.column.to_i) : 0
+          to = if max.line.to_i == line
+                 Pager.width_at(plain, max.column.to_i) + cell(plain, max.column.to_i)
+               else
+                 Ansi.width(plain) + 1
+               end
+          mark.call(from, to, 1_i8)
+          c = sel.cursor
+          if c.line.to_i == line
+            at = Pager.width_at(plain, c.column.to_i)
+            mark.call(at, at + cell(plain, c.column.to_i), 2_i8)
+          end
+        end
+        runs = [] of Paint
+        start = 0
+        marks.each_with_index do |kind, i|
+          next if marks[i + 1]? == kind
+          runs << Paint.new(start, i + 1, kind == 2 ? @match_highlight_style : @match_style) if kind > 0
+          start = i + 1
+        end
+        runs
+      end
+
+      # Yields the stretches of the row's columns that columns *from* up to *to* of its buffer line show.
+      private def each_segment(row : ScreenRow, from : Int32, to : Int32, & : Int32, Int32 ->) : Nil
+        if row.block >= 0
+          b = Math.min(to, row.prefix)
+          yield from, b if b > from
+          lo = row.prefix + row.shift
+          a, b = Math.max(from, lo), Math.min(to, lo + row.room)
+          yield a - row.shift, b - row.shift if b > a
+        else
+          x = wide? ? @x : 0
+          a, b = Math.max(from - x, 0), Math.min(to - x, cols)
+          yield a, b if b > a
+        end
+      end
+
+      # Lays the content out again after the block, keeping the cursor on the same content line, or the same
+      # share of the text when the view changes between rendered and raw.
+      private def relayout(& : ->) : Nil
+        line = cursor.line.to_i
+        size = @plain.size
+        key = @row_lines[line]?
+        basis = {@rendered, @rendered && @soft_wrap, @rendered ? cols : 0}
+        yield
+        return if @term_width == 0
+        lay_out
+        target = if key && basis == {@rendered, @rendered && @soft_wrap, @rendered ? cols : 0}
+                   row_of(key + 1)
+                 elsif size > 0
+                   (line.to_f * @plain.size / size).round.to_i
+                 else
+                   0
+                 end
+        old = @view.buffer
+        @view.buffer = new_buffer
+        @editor.buffers.delete(old)
+        target = target.clamp(0, Math.max(@plain.size - 1, 0))
+        guard { select_only(Calamus::Selection.new(Calamus::Coord.new(target))) }
+        @top = 0
+        @x = 0
+        follow
+      end
+
+      private def new_buffer : Calamus::Buffer
+        @buffers += 1
+        @editor.buffers.create("pager#{@buffers}", @plain.join('\n'), read_only: true, undo_enabled: false)
+      end
+
+      # Lays the content out for the screen: the rendering or the raw text, one row per buffer line.
+      private def lay_out : Nil
+        @viewport.height = Math.max(@term_height - 1, 0)
+        @viewport.width = @term_width
         @viewport.gutter = nil
-        text = String.build do |io|
-          @content.split('\n').each_with_index do |line, i|
+        @viewport.horizontal = false
+        @styled.clear
+        @row_lines.clear
+        @blocks = [] of Markdown::CodeBlock
+        prefixes = [] of Int32
+        if @rendered
+          fit = @soft_wrap ? @code_mode.fit : Markdown::CodeFit::Flow
+          layout = @render.call(@soft_wrap ? cols : 0, fit)
+          @styled.concat(layout.text.split('\n'))
+          @blocks = layout.blocks if fit.keep?
+          # Rows that continue a wrapped code line share its line, so modes and goto agree on line numbers.
+          continued = Array.new(@styled.size, false)
+          prefixes = Array.new(@styled.size, 0)
+          layout.blocks.each do |block|
+            block.lines.each do |code|
+              rows = fit.wrap? && code.width > code.room ? (code.width + code.room - 1) // code.room : 1
+              rows.times do |r|
+                row = code.row + r
+                next if row >= @styled.size
+                prefixes[row] = code.prefix_width
+                continued[row] = r > 0
+              end
+            end
+          end
+          line = -1
+          continued.each { |c| @row_lines << (c ? line : (line += 1)) }
+        else
+          @source.chomp.split('\n').each_with_index do |line, i|
             line = line.gsub('\t', "    ")
-            io << @line_number_style.render("#{(i + 1).to_s.rjust(4)} │ ") if @show_line_numbers
-            w = Ansi.width(line)
-            if w > @max_width
-              idx = 0
-              while w > idx
-                io << @line_number_style.render("     │ ") if @show_line_numbers && idx != 0
-                io << text_style.render(Ansi.cut(line, idx, @max_width + idx)) << '\n'
+            width = Ansi.width(line)
+            if @soft_wrap && width > cols
+              (0...width).step(cols).each do |left|
+                @styled << Ansi.cut(line, left, left + cols)
                 @row_lines << i
-                idx += @max_width
               end
             else
-              io << text_style.render(line) << '\n'
+              @styled << line
               @row_lines << i
             end
           end
         end
-        diff = @viewport.height - (text.count('\n') + 1)
-        if diff > 0 && @show_line_numbers
-          text += @line_number_style.render("   ~ │ " + "\n   ~ │ " * (diff - 1))
-        end
-        @viewport.content = text
-      end
-
-      # Lays the content out one line per row, for scrolling sideways, with line numbers in the viewport's
-      # gutter.
-      private def layout_unwrapped : Nil
-        lines = @content.split('\n').map(&.gsub('\t', "    "))
-        lines.size.times { |i| @row_lines << i }
-        count = lines.size
-        if @show_line_numbers
-          style = @line_number_style
-          @viewport.gutter = ->(i : Int32) { style.render(i < count ? "#{(i + 1).to_s.rjust(4)} │ " : "   ~ │ ") }
-          @viewport.gutter_width = GUTTER
-          (@viewport.max_height - count).times { lines << "" }
-        else
-          @viewport.gutter = nil
-        end
-        @viewport.content = lines.join('\n') + "\n"
-      end
-
-      # Sets the text to the raw content or its rendering for a viewport *width* columns wide, dropping the
-      # search when it changes.
-      private def lay_out_source(width : Int32) : Nil
-        frame = @viewport.style.horizontal_border_size + @viewport.style.horizontal_margins +
-                @viewport.style.horizontal_padding + (@show_line_numbers ? GUTTER : 0)
-        layout = @rendered ? (@soft_wrap ? Math.max(width - frame, 1) : 0) : -1
-        return if layout == @layout
-        @layout = layout
-        @original = @rendered ? @render.call(layout) : @source
-        @content = @original
-        @query = nil
-        @match_index = -1
-        @match_rendered = ""
-        @match_string = ""
-      end
-
-      private def begin_search : Nil
-        @input = Widgets::TextInput.new
-        @input.placeholder = "search"
-        @input.prompt = "/"
-        @input.prompt_style = Style.new.foreground("240")
-        @searching = true
-      end
-
-      private def search_done : Nil
-        @searching = false
-        @match_index = -1
-      end
-
-      private def execute_search : Nil
-        value = @input.value
-        query = Regex.new(value) rescue nil
-        @query = nil
-        search_done
-        return unless query
-        template = @match_style.render("$1")
-        @content = @content.gsub(Regex.new("(#{query.source})")) { |_, m| template.gsub("$1", m[1]) }
-        left, _ = padding_of(@match_style)
-        empty = @match_style.render("")
-        pattern = Regex.escape(empty[0, left]) + query.source + Regex.escape(empty[left..])
-        @query = Regex.new(pattern) rescue nil
-      end
-
-      private def next_match : Nil
-        step_match { |count| (@match_index + 1) % count }
-      end
-
-      private def prev_match : Nil
-        step_match do |count|
-          i = (@match_index - 1).remainder(count)
-          i < 0 ? count - 1 : i
-        end
-      end
-
-      private def step_match(& : Int32 -> Int32) : Nil
-        query = @query || return
-        @content = @content.sub(@match_rendered, @match_string) unless @match_rendered.empty?
-        all = [] of {Int32, Int32}
-        pos = 0
-        while (m = query.match_at_byte_index(@content, pos))
-          all << {m.byte_begin(0), m.byte_end(0)}
-          pos = m.byte_end(0) > m.byte_begin(0) ? m.byte_end(0) : m.byte_end(0) + 1
-          break if pos > @content.bytesize
-        end
-        return if all.empty?
-        left, right = padding_of(@match_style)
-        @match_index = yield all.size
-        start, stop = all[@match_index]
-        bytes = @content.to_slice
-        lhs = String.new(bytes[0, start])
-        rhs = String.new(bytes[start..])
-        @match_string = String.new(bytes[start, stop - start])
-        inner = String.new(@match_string.to_slice[left, @match_string.bytesize - right - left])
-        @match_rendered = @match_highlight_style.render(inner)
-        @content = lhs + rhs.sub(@match_string, @match_rendered)
-
-        wrapped = Pager.soft_wrap(@content, @max_width, @soft_wrap)
-        if index = wrapped.byte_index(@match_rendered)
-          line = String.new(wrapped.to_slice[0, index]).count('\n')
-          if line > @viewport.y_offset - 1 + @viewport.visible_lines.size - 1 || line < @viewport.y_offset
-            @viewport.y_offset = line
-          end
-          reveal_column(wrapped, index) unless @soft_wrap
-        end
-      end
-
-      # Scrolls sideways to show the match starting at byte *index* of *text*.
-      private def reveal_column(text : String, index : Int32) : Nil
-        before = String.new(text.to_slice[0, index])
-        column = Ansi.width(before[((before.rindex('\n') || -1) + 1)..])
-        cols = @viewport.max_width - (@viewport.gutter ? @viewport.gutter_width : 0)
-        width = Ansi.width(@match_rendered)
-        if column < @viewport.x_offset || column + width > @viewport.x_offset + cols
-          @viewport.x_offset = column - @viewport.horizontal_step
-        end
-      end
-
-      # Returns the byte lengths of the style codes *style* puts before and after its text.
-      private def padding_of(style : Style) : {Int32, Int32}
-        rendered = style.render(" ")
-        before = rendered.byte_index(" ") || 0
-        {before, rendered.bytesize - 1 - before}
-      end
-    end
-
-    # Returns *text* with lines wider than *max_width* cut into pieces when *soft_wrap* is on.
-    def self.soft_wrap(text : String, max_width : Int32, soft_wrap : Bool) : String
-      String.build do |io|
-        text.split('\n').each do |line|
-          w = Ansi.width(line)
-          if soft_wrap && w > max_width
-            idx = 0
-            while w > idx
-              io << Ansi.cut(line, idx, max_width + idx) << '\n'
-              idx += max_width
-            end
-          else
-            io << line << '\n'
+        # A rendering pads its rows to the width, which selections should not take.
+        @plain = @styled.map { |l| @rendered ? Ansi.strip(l).rstrip(' ') : Ansi.strip(l) }
+        @longest = @plain.max_of? { |l| Ansi.width(l) } || 0
+        @line_prefix = @rendered ? prefixes : Array.new(@styled.size, 0)
+        @line_code = Array(Markdown::CodeLine?).new(@styled.size, nil)
+        @line_block = Array.new(@styled.size, -1)
+        @blocks.each_with_index do |block, b|
+          block.lines.each do |code|
+            @line_code[code.row] = code
+            @line_block[code.row] = b
           end
         end
+        @shifts = Array.new(@blocks.size, 0)
+        @tops = Array.new(@blocks.size, 0)
       end
     end
   end
