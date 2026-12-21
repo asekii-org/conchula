@@ -9,6 +9,13 @@ module Gum
   def self.app : CLI::App
     app = CLI::App.new("gum", "A tool for #{Style.new.foreground("212").render("glamorous")} shell scripts.", VERSION_LINE)
 
+    # Hidden commands come first, as in gum's command struct; completion scripts depend on the order.
+    completion = app.group("completion", "Request shell completion", hidden: true)
+    completion.command("bash", "Generate the autocompletion script for bash") { Commands::Completion.bash(app) }
+    completion.command("zsh", "Generate the autocompletion script for zsh") { Commands::Completion.zsh(app) }
+    completion.command("fish", "Generate the autocompletion script for fish") { Commands::Completion.fish(app) }
+    app.command("man", "Generate man pages", hidden: true) { Commands::Man.run(app) }
+
     app.command("choose", "Choose an option from a list of choices") { |v| Commands::Choose.run(v) }
       .arg("options", :strings, "Options to choose from.", optional: true)
       .flag("limit", :int, "Maximum number of options to pick", default: "1", group: "Selection")
@@ -238,9 +245,6 @@ module Gum
     app.command("version-check", "Semver check current gum version") { |v| Commands::VersionCheck.run(v) }
       .arg("constraint", :string, "Semantic version constraint")
 
-    app.command("completion", "Request shell completion", hidden: true) { |v| Commands::Completion.run(v) }
-      .arg("shell", :string, "The shell to generate completions for", optional: true)
-    app.command("man", "Generate man pages", hidden: true) { |v| Commands::Man.run(v) }
 
     app
   end

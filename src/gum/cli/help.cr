@@ -52,7 +52,17 @@ module Gum::CLI
         print("", "Arguments:")
         write_two_columns("  ", @width - 2, command.args.map { |a| {a.summary, CLI.value_help(a.help, a.envs)} })
       end
-      write_flags([@app.global_flags, command.flags])
+      chain = [command]
+      while parent = chain.first.parent
+        chain.unshift(parent)
+      end
+      write_flags([@app.global_flags] + chain.map(&.flags).reject(&.empty?))
+      subcommands = command.commands.reject(&.hidden?)
+      unless subcommands.empty?
+        print("", "")
+        print("", "Commands:")
+        write_two_columns("  ", @width - 2, subcommands.map { |c| {c.path, c.help} })
+      end
     end
 
     private def write_flags(levels : Array(Array(Flag))) : Nil

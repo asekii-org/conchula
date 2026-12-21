@@ -32,6 +32,13 @@ module Gum::CLI
       cmd
     end
 
+    # Adds a command that only groups subcommands and returns it.
+    def group(name : String, help : String, hidden : Bool = false) : Command
+      cmd = Command.new(name, help, hidden)
+      @commands << cmd
+      cmd
+    end
+
     # Returns the command named *name*, or nil.
     def [](name : String) : Command?
       @commands.find { |c| c.name == name }
@@ -43,7 +50,7 @@ module Gum::CLI
       result = parse(argv, env)
       case result
       in Values
-        result.command.action.call(result)
+        result.command.action.try &.call(result)
         nil
       in Symbol
         stdout.puts(result == :version ? @version : help(nil, env).join('\n'))
@@ -93,13 +100,14 @@ module Gum::CLI
         return @command || request if request == :help
         return :version
       end
-      command = @command || raise ParseError.new(missing_command)
+      command = @command || raise ParseError.new(missing_command(@app.commands))
+      raise ParseError.new(missing_command(command.commands), command) unless command.commands.empty?
       values = resolve(command)
       Values.new(command, values, @given.keys.to_set)
     end
 
     private def flags : Array(Flag)
-      @command ? @app.global_flags + @command.not_nil!.flags : @app.global_flags
+      (command = @command) ? @app.global_flags + command.all_flags : @app.global_flags
     end
 
     private def trace : Nil
@@ -122,7 +130,11 @@ module Gum::CLI
     end
 
     private def positional(token : String) : Nil
-      if command = @command
+      if (command = @command) && !command.commands.empty? && @positionals.empty?
+        sub = command[token] || raise ParseError.new(
+          CLI.candidates(token, command.commands.reject(&.hidden?).map(&.name), "unexpected argument #{token}"), command)
+        @command = sub
+      elsif command = @command
         args = command.args
         filled = filled_args(command)
         if filled >= args.size && !args.last?.try(&.cumulative?)
@@ -229,8 +241,8 @@ module Gum::CLI
       end
     end
 
-    private def missing_command : String
-      names = @app.commands.reject(&.hidden?).map { |c| c.name.inspect }
+    private def missing_command(commands : Array(Command)) : String
+      names = commands.reject(&.hidden?).map { |c| c.name.inspect }
       names = names.first(5) + ["..."] if names.size > 5
       names.size == 1 ? "expected #{names[0]}" : "expected one of #{names.join(", ")}"
     end

@@ -125,9 +125,37 @@ module Gum::CLI
     getter args = [] of Arg
     getter flags = [] of Flag
     getter xors = [] of Array(String)
-    getter action : Proc(Values, Nil)
+    getter commands = [] of Command
+    getter parent : Command?
+    getter action : Proc(Values, Nil)?
 
-    def initialize(@name, @help, @hidden = false, &@action : Values -> Nil)
+    def initialize(@name, @help, @hidden = false, @parent = nil, &@action : Values -> Nil)
+    end
+
+    # :ditto:
+    def initialize(@name, @help, @hidden = false, @parent = nil)
+    end
+
+    # Adds a subcommand run by *action* and returns it.
+    def command(name : String, help : String, hidden : Bool = false, &action : Values -> Nil) : Command
+      cmd = Command.new(name, help, hidden, self, &action)
+      @commands << cmd
+      cmd
+    end
+
+    # Returns the subcommand named *name*, or nil.
+    def [](name : String) : Command?
+      @commands.find { |c| c.name == name }
+    end
+
+    # Returns the command names from the top-level command down to this one, joined by spaces.
+    def path : String
+      (p = @parent) ? "#{p.path} #{@name}" : @name
+    end
+
+    # Returns the flags of this command and its ancestors.
+    def all_flags : Array(Flag)
+      (p = @parent) ? p.all_flags + @flags : @flags
     end
 
     # Adds a flag; see `Flag.new` for the options.
@@ -161,11 +189,24 @@ module Gum::CLI
     end
 
     # Returns the usage summary after the program name: `name <args> [flags]`.
+    # Returns the usage summary kong prints: path, arguments or `<command>`, and `[flags]` unless no
+    # optional flag applies.
     def summary : String
-      parts = [@name]
-      @args.each { |a| parts << a.summary }
-      parts << "[flags]"
-      parts.join(' ')
+      text = path
+      unless @args.empty?
+        optional = 0
+        parts = @args.map do |arg|
+          next arg.summary if arg.required?
+          optional += 1
+          arg.summary.rchop(']')
+        end
+        text += " " + parts.join(' ') + "]" * optional
+      else
+        text += " <command>" unless @commands.empty?
+      end
+      # The parent's flags count; a top-level command's parent is the app, whose `--version` is optional.
+      text += " [flags]" if (p = @parent).nil? || !(@flags + p.flags).empty?
+      text
     end
   end
 
