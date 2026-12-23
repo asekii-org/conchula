@@ -51,7 +51,8 @@ module Gum::Commands
         case msg
         when TUI::ResizeMsg
           if @auto_width
-            @input.width = msg.width - 1 - UnicodeWidth.of(@input.prompt) - @padding[1] - @padding[3]
+            # A width below one would mean no limit.
+            @input.width = Math.max(1, msg.width - 1 - UnicodeWidth.of(@input.prompt) - @padding[1] - @padding[3])
           end
         when TUI::KeyMsg
           case msg.key.to_s
