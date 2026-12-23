@@ -60,13 +60,12 @@ module Gum::Widgets
     property? auto_height = true
     property cursor : String = ">"
     property styles : Styles = Styles.new
-    getter height : Int32 = 0
+    getter height : Int32 = 1
 
     @files = [] of Entry
     @selected = 0
     @min_idx = 0
-    @max_idx = 0
-    @stack = [] of {Int32, Int32, Int32}
+    @stack = [] of {Int32, Int32}
     @id : UInt64
 
     def initialize(@current_directory : String = ".")
@@ -75,8 +74,9 @@ module Gum::Widgets
       @id = @@next_id
     end
 
+    # Sets the number of rows to draw, at least 1.
     def height=(h : Int32) : Nil
-      @height = h
+      @height = Math.max(1, h)
       show_selected
     end
 
@@ -89,10 +89,9 @@ module Gum::Widgets
       when ReadDirMsg
         return nil unless msg.id == @id
         @files = msg.entries
-        @max_idx = Math.max(@max_idx, @height - 1)
+        select_entry(@selected)
       when TUI::ResizeMsg
         self.height = msg.height - MARGIN_BOTTOM if @auto_height
-        show_selected
       when TUI::KeyMsg
         return handle_key(msg)
       end
@@ -117,12 +116,12 @@ module Gum::Widgets
         return @styles.empty_directory.height(@height).max_height(@height).render("Bummer. No Files Found.")
       end
       s = String.build do |io|
-        @files.each_with_index do |entry, i|
-          next if i < @min_idx || i > @max_idx
+        @min_idx.upto(Math.min(@min_idx + @height, @files.size) - 1) do |i|
+          entry = @files[i]
           size = FilePicker.human_bytes(entry.info.size.to_u64)
-          name = entry.name
-          target = entry.symlink? ? resolve(name) || "" : ""
-          disabled = !allowed?(name) && !entry.dir?
+          name = printable(entry.name)
+          target = entry.symlink? ? printable(resolve(entry.name) || "") : ""
+          disabled = !allowed?(entry.name) && !entry.dir?
           if i == @selected
             line = String.build do |sel|
               sel << ' ' << FilePicker.mode_string(entry.info) if @show_permissions
@@ -160,61 +159,45 @@ module Gum::Widgets
       s + "\n" * Math.max(0, @height - (s.count('\n') + 1))
     end
 
-    # Fits the window of shown entries to the height, keeping the selected entry in it.
+    # Fits the window of shown entries to the height and the listing, keeping the selected entry in it.
+    # The only place that bounds `@min_idx`: key handlers move it freely and then come through here.
     private def show_selected : Nil
-      rows = Math.max(1, @height)
-      @min_idx = @selected - rows + 1 if @selected > @min_idx + rows - 1
-      @min_idx = Math.max(0, Math.min(@min_idx, @selected))
-      @max_idx = @min_idx + rows - 1
+      @min_idx = @min_idx.clamp(0, Math.max(0, @files.size - @height))
+      @min_idx = @min_idx.clamp(Math.max(0, @selected - @height + 1), @selected)
+    end
+
+    # Selects the entry at *index*, or the nearest one there is, and shows it.
+    private def select_entry(index : Int32) : Nil
+      @selected = index.clamp(0, Math.max(0, @files.size - 1))
+      show_selected
+    end
+
+    # Returns *text* with control characters replaced, so that a file name cannot send escape sequences
+    # to the terminal or break the line.
+    private def printable(text : String) : String
+      text.scrub.gsub { |c| c.control? ? '?' : c }
     end
 
     private def handle_key(msg : TUI::KeyMsg) : TUI::Cmd?
       case msg
       when GO_TO_TOP
-        @selected = 0
-        @min_idx = 0
-        @max_idx = @height - 1
+        select_entry(0)
       when GO_TO_LAST
-        @selected = @files.size - 1
-        @min_idx = @files.size - @height
-        @max_idx = @files.size - 1
+        select_entry(@files.size - 1)
       when DOWN
-        @selected = Math.min(@selected + 1, @files.size - 1)
-        if @selected > @max_idx
-          @min_idx += 1
-          @max_idx += 1
-        end
+        select_entry(@selected + 1)
       when UP
-        @selected = Math.max(@selected - 1, 0)
-        if @selected < @min_idx
-          @min_idx -= 1
-          @max_idx -= 1
-        end
+        select_entry(@selected - 1)
       when PAGE_DOWN
-        @selected = Math.min(@selected + @height, @files.size - 1)
         @min_idx += @height
-        @max_idx += @height
-        if @max_idx >= @files.size
-          @max_idx = @files.size - 1
-          @min_idx = @max_idx - @height
-        end
+        select_entry(@selected + @height)
       when PAGE_UP
-        @selected = Math.max(@selected - @height, 0)
         @min_idx -= @height
-        @max_idx -= @height
-        if @min_idx < 0
-          @min_idx = 0
-          @max_idx = @min_idx + @height
-        end
+        select_entry(@selected - @height)
       when BACK
         @current_directory = File.dirname(@current_directory)
-        if view_state = @stack.pop?
-          @selected, @min_idx, @max_idx = view_state
-        else
-          @selected = 0
-          @min_idx = 0
-          @max_idx = @height - 1
-        end
+        # Bounded once the listing arrives: @files still holds the directory being left.
+        @selected, @min_idx = @stack.pop? || {0, 0}
         return read_dir(@current_directory)
       when OPEN
         entry = @files[@selected]? || return nil
@@ -228,10 +211,9 @@ module Gum::Widgets
         end
         return nil unless dir
         @current_directory = File.join(@current_directory, entry.name)
-        @stack << {@selected, @min_idx, @max_idx}
+        @stack << {@selected, @min_idx}
         @selected = 0
         @min_idx = 0
-        @max_idx = @height - 1
         return read_dir(@current_directory)
       end
       nil

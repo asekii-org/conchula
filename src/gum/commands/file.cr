@@ -56,6 +56,8 @@ module Gum::Commands
           height -= @header_style.render(@header).count('\n') + 1 unless @header.empty?
           # --height asks for at most that many rows; the window still bounds it.
           @picker.height = @asked > 0 ? Math.min(@asked, height) : height
+          # Not passed on: the picker's own auto height knows nothing of the header, help and padding.
+          return nil
         when TUI::KeyMsg
           case msg
           when ABORT
