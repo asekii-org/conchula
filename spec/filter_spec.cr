@@ -107,4 +107,24 @@ describe Gum::Commands::Filter::Model do
     texts(model).should eq %w(日本語)
     Drive.lines(model).join.should contain "日本語"
   end
+
+  it "counts preselected options towards the limit" do
+    model = filter_model("a", "b", "c", "d", limit: 2)
+    model.preselect(%w(a b))
+    Drive.press(model, "down", "down", "tab")
+    model.selected.keys.should eq %w(a b)
+  end
+
+  it "preselects every option up to the limit with *" do
+    model = filter_model("a", "b", "c", limit: 2)
+    model.preselect(%w(*))
+    model.selected.keys.should eq %w(a b)
+  end
+
+  it "only moves the cursor to a preselected option when one can be chosen" do
+    model = filter_model("a", "b", "c")
+    model.preselect(%w(b))
+    model.cursor.should eq 1
+    model.selected.should be_empty
+  end
 end

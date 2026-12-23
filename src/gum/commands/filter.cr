@@ -53,20 +53,7 @@ module Gum::Commands
         reverse: v.bool("reverse"), fuzzy: fuzzy, sort: v.bool("sort") && v.bool("fuzzy-sort"),
         strict: v.bool("strict"), show_help: v.bool("show-help"))
 
-      preselected = v.strings("selected")
-      unless preselected.empty?
-        select_all = preselected.size == 1 && preselected[0] == "*"
-        count = 0
-        matches.each_with_index do |match, i|
-          next if count >= limit || (!select_all && !preselected.includes?(match.str))
-          if limit == 1
-            model.cursor = i
-          else
-            count += 1
-          end
-          model.selected[match.str] = true
-        end
-      end
+      model.preselect(v.strings("selected"))
 
       TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: height == 0).run
       unless model.submitted?
@@ -144,6 +131,21 @@ module Gum::Commands
         @toggle_and_previous = Widgets::Binding.new(%w(shift+tab), "shift+tab", "toggle", enabled: multi)
         @toggle = Widgets::Binding.new(%w(ctrl+@), "ctrl+@", "toggle", enabled: multi)
         @toggle_all = Widgets::Binding.new(%w(ctrl+a), "ctrl+a", "select all", enabled: multi)
+      end
+
+      # Selects the options called *names*, or every option for "*", up to the
+      # limit. With a limit of one, only moves the cursor there.
+      def preselect(names : Array(String)) : Nil
+        select_all = names == ["*"]
+        @matches.each_with_index do |match, i|
+          next unless select_all || names.includes?(match.str)
+          if @limit == 1
+            @cursor = i
+          elsif @num_selected < @limit && !@selected.has_key?(match.str)
+            @selected[match.str] = true
+            @num_selected += 1
+          end
+        end
       end
 
       def init : TUI::Cmd?
