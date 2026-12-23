@@ -9,7 +9,7 @@ module Gum::Commands
 
       picker = Widgets::FilePicker.new(path)
       picker.height = v.int("height")
-      picker.auto_height = v.int("height") == 0
+      picker.auto_height = v.int("height") <= 0
       picker.cursor = v.string("cursor")
       picker.dir_allowed = directory
       picker.file_allowed = file
@@ -56,6 +56,8 @@ module Gum::Commands
           height -= @header_style.render(@header).count('\n') + 1 unless @header.empty?
           # --height asks for at most that many rows; the window still bounds it.
           @picker.height = @asked > 0 ? Math.min(@asked, height) : height
+          # Not passed on: the picker's own auto height knows nothing of the header, help and padding.
+          return nil
         when TUI::KeyMsg
           case msg
           when ABORT

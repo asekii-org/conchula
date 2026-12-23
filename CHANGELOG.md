@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.12.5] - 2026-12-23
+
+### Fixed
+
+- file: keep the picker in its window and escape file names
+
 ## [0.12.4] - 2026-12-21
 
 ### Fixed
