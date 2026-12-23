@@ -9,7 +9,7 @@ module Gum::Commands
 
       picker = Widgets::FilePicker.new(path)
       picker.height = v.int("height")
-      picker.auto_height = v.int("height") == 0
+      picker.auto_height = v.int("height") <= 0
       picker.cursor = v.string("cursor")
       picker.dir_allowed = directory
       picker.file_allowed = file

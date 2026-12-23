@@ -62,16 +62,16 @@ describe Gum::Widgets::FilePicker do
 
   it "returns to the entry it left when going back" do
     with_files(20) do |dir|
-      Dir.mkdir(File.join(dir, "a"))
-      Dir.mkdir(File.join(dir, "b"))
+      "abcde".each_char { |c| Dir.mkdir(File.join(dir, c.to_s)) }
       picker = picker_in(dir, 3)
-      press(picker, Gum::TUI::Key.char('j'))
+      "jjjjk".each_char { |c| press(picker, Gum::TUI::Key.char(c)) }
+      before = rows(picker)
+      before[1].should match /^>.* d$/
       {'l', 'h'}.each do |key|
         cmd = picker.update(Gum::TUI::KeyMsg.new(Gum::TUI::Key.char(key))).not_nil!
         picker.update(cmd.call.not_nil!)
       end
-      rows(picker).size.should eq 3
-      rows(picker)[1].should match /^>.* b$/
+      rows(picker).should eq before
     end
   end
 
@@ -86,6 +86,14 @@ describe Gum::Widgets::FilePicker do
       picker.view.count('\n').should eq 3
       rows(picker)[0].should contain "b?]0;owned??[2J?x"
       rows(picker)[1].should contain "b?]0;owned??[2J?x"
+    end
+  end
+
+  it "keeps joiners and icon glyphs in names" do
+    with_files(0) do |dir|
+      name = "\u{1f468}\u200d\u{1f4bb} \ue0b0"
+      File.write(File.join(dir, name), "")
+      rows(picker_in(dir, 1)).first.should contain name
     end
   end
 

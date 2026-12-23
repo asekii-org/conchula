@@ -173,9 +173,10 @@ module Gum::Widgets
     end
 
     # Returns *text* with control characters replaced, so that a file name cannot send escape sequences
-    # to the terminal or break the line.
+    # to the terminal or break the line. Not `Char#control?`: that also matches the joiners in emoji and
+    # the private-use glyphs of icon fonts.
     private def printable(text : String) : String
-      text.scrub.gsub { |c| c.control? ? '?' : c }
+      text.scrub.gsub { |c| c.ord < 0x20 || 0x7f <= c.ord <= 0x9f ? '?' : c }
     end
 
     private def handle_key(msg : TUI::KeyMsg) : TUI::Cmd?
