@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  spec:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      # shard.yml needs Crystal 1.23, which has no release yet.
+      - uses: crystal-lang/install-crystal@v1
+        with:
+          crystal: nightly
+
+      # The completion specs run in each of these shells.
+      - name: Install shells
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fish zsh
+
+      # docutil and xpty are private: SHARDS_TOKEN needs read access to their contents.
+      - name: Install dependencies
+        env:
+          SHARDS_TOKEN: ${{ secrets.SHARDS_TOKEN }}
+        run: |
+          if [ -z "$SHARDS_TOKEN" ]; then
+            echo "::error::Set the SHARDS_TOKEN secret to a token that can read the private dependencies."
+            exit 1
+          fi
+          auth=$(printf 'x-access-token:%s' "$SHARDS_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          shards install --frozen
+
+      # The Markdown specs highlight code in these languages.
+      - name: Install grammars
+        run: bash lib/treesitter/tools/grammars.sh install go python
+
+      - name: Build
+        run: make build
+
+      - name: Spec
+        run: make spec
