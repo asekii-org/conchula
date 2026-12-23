@@ -6,12 +6,12 @@ private def spin_model(title = "Working", *, align = "left", tty = true) : Gum::
     show_stdout: false, show_stderr: false, tty: tty, out_tty: true, padding: Drive::NO_PADDING)
 end
 
-# Runs *argv* captured, which needs a terminal on both outputs.
-private def execute(*argv : String) : Gum::Commands::Spin::Run
+# Runs *argv*. Capturing needs a terminal on both outputs.
+private def execute(*argv : String, capture = true) : Gum::Commands::Spin::Run
   terminal = Gum::Term::Pty.new(80, 24)
   context = Gum::Context.new(STDIN, terminal.slave, terminal.slave)
   run = Gum::Commands::Spin::Run.new
-  Gum.with_context(context) { Gum::Commands::Spin.execute(argv.to_a, run, true) }
+  Gum.with_context(context) { Gum::Commands::Spin.execute(argv.to_a, run, capture) }
   run
 ensure
   terminal.try &.close
@@ -43,5 +43,11 @@ describe Gum::Commands::Spin do
 
   it "interrupts with ctrl+c" do
     Drive.press(spin_model, "ctrl+c").should eq Gum::TUI::INTERRUPT
+  end
+
+  it "raises when the command does not exist, captured or not" do
+    {true, false}.each do |capture|
+      expect_raises(IO::Error) { execute("gum-no-such-command", capture: capture) }
+    end
   end
 end
