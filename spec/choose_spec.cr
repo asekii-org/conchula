@@ -1,26 +1,107 @@
 require "./spec_helper"
 
-private def choose_model(*texts : String) : Gum::Commands::Choose::Model
+private def choose_model(texts : Enumerable(String), *, limit : Int32 = texts.size, height = 10, index = 0) : Gum::Commands::Choose::Model
   items = texts.map { |t| Gum::Commands::Choose::Item.new(t) }.to_a
   pager = Gum::Widgets::Paginator.new
-  pager.per_page = 10
-  Gum::Commands::Choose::Model.new(items, index: 0, current_order: 0, num_selected: 0, height: 10, limit: items.size,
-    paginator: pager, padding: {0, 0, 0, 0}, cursor: "> ", header: "", selected_prefix: "✓ ",
+  pager.per_page = height
+  pager.total_items = items.size
+  pager.page = index // height
+  Gum::Commands::Choose::Model.new(items, index: index, current_order: 0, num_selected: 0, height: height, limit: limit,
+    paginator: pager, padding: Drive::NO_PADDING, cursor: "> ", header: "", selected_prefix: "✓ ",
     unselected_prefix: "• ", cursor_prefix: "• ", cursor_style: Gum::Style.new, header_style: Gum::Style.new,
     item_style: Gum::Style.new, selected_item_style: Gum::Style.new, show_help: false, toggle: true,
     toggle_all: true)
 end
 
-private def key(model, char : Char) : Nil
-  model.update(Gum::TUI::KeyMsg.new(Gum::TUI::Key.char(char)))
+private def chosen(model) : Array(String)
+  model.items.select(&.selected?).sort_by(&.order).map(&.text)
+end
+
+private def current(model) : String?
+  Drive.lines(model).find(&.starts_with?("> ")).try(&.lchop("> ").lchop("• ").lchop("✓ "))
 end
 
 describe Gum::Commands::Choose::Model do
   it "toggles the item under the cursor with space, as typed" do
-    model = choose_model("a", "b")
-    key(model, ' ')
-    model.items.map(&.selected?).should eq [true, false]
-    key(model, 'x')
-    model.items.map(&.selected?).should eq [false, false]
+    model = choose_model(%w(a b))
+    Drive.press(model, " ")
+    chosen(model).should eq %w(a)
+    Drive.press(model, "x")
+    chosen(model).should be_empty
+  end
+
+  it "submits the item under the cursor when only one can be chosen" do
+    model = choose_model(%w(a b c), limit: 1)
+    Drive.press(model, "down", "enter").should eq Gum::TUI::QUIT
+    model.submitted?.should be_true
+    chosen(model).should eq %w(b)
+  end
+
+  it "starts on the preselected item, on its page" do
+    model = choose_model(%w(a b c d e), limit: 1, height: 2, index: 3)
+    current(model).should eq "d"
+    Drive.press(model, "enter")
+    chosen(model).should eq %w(d)
+  end
+
+  it "stops selecting at the limit" do
+    model = choose_model(%w(a b c), limit: 2)
+    Drive.press(model, "x", "down", "x", "down", "x")
+    chosen(model).should eq %w(a b)
+  end
+
+  it "keeps the order items were chosen in" do
+    model = choose_model(%w(a b c))
+    Drive.press(model, "G", "x", "g", "x")
+    chosen(model).should eq %w(c a)
+  end
+
+  it "selects all items, then none" do
+    model = choose_model(%w(a b c))
+    Drive.press(model, "a")
+    chosen(model).should eq %w(a b c)
+    Drive.press(model, "a")
+    chosen(model).should be_empty
+  end
+
+  it "wraps around both ends" do
+    model = choose_model(%w(a b c), height: 2)
+    Drive.press(model, "up")
+    current(model).should eq "c"
+    Drive.press(model, "down")
+    current(model).should eq "a"
+  end
+
+  it "moves by pages and stops at the last item" do
+    model = choose_model(%w(a b c d e), height: 2)
+    Drive.press(model, "right")
+    current(model).should eq "c"
+    Drive.press(model, "right", "right")
+    current(model).should eq "e"
+    Drive.press(model, "left")
+    current(model).should eq "c"
+  end
+
+  it "leaves without submitting on esc and ctrl+c" do
+    {"esc" => Gum::TUI::QUIT, "ctrl+c" => Gum::TUI::INTERRUPT}.each do |name, cmd|
+      model = choose_model(%w(a b))
+      Drive.press(model, name).should eq cmd
+      model.submitted?.should be_false
+    end
+  end
+
+  it "takes keys typed ahead" do
+    model = choose_model(%w(a b c), limit: 1)
+    Drive.type_ahead(model, "j\e[B\rk").should eq Gum::TUI::QUIT
+    chosen(model).should eq %w(c)
+  end
+
+  it "ignores pasted text and keeps its place across resizes" do
+    model = choose_model(["日本", "語"])
+    Drive.press(model, "down")
+    Drive.paste(model, "x")
+    Drive.resize(model, 4)
+    chosen(model).should be_empty
+    current(model).should eq "語"
   end
 end
