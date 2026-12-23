@@ -5,9 +5,9 @@
 
 Run *this* and `that`.
 
-[source,crystal]
+[source,go]
 ----
-puts 1
+x := 1
 ----
 
 NOTE: careful.
