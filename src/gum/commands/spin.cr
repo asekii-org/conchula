@@ -64,12 +64,7 @@ module Gum::Commands
     # Starts *argv*, capturing its output through pseudo-terminals when stdout is a terminal.
     def self.execute(argv : Array(String), result : Run, capture : Bool) : Nil
       unless capture
-        process = begin
-          Gum.context.process(argv)
-        rescue IO::Error | File::Error
-          result.status = 1
-          return
-        end
+        process = Gum.context.process(argv)
         result.process = process
         result.status = exit_code(process.wait)
         return
