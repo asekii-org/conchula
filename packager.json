@@ -1,7 +1,7 @@
 {
   "$schema": "./packager.schema.json",
   "name": "gum",
-  "version": "0.12.5",
+  "version": "0.12.6",
   "description": "A Crystal port of charmbracelet/gum: glamorous shell scripts, with panes and sessions",
   "license": "MIT",
   "formats": [

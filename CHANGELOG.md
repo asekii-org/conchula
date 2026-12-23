@@ -2,6 +2,16 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.12.6] - 2026-12-24
+
+### Fixed
+
+- filter: hold --selected to the limit
+- filter: keep the cursor in view at the ends with --reverse
+- input: keep scrolling when the prompt fills the window
+- input: measure placeholders by cell width
+- spin: report a missing command when stdout is not a terminal
+
 ## [0.12.5] - 2026-12-23
 
 ### Fixed
