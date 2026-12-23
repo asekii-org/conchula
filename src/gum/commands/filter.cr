@@ -193,10 +193,10 @@ module Gum::Commands
             cursor_up
           when @home
             @cursor = 0
-            @viewport.goto_top
+            @reverse ? @viewport.goto_bottom : @viewport.goto_top
           when @last
             @cursor = @choices.size - 1
-            @viewport.goto_bottom
+            @reverse ? @viewport.goto_top : @viewport.goto_bottom
           when @toggle_and_next
             unless @limit == 1
               toggle_selection
