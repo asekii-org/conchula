@@ -71,4 +71,10 @@ describe Gum::Commands::Input::Model do
     Drive.resize(model, 80)
     model.@input.width.should eq 12
   end
+
+  it "still scrolls the text when the window is narrower than the prompt" do
+    model = input_model(value: "a long value", prompt: "name> ")
+    Drive.resize(model, 5)
+    Drive.widest(model).should be <= "name> ".size + 2
+  end
 end
