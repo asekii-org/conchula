@@ -154,20 +154,23 @@ module Gum::Widgets
     end
 
     private def placeholder_view : String
-      p = Array.new(Math.max(0, @width) + 1, '\0')
-      @placeholder.each_char_with_index { |c, i| p[i] = c if i < p.size }
+      first, rest = @placeholder[0]? || ' ', @placeholder.lchop
       @cursor.text_style = @placeholder_style
-      @cursor.char = p[0].to_s
+      @cursor.char = first.to_s
       v = @cursor.view
-      return @prompt_style.render(@prompt) + v if @width < 1 && p.size <= 1
-      min_width = UnicodeWidth.of(@placeholder)
-      avail = @width - min_width + 1
-      if avail < 0
-        min_width += avail
-        avail = 0
+      return @prompt_style.render(@prompt) + v if @width < 1
+
+      avail = @width + 1 - UnicodeWidth.of(first.to_s)
+      shown = String.build do |io|
+        rest.each_char do |char|
+          cells = UnicodeWidth.of(char.to_s)
+          break if cells > avail
+          avail -= cells
+          io << char
+        end
       end
-      v += @placeholder_style.render(p[1...Math.max(1, min_width)].join)
-      v += @placeholder_style.render(" " * avail)
+      v += @placeholder_style.render(shown)
+      v += @placeholder_style.render(" " * Math.max(0, avail))
       @prompt_style.render(@prompt) + v
     end
 

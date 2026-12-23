@@ -71,4 +71,18 @@ describe Gum::Commands::Input::Model do
     Drive.resize(model, 80)
     model.@input.width.should eq 12
   end
+
+  it "cuts a wide placeholder at the width" do
+    {12 => "> 名前を入力", 5 => "> 名前を", 4 => "> 名前"}.each do |width, line|
+      model = input_model(placeholder: "名前を入力", width: width, auto_width: false)
+      Drive.lines(model).first.should eq line
+    end
+  end
+
+  it "draws no control characters for a placeholder" do
+    {"", "name", "名前を入力"}.each do |placeholder|
+      model = input_model(placeholder: placeholder, width: 10, auto_width: false)
+      Gum::Ansi.strip(model.view).delete('\n').each_char.any?(&.control?).should be_false
+    end
+  end
 end
