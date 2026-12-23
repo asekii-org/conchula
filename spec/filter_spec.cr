@@ -16,6 +16,19 @@ private def texts(model) : Array(String)
 end
 
 describe Gum::Commands::Filter::Model do
+  it "keeps the cursor in view at both ends" do
+    {false, true}.each do |reverse|
+      model = filter_model("a", "b", "c", "d", "e", "f", "g", "h", height: 3, reverse: reverse)
+      Drive.press(model, "esc")
+      Drive.lines(model) # the program renders after every key, which fills the viewport
+      {"G" => 7, "g" => 0}.each do |name, index|
+        Drive.press(model, name)
+        model.cursor.should eq index
+        Drive.lines(model).any?(&.includes?("•")).should be_true
+      end
+    end
+  end
+
   it "filters on typed text" do
     model = filter_model("uber", "über")
     model.update(Gum::TUI::KeyMsg.new(Gum::TUI::Key.char('ü')))
@@ -106,18 +119,5 @@ describe Gum::Commands::Filter::Model do
     Drive.paste(model, "本")
     texts(model).should eq %w(日本語)
     Drive.lines(model).join.should contain "日本語"
-  end
-
-  it "keeps the cursor in view at both ends" do
-    {false, true}.each do |reverse|
-      model = filter_model("a", "b", "c", "d", "e", "f", "g", "h", height: 3, reverse: reverse)
-      Drive.press(model, "esc")
-      Drive.lines(model) # the program renders after every key, which fills the viewport
-      {"G" => 7, "g" => 0}.each do |name, index|
-        Drive.press(model, name)
-        model.cursor.should eq index
-        Drive.lines(model).any?(&.includes?("•")).should be_true
-      end
-    end
   end
 end
