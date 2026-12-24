@@ -25,7 +25,7 @@ Without `CONCHULA_PANE`, a command uses the focused pane. When the script ends, 
 | --- | --- |
 | `row(a, b)` | side by side |
 | `column(a, b)` | below each other |
-| `stack(a, b)` | tabs |
+| `stack(a, b)` | one at a time, under tabs or between title rows |
 | `box(a)` | a border around one pane or layout |
 | `a:30`, `a:40%`, `a:2fr` | size in cells, in percent, or as a share |
 | `a:40%:20..60`, `a:1fr:20..`, `a:1fr:..60` | the same with a smallest and a largest size in cells |
@@ -41,6 +41,7 @@ Options follow the panes inside the parentheses:
 | `title="Deploy"` | `box`, `row`, `column` | text on the top edge; needs a border |
 | `padding=1`, `padding="0 1"` | `box`, `row`, `column` | blank cells inside the border, in the order `--padding` takes them |
 | `gap=1` | `row`, `column` | blank cells between panes in place of the line; `gap=0` makes them touch |
+| `titles=rows` | `stack` | a row for each title, with the open pane below its own; `tabs`, the default, puts them side by side |
 
 ```bash
 conchula session run --layout 'row(log, box(menu, title="Deploy", padding="0 1"):40%:20..60, gap=1)' -- ./deploy.sh
@@ -82,9 +83,14 @@ Press `ctrl+space`, then:
 | --- | --- |
 | `h` `j` `k` `l`, arrows | move to a pane |
 | `o` | next pane |
-| `n` `p` | next, previous tab |
+| `n` `p` | next, previous pane of a stack |
 | `z` | zoom |
+| `f` | fold to a title row |
+| `F` | unfold every pane |
 | `x` | close |
+
+A folded pane keeps running and gives its room to the other panes of its `column`. Moving to it or clicking its title
+unfolds it. In a `row` inside a `column` the whole row folds, and the last open pane of a column stays open.
 
 Clicking focuses a pane, the wheel scrolls it and a drag selects and copies. Hold alt to drag in a pane whose program
 uses the mouse. Prompts in a pane take clicks without `--mouse`, and the click that focuses the pane counts: clicking an

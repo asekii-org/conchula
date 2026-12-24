@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A terminal multiplexer: shells side by side, a second tab, and new splits opened from any shell.
-# Keys: ctrl+space starts a pane key: h/j/k/l move, n/p switch tabs, z zooms.
+# Keys: ctrl+space starts a pane key: h/j/k/l move, n/p switch tabs, z zooms, f folds, F unfolds.
 # In a shell: `$MUX` splits off another shell, `$MUX top` a program, and `conchula session stop` ends it all.
 set -uo pipefail
 
@@ -13,7 +13,7 @@ fi
 
 # The session's own script: the session lives until this ends.
 if [ "${1:-}" = "--main" ]; then
-    echo 'ctrl+space, then h/j/k/l: move   n/p: tabs   z: zoom'
+    echo 'ctrl+space, then h/j/k/l: move   n/p: tabs   z: zoom   f/F: fold, unfold'
     echo '$MUX: split off a shell   $MUX top: split off a program'
     echo 'conchula session stop: end the session'
     exec tail -f /dev/null
