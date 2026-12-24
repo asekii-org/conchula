@@ -95,9 +95,9 @@ conchula session stop
 - **Commands.** `/` on an empty prompt takes a command instead (`//` types a `/`, and the path of a program runs as typed): `fold [box|full|header] [n|all]`, `clear`, `drop [n]`, `rerun [n]`, `recall [n]`, `history [text]`, `help`, `quit` and the pager's `wrap`. `n` is the `#n` a header shows; without one a command acts on the block at the output's cursor, or the last block from the prompt. `tab` completes, the hint line lists what fits, `up`/`down` walk the commands taken, and backspace on an empty line or esc go back. While a command runs, `/` goes to it as input. The output's `:` prompt takes the same commands.
 - **State.** sh, bash, zsh and fish read their startup files once, when the prompt opens, and the directory, variables, aliases and functions a line sets are there for the next. Other shells keep only what `cd`, `export` and `unset` change on a line of their own. `clear` empties the output, and `exit` on its own leaves.
 - **Completion.** `tab` completes commands, files and variables as the shell would write them, and the hint line lists the candidates when there are several.
-- **Full screen.** A program that takes over the terminal, such as an editor, `top` or the pager of `git log`, moves to a terminal in place of the output by itself and comes back when it ends. A line starting with `!` starts there; its block keeps the text the terminal showed last. `ctrl+space j` moves to the prompt while it runs and `ctrl+space k` back.
+- **Full screen.** A program that takes over the terminal, such as an editor, `top` or the pager of `git log`, moves to a terminal in place of the output by itself and comes back when it ends. `!` on an empty prompt starts the next command there (esc, ctrl+c or backspace goes back); its block keeps the text the terminal showed last. `ctrl+space j` moves to the prompt while it runs and `ctrl+space k` back.
 - **Size.** Drag the line above the prompt, or press `ctrl+space` then `K` or `J`, to make the prompt taller or smaller.
-- **Limits.** A block keeps colours, `\r` progress lines and backspaces; output that moves the cursor needs a `!` line.
+- **Limits.** A block keeps colours, `\r` progress lines and backspaces; output that moves the cursor needs `!`.
 
 ### Examples
 

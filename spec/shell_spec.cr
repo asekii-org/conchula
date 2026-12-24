@@ -548,6 +548,56 @@ describe "Conchula::Commands::Shell::Model / commands" do
 end
 
 describe "Conchula::Commands::Shell ! commands" do
+  it "switches an empty prompt to terminal mode and back" do
+    {"esc", "backspace"}.each do |key|
+      model = shell_model
+      type(model, "!")
+      model.area.prompt.should eq("! ")
+      model.area.value.should eq("")
+      Conchula::Ansi.strip(model.view).should contain "runs full screen"
+      Drive.press(model, key)
+      model.area.prompt.should eq("> ")
+    end
+    model = shell_model
+    type(model, "!")
+    ctrl(model, "c")
+    model.area.prompt.should eq("> ")
+  end
+
+  it "types a ! that is not first" do
+    model = shell_model
+    type(model, "echo hi!")
+    model.area.prompt.should eq("> ")
+    model.area.value.should eq("echo hi!")
+  end
+
+  it "runs the text of terminal mode on a terminal and returns to shell mode" do
+    model = shell_model
+    type(model, "!true")
+    model.area.value.should eq("true")
+    Drive.press(model, "enter")
+    model.blocks.last.command.should eq("!true")
+    model.blocks.last.terminal?.should be_true
+    model.area.prompt.should eq("> ")
+    model.area.value.should eq("")
+  end
+
+  it "brings a line back in the mode it was typed in" do
+    model = shell_model
+    model.history.concat(["echo one", "!true"])
+    type(model, "draft")
+    Drive.press(model, "up")
+    model.area.prompt.should eq("! ")
+    model.area.value.should eq("true")
+    Drive.press(model, "up")
+    model.area.prompt.should eq("> ")
+    model.area.value.should eq("echo one")
+    Drive.press(model, "down")
+    Drive.press(model, "down")
+    model.area.prompt.should eq("> ")
+    model.area.value.should eq("draft")
+  end
+
   it "runs on a terminal in place of the output and keeps its text in the block" do
     model = shell_model(Conchula::Commands::Shell::FoldPolicy::None)
     model.update(Conchula::TUI::ResizeMsg.new(40, 10))

@@ -41,11 +41,8 @@ export EDITOR=vim
 Other shells keep only what `cd`, `export` and `unset` change on a line of their own.
 
 Programs that need the whole terminal, such as `vim`, `top` or the pager of `git log`, open full screen by themselves and
-return to the prompt when they end. Start a line with `!` to open one full screen from the start:
-
-```
-!ssh host
-```
+return to the prompt when they end. Press `!` on an empty prompt to open the next command full screen from the start, such
+as `ssh host`. The prompt shows `!` until you run it; esc, ctrl+c or backspace on the empty line goes back.
 
 Lines starting with `/` are commands of the prompt: `/fold`, `/clear`, `/drop`, `/rerun`, `/recall`, `/history`, `/wrap`,
 `/help`, `/quit`. The path of a program, such as `/usr/bin/env`, runs as typed; type `//` for any other line that starts
