@@ -19,3 +19,53 @@ describe "Conchula::TUI::Program.uncook" do
     String.new(buf).should eq "\n"
   end
 end
+
+# Quits at start, or never.
+private class IdleModel < Conchula::TUI::Model
+  def initialize(@quits : Bool)
+  end
+
+  def init : Conchula::TUI::Cmd?
+    @quits ? Conchula::TUI::QUIT : nil
+  end
+
+  def update(msg : Conchula::TUI::Msg) : Conchula::TUI::Cmd?
+    nil
+  end
+
+  def view : String
+    ""
+  end
+end
+
+private def run_idle(quits : Bool = false, **options) : Nil
+  File.open(File::NULL, "w") do |output|
+    Conchula::TUI::Program.new(IdleModel.new(quits), **options, output: output).run
+  end
+end
+
+# Runs only in a process without a controlling terminal, as in CI or under `setsid`.
+describe "Conchula::TUI::Program#run without a terminal" do
+  before_each do
+    if tty = Conchula::Term.open_tty
+      tty.close
+      pending!("the process has a terminal")
+    end
+  end
+
+  it "raises when only a key could end the program" do
+    expect_raises(Conchula::Error, "no terminal to read keys from") { run_idle }
+  end
+
+  it "runs until the timeout" do
+    expect_raises(Conchula::TimedOut) { run_idle(timeout: 10.milliseconds) }
+  end
+
+  it "runs a program that ends by itself" do
+    run_idle(quits: true, self_ending: true)
+  end
+
+  it "runs a program that reads no keys" do
+    run_idle(quits: true, input: false)
+  end
+end

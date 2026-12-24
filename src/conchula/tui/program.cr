@@ -179,6 +179,8 @@ module Conchula::TUI
   # Runs a `Model` on the terminal: reads keys, redraws inline on *output* and stops on `QUIT`.
   #
   # `#run` raises `Conchula::Aborted` on `INTERRUPT` or SIGINT and `Conchula::TimedOut` when *timeout* elapses.
+  # Without a terminal to read keys from it raises `Conchula::Error`, unless *timeout* is set, *input* is false or
+  # *self_ending* tells that the model can quit without a key.
   class Program
     getter model : Model
     getter timeout : Time::Span
@@ -198,12 +200,18 @@ module Conchula::TUI
     # *mouse* reports button presses and the wheel as `MouseMsg`, and *drag* adds moves with a button held; the
     # terminal then selects text only with shift held.
     def initialize(@model : Model, *, @timeout : Time::Span = Time::Span.zero, @output : IO::FileDescriptor = STDERR,
-                   @alt_screen : Bool = false, @input : Bool = true, @mouse : Bool = false, @drag : Bool = false)
+                   @alt_screen : Bool = false, @input : Bool = true, @mouse : Bool = false, @drag : Bool = false,
+                   @self_ending : Bool = false)
     end
 
     # Sends *msg* to the model from another fiber.
     def send(msg : Msg) : Nil
       @channel.send(msg) unless @done
+    end
+
+    # Returns whether only a key could end the program.
+    private def endless? : Bool
+      @input && !@self_ending && @timeout <= Time::Span.zero
     end
 
     # Runs the model until it quits. In a session the command's context names a host that runs the model in a
@@ -213,6 +221,7 @@ module Conchula::TUI
         return host.run(self)
       end
       @tty = tty = @input ? Term.open_input : nil
+      raise Error.new("no terminal to read keys from") if tty.nil? && endless?
       renderer = Renderer.new(@output, alt_screen: @alt_screen)
       locator = MouseLocator.new(renderer)
       reason = nil

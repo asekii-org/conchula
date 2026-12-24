@@ -24,7 +24,7 @@ module Conchula::Commands
       model = Server.new(layout, listener, pty, log, script: script, scrollback: v.int("scrollback"),
         border: v.style("border."))
       begin
-        TUI::Program.new(model, alt_screen: true, mouse: true, drag: true).run
+        TUI::Program.new(model, alt_screen: true, mouse: true, drag: true, self_ending: true).run
       ensure
         model.try(&.stopped)
         listener.close
