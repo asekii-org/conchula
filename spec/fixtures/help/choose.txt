@@ -43,6 +43,10 @@ Flags:
       --[no-]quiet-empty          Do not print diagnostics if no options are
                                   selected ($CONCHULA_CHOOSE_QUIET_EMPTY)
 
+Key Flags
+  --map=KEY=KEYS    Press KEYS in place of KEY; empty KEYS ignore it
+                    ($CONCHULA_MAP)
+
 Selection
   --limit=1          Maximum number of options to pick
   --no-limit         Pick unlimited number of options (ignores limit)

@@ -21,6 +21,9 @@ Flags:
       --header=""           Header value ($CONCHULA_FILE_HEADER)
       --height=10           Maximum number of files to display ($CONCHULA_FILE_HEIGHT)
 
+Key Flags
+  --map=KEY=KEYS    Press KEYS in place of KEY; empty KEYS ignore it ($CONCHULA_MAP)
+
 Style Flags
   --cursor.foreground="212"         Foreground Color ($CONCHULA_FILE_CURSOR_FOREGROUND)
   --cursor.background=""            Background Color ($CONCHULA_FILE_CURSOR_BACKGROUND)

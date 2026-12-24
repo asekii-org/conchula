@@ -17,6 +17,7 @@ module Conchula
     app.command("man", "Generate man pages", hidden: true) { Commands::Man.run(app) }
 
     app.command("choose", "Choose an option from a list of choices") { |v| Commands::Choose.run(v) }
+      .key_map
       .arg("options", :strings, "Options to choose from.", optional: true)
       .flag("limit", :int, "Maximum number of options to pick", default: "1", group: "Selection")
       .flag("no-limit", :bool, "Pick unlimited number of options (ignores limit)", group: "Selection")
@@ -44,6 +45,7 @@ module Conchula
       .styles("selected.", {"foreground" => "212"})
 
     app.command("confirm", "Ask a user to confirm an action") { |v| Commands::Confirm.run(v) }
+      .key_map
       .flag("default", :bool, "Default confirmation action", default: "true")
       .flag("show-output", :bool, "Print prompt and chosen action to output", default: "false")
       .flag("affirmative", :string, "The title of the affirmative action", default: "Yes")
@@ -58,12 +60,14 @@ module Conchula
       .padding
 
     app.command("edit", "Edit a file") { |v| Commands::Edit.run(v) }
+      .key_map
       .arg("file", :string, "File to edit, created on save when missing")
       .flag("show-line-numbers", :bool, "Show line numbers", default: "true", negatable: true, env: true)
       .flag("soft-wrap", :bool, "Soft wrap lines", default: "true", negatable: true, env: true)
       .flag("show-help", :bool, "Show help key binds", default: "true", negatable: true, env: true)
 
     app.command("file", "Pick a file from a folder") { |v| Commands::FilePicker.run(v) }
+      .key_map
       .arg("path", :string, "The path to the folder to begin traversing", optional: true, env: true)
       .flag("cursor", :string, "The cursor character", short: 'c', default: ">", env: true)
       .flag("all", :bool, "Show hidden and 'dot' files", short: 'a', default: "false", env: true)
@@ -87,6 +91,7 @@ module Conchula
       .padding
 
     app.command("filter", "Filter items from a list") { |v| Commands::Filter.run(v) }
+      .key_map
       .arg("options", :strings, "Options to filter.", optional: true)
       .flag("indicator", :string, "Character for selection", default: "•", env: true)
       .styles("indicator.", {"foreground" => "212"})
@@ -133,6 +138,7 @@ module Conchula
         choices: %w(markdown template code emoji))
 
     app.command("input", "Prompt for some input") { |v| Commands::Input.run(v) }
+      .key_map
       .flag("placeholder", :string, "Placeholder value", default: "Type something...", env: true)
       .flag("prompt", :string, "Prompt to display", default: "> ", env: true)
       .styles("prompt.")
@@ -158,6 +164,7 @@ module Conchula
       .flag("vertical", :bool, "Join (potentially multi-line) strings vertically")
 
     app.command("pager", "Scroll through a file") { |v| Commands::Pager.run(v) }
+      .key_map
       .styles("", {"border" => "rounded", "padding" => "0 1", "border-foreground" => "212"})
       .arg("content", :string, "Display content to scroll", optional: true)
       .flag("show-line-numbers", :bool, "Show line numbers", default: "true")
@@ -172,17 +179,20 @@ module Conchula
 
     session = app.group("session", "Show the conchula commands of a script in panes")
     session.command("run", "Run a command with its conchula commands in panes") { |v| Commands::Session.run(v) }
+      .key_map("CONCHULA_SESSION_MAP")
       .arg("command", :strings, "Command to run")
       .flag("layout", :string, "Panes, such as row(log, box(menu, title=Menu):40%)", default: "log", env: true)
       .flag("scrollback", :int, "Log lines to keep", default: "10000", env: true)
       .styles("border.", {"foreground" => "240"})
     session.command("start", "Start a session and print the lines that point conchula at it") { |v| Commands::Session.start(v) }
+      .key_map("CONCHULA_SESSION_MAP")
       .flag("layout", :string, "Panes, such as row(log, box(menu, title=Menu):40%)", default: "log", env: true)
       .flag("scrollback", :int, "Log lines to keep", default: "10000", env: true)
       .flag("owner", :int, "Process whose end ends the session (default the parent)", default: "0")
       .styles("border.", {"foreground" => "240"})
     session.command("stop", "End the session CONCHULA_SESSION names") { |v| Commands::Session.stop(v) }
     session.command("serve", "Serve a session on the terminal", hidden: true) { |v| Commands::Session.serve(v) }
+      .key_map("CONCHULA_SESSION_MAP")
       .flag("socket", :string, "Socket to listen on", default: "")
       .flag("layout", :string, "Panes", default: "log")
       .flag("owner", :int, "Process whose end ends the session", default: "0")
@@ -190,6 +200,7 @@ module Conchula
       .styles("border.", {"foreground" => "240"})
 
     app.command("shell", "Run commands from a prompt line with their output in a pager") { |v| Commands::Shell.run(v) }
+      .key_map
       .flag("shell", :string, "Shell that runs each command (default $SHELL)", default: "", env: true)
       .flag("prompt", :string, "Prompt to display", default: "> ", env: true)
       .styles("prompt.", {"foreground" => "212"})
@@ -209,11 +220,13 @@ module Conchula
       .styles("match-highlight.", {"foreground" => "235", "background" => "225", "bold" => "true"}, env: "CONCHULA_SHELL_MATCH_HIGH_")
 
     app.command("term", "Run a program on a terminal in conchula's screen or a session pane") { |v| Commands::TermCommand.run(v) }
+      .key_map
       .arg("command", :strings, "Program to run (default $SHELL)", optional: true)
       .flag("scrollback", :int, "Lines of history to keep", default: "10000", env: true)
       .flag("timeout", :duration, "Timeout until the program is ended", default: "0s", env: true)
 
     app.command("spin", "Display spinner while running a command") { |v| Commands::Spin.run(v) }
+      .key_map
       .arg("command", :strings, "Command to run")
       .flag("show-output", :bool, "Show or pipe output of command during execution (shows both STDOUT and STDERR)", default: "false", env: true)
       .flag("show-error", :bool, "Show output of command only if the command fails", default: "false", env: true)
@@ -236,6 +249,7 @@ module Conchula
       .styles(env: "", visible: true)
 
     app.command("table", "Render a table of data") { |v| Commands::Table.run(v) }
+      .key_map
       .flag("separator", :string, "Row separator", short: 's', default: ",")
       .flag("columns", :strings, "Column names", short: 'c')
       .flag("widths", :ints, "Column widths", short: 'w')
@@ -257,6 +271,7 @@ module Conchula
       .padding
 
     app.command("write", "Prompt for long-form text") { |v| Commands::Write.run(v) }
+      .key_map
       .flag("width", :int, "Text area width (0 for terminal width)", default: "0", env: true)
       .flag("height", :int, "Text area height", default: "5", env: true)
       .flag("header", :string, "Header value", default: "", env: true)
@@ -305,6 +320,7 @@ module Conchula
     app.command("version-check", "Semver check the compatibility version") { |v| Commands::VersionCheck.run(v) }
       .arg("constraint", :string, "Semantic version constraint")
 
+    app.prepare { |v| context.key_map = TUI::KeyMap.parse(v.strings?("map") || [] of String) }
     app
   end
 end

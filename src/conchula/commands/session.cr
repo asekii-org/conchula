@@ -53,7 +53,8 @@ module Conchula::Commands
       owner = Process.ppid.to_i32 if owner <= 0
       exe = Process.executable_path || raise Error.new("cannot find the conchula executable")
       Process.new(exe, ["session", "serve", "--socket", path, "--layout", v.string("layout"), "--owner", owner.to_s,
-                        "--scrollback", v.int("scrollback").to_s] + v.style_args("border."),
+                        "--scrollback", v.int("scrollback").to_s] + v.style_args("border.") +
+                       v.strings("map").flat_map { |entry| ["--map", entry] },
         input: Process::Redirect::Close, output: Process::Redirect::Close, error: Process::Redirect::Close)
       log = nil
       deadline = Time.instant + 3.seconds

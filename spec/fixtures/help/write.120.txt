@@ -23,6 +23,9 @@ Flags:
                                             ($CONCHULA_WRITE_MOUSE)
       --[no-]strip-ansi                     Strip ANSI sequences when reading from STDIN ($CONCHULA_WRITE_STRIP_ANSI)
 
+Key Flags
+  --map=KEY=KEYS    Press KEYS in place of KEY; empty KEYS ignore it ($CONCHULA_MAP)
+
 Style Flags
   --base.foreground=""                   Foreground Color ($CONCHULA_WRITE_BASE_FOREGROUND)
   --base.background=""                   Background Color ($CONCHULA_WRITE_BASE_BACKGROUND)

@@ -33,7 +33,9 @@ module Conchula::Commands
         tty: err_tty, out_tty: out_tty,
         padding: CLI.spacing(v.string("padding")))
       begin
-        TUI::Program.new(model, timeout: v.duration("timeout"), input: false).run
+        # Keys reach the spinner only to be mapped; without a map, ctrl+c stays a signal and typing stays for the shell.
+        TUI::Program.new(model, timeout: v.duration("timeout"), input: !Conchula.context.key_map.empty?,
+          self_ending: true).run
       rescue ex : Aborted | TimedOut
         result.process.try { |p| p.signal(Signal::INT) rescue nil }
         raise ex

@@ -19,6 +19,9 @@ Flags:
   -a, --align="left"          Alignment of spinner with regard to the title ($CONCHULA_SPIN_ALIGN)
       --timeout=0s            Timeout until spin command aborts ($CONCHULA_SPIN_TIMEOUT)
 
+Key Flags
+  --map=KEY=KEYS    Press KEYS in place of KEY; empty KEYS ignore it ($CONCHULA_MAP)
+
 Style Flags
   --spinner.foreground="212"    Foreground Color ($CONCHULA_SPIN_SPINNER_FOREGROUND)
   --spinner.background=""       Background Color ($CONCHULA_SPIN_SPINNER_BACKGROUND)

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.21.0] - 2026-12-24
+
+### Added
+
+- add per-run key maps
+
 ## [0.20.0] - 2026-12-24
 
 ### Breaking

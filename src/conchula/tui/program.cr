@@ -202,6 +202,7 @@ module Conchula::TUI
     def initialize(@model : Model, *, @timeout : Time::Span = Time::Span.zero, @output : IO::FileDescriptor = STDERR,
                    @alt_screen : Bool = false, @input : Bool = true, @mouse : Bool = false, @drag : Bool = false,
                    @self_ending : Bool = false)
+      @model = Conchula.context.key_map.wrap(@model)
     end
 
     # Sends *msg* to the model from another fiber.

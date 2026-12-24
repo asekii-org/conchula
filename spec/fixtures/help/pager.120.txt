@@ -14,6 +14,9 @@ Flags:
       --code-blocks="wrap"    How code lines wider than the pager show while wrapping ($CONCHULA_PAGER_CODE_BLOCKS)
       --timeout=0s            Timeout until command exits ($CONCHULA_PAGER_TIMEOUT)
 
+Key Flags
+  --map=KEY=KEYS    Press KEYS in place of KEY; empty KEYS ignore it ($CONCHULA_MAP)
+
 Style Flags
   --foreground=""                       Foreground Color ($CONCHULA_PAGER_FOREGROUND)
   --background=""                       Background Color ($CONCHULA_PAGER_BACKGROUND)

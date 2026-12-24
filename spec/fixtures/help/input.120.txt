@@ -19,6 +19,9 @@ Flags:
       --mouse                              Place the cursor with a click ($CONCHULA_INPUT_MOUSE)
       --[no-]strip-ansi                    Strip ANSI sequences when reading from STDIN ($CONCHULA_INPUT_STRIP_ANSI)
 
+Key Flags
+  --map=KEY=KEYS    Press KEYS in place of KEY; empty KEYS ignore it ($CONCHULA_MAP)
+
 Style Flags
   --prompt.foreground=""            Foreground Color ($CONCHULA_INPUT_PROMPT_FOREGROUND)
   --prompt.background=""            Background Color ($CONCHULA_INPUT_PROMPT_BACKGROUND)
