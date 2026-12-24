@@ -1,0 +1,35 @@
+Usage: conchula status [flags]
+
+Print the directory, branch, exit code and duration for a prompt
+
+Flags:
+  -h, --help               Show context-sensitive help.
+  -v, --version            Print the version number
+
+      --directory=""       Directory to show instead of the current one
+      --exit-code=0        Exit code of the last command, shown unless it is 0
+      --duration=0s        How long the last command took
+      --min-duration=1s    Shortest duration to show
+                           ($CONCHULA_STATUS_MIN_DURATION)
+      --width=0            Width to fill, 0 for as short as possible
+                           ($CONCHULA_STATUS_WIDTH)
+      --shell="none"       Shell whose prompt shows the line
+                           ($CONCHULA_STATUS_SHELL)
+
+Style Flags
+  --directory.foreground="6"     Foreground Color
+                                 ($CONCHULA_STATUS_DIRECTORY_FOREGROUND)
+  --directory.background=""      Background Color
+                                 ($CONCHULA_STATUS_DIRECTORY_BACKGROUND)
+  --branch.foreground="5"        Foreground Color
+                                 ($CONCHULA_STATUS_BRANCH_FOREGROUND)
+  --branch.background=""         Background Color
+                                 ($CONCHULA_STATUS_BRANCH_BACKGROUND)
+  --exit-code.foreground="1"     Foreground Color
+                                 ($CONCHULA_STATUS_EXIT_CODE_FOREGROUND)
+  --exit-code.background=""      Background Color
+                                 ($CONCHULA_STATUS_EXIT_CODE_BACKGROUND)
+  --duration.foreground="241"    Foreground Color
+                                 ($CONCHULA_STATUS_DURATION_FOREGROUND)
+  --duration.background=""       Background Color
+                                 ($CONCHULA_STATUS_DURATION_BACKGROUND)

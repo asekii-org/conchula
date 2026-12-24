@@ -67,6 +67,11 @@ module Conchula::TUI
     end
 
     # :nodoc:
+    def with(value : Float64) : Size
+      Size.new(@kind, value, min: @min, max: @max)
+    end
+
+    # :nodoc:
     def limit(length : Int32) : Int32
       if m = @max
         length = Math.min(length, m)
@@ -187,6 +192,8 @@ module Conchula::TUI
     property gap : Int32?
     # The blank cells around the children, inside the `#frame`: top, right, bottom, left.
     property padding : {Int32, Int32, Int32, Int32}
+    # Whether the user may move the dividers between the children.
+    property? resizable = true
 
     def initialize(@axis : Axis, children : Array(Node), size : Size = Size.fill, *, @frame : Border = Border::NONE,
                    @gap : Int32? = nil, @padding : {Int32, Int32, Int32, Int32} = {0, 0, 0, 0})
@@ -328,6 +335,7 @@ module Conchula::TUI
   # o tab / O         focus the next / previous pane
   # n p               show the next / previous tab of a stack
   # f / F             fold the focused pane to its title row / unfold every pane
+  # H J K L           move the divider beside the focused pane in that direction
   # z                 zoom the focused pane to the whole screen and back
   # x                 close the focused pane
   # ctrl+space        send ctrl+space to the focused pane
@@ -337,6 +345,13 @@ module Conchula::TUI
 
     # The room a folded node takes in its column.
     private TITLE_ROW = Size.cells(1, min: 1, max: 1)
+
+    # How far one key press moves a divider.
+    private COLUMN_STEP = 4
+    private ROW_STEP    = 2
+
+    # A divider held by the pointer, *offset* cells past the length of *before*.
+    private record Drag, split : Split, before : Node, after : Node, offset : Int32
 
     enum Command
       Left
@@ -349,6 +364,10 @@ module Conchula::TUI
       PreviousTab
       Fold
       UnfoldAll
+      MoveLeft
+      MoveDown
+      MoveUp
+      MoveRight
       Zoom
       Close
       SendPrefix
@@ -359,6 +378,7 @@ module Conchula::TUI
       "k" => Command::Up, "up" => Command::Up, "l" => Command::Right, "right" => Command::Right,
       "o" => Command::Next, "tab" => Command::Next, "O" => Command::Previous, "shift+tab" => Command::Previous,
       "n" => Command::NextTab, "p" => Command::PreviousTab, "f" => Command::Fold, "F" => Command::UnfoldAll,
+      "H" => Command::MoveLeft, "J" => Command::MoveDown, "K" => Command::MoveUp, "L" => Command::MoveRight,
       "z" => Command::Zoom, "x" => Command::Close,
       PREFIX => Command::SendPrefix,
     }
@@ -378,6 +398,7 @@ module Conchula::TUI
     @visible = [] of Leaf
     @sizes = {} of Int32 => {Int32, Int32}
     @capture : Leaf? = nil
+    @drag : Drag? = nil
     @on_quit : Proc(Leaf, Bool, Cmd?)? = nil
     @next_id = 0
 
@@ -631,6 +652,14 @@ module Conchula::TUI
         fold(focused)
       in .unfold_all?
         unfold_all
+      in .move_left?
+        push(focused, Axis::Row, -COLUMN_STEP)
+      in .move_down?
+        push(focused, Axis::Column, ROW_STEP)
+      in .move_up?
+        push(focused, Axis::Column, -ROW_STEP)
+      in .move_right?
+        push(focused, Axis::Row, COLUMN_STEP)
       in .zoom?
         self.zoomed = !@zoomed
       in .close?
@@ -692,10 +721,14 @@ module Conchula::TUI
         @capture = nil if msg.release?
         return deliver(leaf, local(msg, leaf))
       end
+      if drag = @drag
+        return drag(drag, msg)
+      end
       leaf = @visible.find(&.rect.contains?(msg.x, msg.y))
       unless leaf
-        return title_click(msg) if !msg.release? && !msg.motion? && !msg.wheel?
-        return nil
+        return nil if msg.release? || msg.motion? || msg.wheel?
+        return nil if msg.button.left? && grab(msg)
+        return title_click(msg)
       end
       return nil if msg.motion?
       cmds = [] of Cmd?
@@ -705,6 +738,129 @@ module Conchula::TUI
       end
       cmds << deliver(leaf, local(msg, leaf))
       TUI.batch(cmds)
+    end
+
+    # Moves the divider after *leaf*, or the one before it when it is last, in
+    # the nearest split along *axis* that has one.
+    private def push(leaf : Leaf, axis : Axis, step : Int32) : Cmd?
+      return nil if @zoomed
+      node : Node = leaf
+      while parent = node.parent
+        if parent.is_a?(Split) && parent.axis == axis && parent.resizable?
+          index = parent.children.index!(node)
+          if after = open_after(parent, index)
+            return slide(parent, node, after, span(parent, node) + step)
+          elsif before = open_before(parent, index)
+            return slide(parent, before, node, span(parent, before) + step)
+          end
+        end
+        node = parent
+      end
+      nil
+    end
+
+    private def open_after(split : Split, index : Int32) : Node?
+      split.children.each_with_index { |child, i| return child if i > index && !child.folded? }
+      nil
+    end
+
+    private def open_before(split : Split, index : Int32) : Node?
+      split.children[0, index].reverse_each { |child| return child unless child.folded? }
+      nil
+    end
+
+    private def span(split : Split, node : Node) : Int32
+      split.axis.row? ? node.rect.width : node.rect.height
+    end
+
+    # Gives *before* the length *length* and its neighbour *after* the rest of
+    # what the two have, within their limits. Every size keeps its kind.
+    private def slide(split : Split, before : Node, after : Node, length : Int32) : Cmd?
+      both = span(split, before) + span(split, after)
+      low = Math.max(Math.max(before.size.min, 1), both - (after.size.max || both))
+      high = Math.min(both - Math.max(after.size.min, 1), before.size.max || both)
+      return nil if low > high
+      length = length.clamp(low, high)
+      return nil if length == span(split, before)
+
+      weigh(split, before, after) if before.size.kind.fill? || after.size.kind.fill?
+      resize_child(split, before, length)
+      resize_child(split, after, both - length)
+      relayout
+    end
+
+    # Makes the lengths of the open fills of *split* their weights, and scales
+    # the folded ones along, so that they unfold to their share.
+    private def weigh(split : Split, before : Node, after : Node) : Nil
+      fills = split.children.select(&.size.kind.fill?)
+      open = fills.reject(&.folded?)
+      weights = open.sum(&.size.value)
+      return unless weights > 0
+      scale = open.sum { |node| span(split, node) } / weights
+      fills.each do |node|
+        node.size = node.size.with(node.folded? ? node.size.value * scale : span(split, node).to_f)
+      end
+    end
+
+    private def resize_child(split : Split, node : Node, length : Int32) : Nil
+      if node.size.kind.ratio?
+        content = split.content
+        room = (split.axis.row? ? content.width : content.height) - split.separator * (split.children.size - 1)
+        share = length / room
+        # The layout rounds down.
+        while (room * share).floor < length
+          share = share.next_float
+        end
+        node.size = node.size.with(share)
+      else
+        node.size = node.size.with(length.to_f)
+      end
+    end
+
+    # Holds the divider under the pointer. Returns whether there is one.
+    private def grab(msg : MouseMsg) : Bool
+      return false if @zoomed
+      return false unless (root = @root) && (found = divider_at(root, msg.x, msg.y))
+      split, before, after = found
+      @drag = Drag.new(split, before, after, along(split, msg) - span(split, before))
+      true
+    end
+
+    private def drag(drag : Drag, msg : MouseMsg) : Cmd?
+      split = drag.split
+      held = !@zoomed && {drag.before, drag.after}.all? { |node| !node.folded? && split.children.includes?(node) }
+      @drag = nil if msg.release? || !held
+      return nil if !held || msg.wheel?
+      slide(split, drag.before, drag.after, along(split, msg) - drag.offset)
+    end
+
+    private def along(split : Split, msg : MouseMsg) : Int32
+      split.axis.row? ? msg.x : msg.y
+    end
+
+    # Returns the split whose divider is at *x*, *y*, and the open children on
+    # both sides of it.
+    private def divider_at(node : Node, x : Int32, y : Int32) : {Split, Node, Node}?
+      case node
+      when Stack
+        node.children[node.active]?.try { |child| divider_at(child, x, y) }
+      when Split
+        row = node.axis.row?
+        at = row ? x : y
+        node.children.each_with_index do |child, i|
+          if child.rect.contains?(x, y)
+            return child.folded? ? nil : divider_at(child, x, y)
+          end
+          next if i == node.children.size - 1
+          start = row ? child.rect.right : child.rect.bottom
+          next unless start <= at < start + node.separator && node.inside.contains?(x, y)
+          return nil unless node.resizable?
+          before = child.folded? ? open_before(node, i) : child
+          after = open_after(node, i)
+          return before && after ? {node, before, after} : nil
+        end
+        nil
+      end
     end
 
     private def local(msg : MouseMsg, leaf : Leaf) : MouseMsg

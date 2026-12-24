@@ -14,7 +14,7 @@ export CONCHULA_CONFIRM_MOUSE=true   # for every confirm in a script
 | `choose`, `filter`, `table` | a click picks the option and submits, the wheel moves the highlight |
 | `file` | a click on a file picks it and submits, a click on a folder opens it, or picks it with `--directory`; the wheel moves the highlight |
 | `choose`, `filter` with several answers | a click marks the option, enter submits |
-| `confirm` | a click on a button answers |
+| `confirm` | a click on a button answers; the button under the pointer lights up |
 | `input`, `filter` | a click in the text places the cursor |
 | `write` | a click places the cursor, a drag selects and copies, the wheel scrolls |
 

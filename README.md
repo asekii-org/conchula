@@ -38,6 +38,7 @@ Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard a
 | `session run\|start\|stop` | Show the conchula commands of a script in panes, beside its output |
 | `shell` | Run commands from a prompt line with their output in a pager |
 | `spin` | Display spinner while running a command |
+| `status` | Print the directory, branch, exit code and duration for a prompt |
 | `term` | Run a program on a terminal in conchula's screen or a session pane (`conchula term -- htop`) |
 | `style` | Apply coloring, borders, spacing to text |
 | `table` | Render a table of data |
@@ -76,7 +77,7 @@ conchula session stop
 ```
 
 - A layout nests `row(…)`, `column(…)`, `stack(…)` (tabs, or title rows with `titles=rows`) and `box(…)` (a border) around pane names, with options such as `gap=1`, `padding=1` and `title="Deploy"` after them. A size after `:` is a cell count, a percentage, or `Nfr` for a weighted share of the rest; `:20..60` after it limits the size in cells. A pane named by `CONCHULA_PANE` but missing from the layout opens beside the focused pane and closes when its command ends; two commands for one pane take turns.
-- `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` or arrows move focus, `o` cycles, `z` zooms, `f` folds a pane of a column to its title and `F` unfolds all, `x` closes, `n`/`p` switch tabs. A click on a title opens its pane; a click focuses a pane and reaches the prompt in it, which needs no `--mouse` there.
+- `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` or arrows move focus, `o` cycles, `z` zooms, `f` folds a pane of a column to its title and `F` unfolds all, `x` closes, `n`/`p` switch tabs, `H`/`J`/`K`/`L` move the divider beside the pane. A drag moves a divider too. A click on a title opens its pane; a click focuses a pane and reaches the prompt in it, which needs no `--mouse` there.
 - ctrl+c aborts the conchula command of the focused pane (status 130), or interrupts the script when the pane runs none. A session started with `start` ends with `stop` or with the shell that started it.
 - A command that only draws, such as `spin`, leaves the focus where it is. The log terminal takes the log pane's size.
 - Inside a session, `conchula` sends its arguments, pane, working directory, environment and its stdin, stdout and stderr over the session socket, and the server runs the command in a pane; `conchula` exits with its status. Calling `conchula-service` directly skips the session.
@@ -86,7 +87,7 @@ conchula session stop
 
 ### Shell
 
-`conchula shell` runs each command line from a prompt in `$SHELL` on a pseudo-terminal and shows it as a block in a pager above the prompt, in one box (`--border`, `rounded` by default; `none` drops it) whose top edge shows the working directory and whose bottom edge the keys.
+`conchula shell` runs each command line from a prompt in `$SHELL` on a pseudo-terminal and shows it as a block in a pager above the prompt, in one box (`--border`, `rounded` by default; `none` drops it) whose top edge shows the working directory, the git branch and how the last command went, and whose bottom edge the keys.
 
 - **Blocks.** A header shows ✓, ✗ or ⋯ (running), `#n`, the exit code or signal, how long it took and the command; the output follows, colours kept. Output longer than `--block-height` lines (15, `0` for no box) sits in a box that shows its end and scrolls. `--fold auto` (the default) boxes output but shows a failed command's whole, `all` boxes every block and `none` none.
 - **Prompt.** It grows to `--max-lines` lines (10). Enter runs the text, or goes on to a new line while it reads as unfinished (a trailing `\`, `|` or `&&`, an open quote, bracket, `if`, loop, `case`, `{` or heredoc); enter on an empty last line runs it as it is. shift+enter, alt+enter or ctrl+j adds a line, alt+shift+w toggles wrapping, shift with the arrows, home or end (and alt+shift for words) selects, as do a drag, a double click and a triple click, `up`/`down` on the first or last line walk the history in `$XDG_STATE_HOME/conchula/shell_history`, and ctrl+r brings back the latest entry holding the text typed so far (again for older ones, esc for the text). alt+up/alt+down and shift+pgup/shift+pgdown move through the output, ctrl+o folds the last block, ctrl+c interrupts the running command, and ctrl+d on an empty prompt quits.
@@ -95,6 +96,7 @@ conchula session stop
 - **State.** sh, bash, zsh and fish read their startup files once, when the prompt opens, and the directory, variables, aliases and functions a line sets are there for the next. Other shells keep only what `cd`, `export` and `unset` change on a line of their own. `clear` empties the output, and `exit` on its own leaves.
 - **Completion.** `tab` completes commands, files and variables as the shell would write them, and the hint line lists the candidates when there are several.
 - **Full screen.** A program that takes over the terminal, such as an editor, `top` or the pager of `git log`, moves to a terminal in place of the output by itself and comes back when it ends. A line starting with `!` starts there; its block keeps the text the terminal showed last. `ctrl+space j` moves to the prompt while it runs and `ctrl+space k` back.
+- **Size.** Drag the line above the prompt, or press `ctrl+space` then `K` or `J`, to make the prompt taller or smaller.
 - **Limits.** A block keeps colours, `\r` progress lines and backspaces; output that moves the cursor needs a `!` line.
 
 ### Examples
@@ -124,7 +126,7 @@ shell, pager and editor.
 - `edit` edits a file full screen with Kakoune's keys, in normal and insert mode. `ctrl+s` saves, `ctrl+q` quits, `ctrl+c` aborts and `f1` lists every key. A file that does not exist is created by the first save.
 - `edit` asks before quitting with unsaved changes, and before saving over a file another program changed: `o` overwrites it, `r` takes the text on disk, which `u` undoes, and esc goes back. It has no `--timeout`, since that would drop unsaved text.
 - `choose` and `filter` take `--quiet-empty` (`CONCHULA_CHOOSE_QUIET_EMPTY`, `CONCHULA_FILTER_QUIET_EMPTY`): leaving without a choice exits 1 without the "nothing selected" message.
-- `choose`, `confirm`, `file`, `filter`, `input`, `table` and `write` take `--mouse` (`CONCHULA_CHOOSE_MOUSE` and so on). A click on an option or button answers right away, or marks the option when several are allowed; in `file` a click on a folder opens it, or picks it with `--directory`; a click in a text field places the cursor, and the wheel moves through lists and scrolls `write`. It is off by default, since the terminal's own selection and scrolling then need shift in most terminals.
+- `choose`, `confirm`, `file`, `filter`, `input`, `table` and `write` take `--mouse` (`CONCHULA_CHOOSE_MOUSE` and so on). A click on an option or button answers right away, or marks the option when several are allowed; the button under the pointer lights up; in `file` a click on a folder opens it, or picks it with `--directory`; a click in a text field places the cursor, and the wheel moves through lists and scrolls `write`. It is off by default, since the terminal's own selection and scrolling then need shift in most terminals.
 - `write` and the shell prompt select text: shift with an arrow, home or end extends the selection (alt+shift or ctrl+shift by words, ctrl+shift+home/end to either end), alt+w copies it, ctrl+x cuts it, and typing, a paste, backspace or delete replace it. In the shell prompt, and in `write` with `--mouse`, the mouse selects too and letting go copies.
 - `write` and the shell prompt undo with ctrl+z (or ctrl+_ or ctrl+/) and redo with ctrl+y (or alt+z). Typing undoes a word at a time, and in `write` so does what the external editor changed, as one step.
 - The terminals of `shell`, `session` and `term` run on [tesserula](https://github.com/asekii-org/tesserula)'s emulator and [xpty](https://github.com/shpeckman/xpty)'s pseudo-terminals.

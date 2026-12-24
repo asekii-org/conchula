@@ -23,8 +23,8 @@ module Conchula::TUI
     end
   end
 
-  # A mouse button press or release, a wheel turn, or a move with a button held, at a cell counted from 0; sent
-  # when the program tracks the mouse.
+  # A mouse button press or release, a wheel turn, or a move, at a cell counted from 0; sent when the program
+  # tracks the mouse.
   class MouseMsg < Msg
     enum Button
       None
@@ -44,7 +44,7 @@ module Conchula::TUI
     getter? shift : Bool
     getter? alt : Bool
     getter? ctrl : Bool
-    # Whether the pointer moved with `#button` held, reported only when the program tracks drags.
+    # Whether the pointer moved, with `#button` held if the program tracks drags, or with none if it tracks hovering.
     getter? motion : Bool
 
     def initialize(@button : Button, @x : Int32, @y : Int32, *, @release = false, @shift = false, @alt = false,
@@ -196,12 +196,16 @@ module Conchula::TUI
     MOUSE_OFF = "\e[?1006l\e[?1000l"
     DRAG_ON   = "\e[?1002h\e[?1006h"
     DRAG_OFF  = "\e[?1006l\e[?1002l"
+    # A terminal without mode 1003 stays at presses.
+    HOVER_ON  = "\e[?1000h\e[?1003h\e[?1006h"
+    HOVER_OFF = "\e[?1006l\e[?1003l\e[?1000l"
 
-    # *mouse* reports button presses and the wheel as `MouseMsg`, and *drag* adds moves with a button held; the
-    # terminal then selects text only with shift held.
+    # *mouse* reports button presses and the wheel as `MouseMsg`, *drag* adds moves with a button held and *hover*
+    # all moves; both need *mouse*. The terminal then selects text only with shift held. A session's pane reports
+    # no hovering.
     def initialize(@model : Model, *, @timeout : Time::Span = Time::Span.zero, @output : IO::FileDescriptor = STDERR,
                    @alt_screen : Bool = false, @input : Bool = true, @mouse : Bool = false, @drag : Bool = false,
-                   @self_ending : Bool = false)
+                   @hover : Bool = false, @self_ending : Bool = false)
       @model = Conchula.context.key_map.wrap(@model)
     end
 
@@ -272,7 +276,14 @@ module Conchula::TUI
 
     private def report_mouse(on : Bool) : Nil
       return unless @mouse && @tty
-      @output << (on ? (@drag ? DRAG_ON : MOUSE_ON) : (@drag ? DRAG_OFF : MOUSE_OFF))
+      start, stop = if @hover
+                      {HOVER_ON, HOVER_OFF}
+                    elsif @drag
+                      {DRAG_ON, DRAG_OFF}
+                    else
+                      {MOUSE_ON, MOUSE_OFF}
+                    end
+      @output << (on ? start : stop)
       @output.flush
     end
 

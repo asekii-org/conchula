@@ -271,6 +271,23 @@ complete -c conchula -f -n '__fish_seen_subcommand_from spin' -xa 'left right' -
 complete -c conchula -f -n '__fish_seen_subcommand_from spin' -x -l timeout -d "Timeout until spin command aborts"
 complete -c conchula -f -n '__fish_seen_subcommand_from spin' -x -l padding -d "Padding"
 
+# status
+complete -c conchula -f -n '__fish_use_subcommand' -a status -d 'Print the directory, branch, exit code and duration for a prompt'
+complete -c conchula -f -n '__fish_seen_subcommand_from status' -x -l directory -d "Directory to show instead of the current one"
+complete -c conchula -f -n '__fish_seen_subcommand_from status' -x -l exit-code -d "Exit code of the last command, shown unless it is 0"
+complete -c conchula -f -n '__fish_seen_subcommand_from status' -x -l duration -d "How long the last command took"
+complete -c conchula -f -n '__fish_seen_subcommand_from status' -x -l min-duration -d "Shortest duration to show"
+complete -c conchula -f -n '__fish_seen_subcommand_from status' -x -l width -d "Width to fill, 0 for as short as possible"
+complete -c conchula -f -n '__fish_seen_subcommand_from status' -xa 'none zsh bash fish' -l shell -d "Shell whose prompt shows the line"
+complete -c conchula -f -n '__fish_seen_subcommand_from status' -x -l directory.foreground -d "Foreground Color"
+complete -c conchula -f -n '__fish_seen_subcommand_from status' -x -l directory.background -d "Background Color"
+complete -c conchula -f -n '__fish_seen_subcommand_from status' -x -l branch.foreground -d "Foreground Color"
+complete -c conchula -f -n '__fish_seen_subcommand_from status' -x -l branch.background -d "Background Color"
+complete -c conchula -f -n '__fish_seen_subcommand_from status' -x -l exit-code.foreground -d "Foreground Color"
+complete -c conchula -f -n '__fish_seen_subcommand_from status' -x -l exit-code.background -d "Background Color"
+complete -c conchula -f -n '__fish_seen_subcommand_from status' -x -l duration.foreground -d "Foreground Color"
+complete -c conchula -f -n '__fish_seen_subcommand_from status' -x -l duration.background -d "Background Color"
+
 # style
 complete -c conchula -f -n '__fish_use_subcommand' -a style -d 'Apply coloring, borders, spacing to text'
 complete -c conchula -f -n '__fish_seen_subcommand_from style' -l trim -d "Trim whitespaces on every input line"

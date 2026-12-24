@@ -314,6 +314,25 @@ _conchula_spin() {
         "--padding=[Padding]:padding:"
 }
 
+_conchula_status() {
+    _arguments -C \
+        "--directory=[Directory to show instead of the current one]:directory to show instead of the current one:" \
+        "--exit-code=[Exit code of the last command, shown unless it is 0]:exit code of the last command, shown unless it is 0:" \
+        "--duration=[How long the last command took]:how long the last command took:" \
+        "--min-duration=[Shortest duration to show]:shortest duration to show:" \
+        "--width=[Width to fill, 0 for as short as possible]:width to fill, 0 for as short as possible:" \
+        "--shell=[Shell whose prompt shows the line]:shell whose prompt shows the line:(none zsh bash fish)" \
+        "--directory.foreground=[Foreground Color]:foreground color:" \
+        "--directory.background=[Background Color]:background color:" \
+        "--branch.foreground=[Foreground Color]:foreground color:" \
+        "--branch.background=[Background Color]:background color:" \
+        "--exit-code.foreground=[Foreground Color]:foreground color:" \
+        "--exit-code.background=[Background Color]:background color:" \
+        "--duration.foreground=[Foreground Color]:foreground color:" \
+        "--duration.background=[Background Color]:background color:" \
+
+}
+
 _conchula_style() {
     _arguments -C \
         "--trim[Trim whitespaces on every input line]" \
@@ -457,6 +476,7 @@ _conchula() {
                 "shell[Run commands from a prompt line with their output in a pager]" \
                 "term[Run a program on a terminal in conchula's screen or a session pane]" \
                 "spin[Display spinner while running a command]" \
+                "status[Print the directory, branch, exit code and duration for a prompt]" \
                 "style[Apply coloring, borders, spacing to text]" \
                 "table[Render a table of data]" \
                 "write[Prompt for long-form text]" \
@@ -503,6 +523,9 @@ _conchula() {
                     ;;
                 spin)
                     _conchula_spin
+                    ;;
+                status)
+                    _conchula_status
                     ;;
                 style)
                     _conchula_style

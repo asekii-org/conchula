@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.22.0] - 2026-12-24
+
+### Added
+
+- shell: keep shell state, open full-screen programs, complete
+- resize panes, add buttons with hover and a status line
+
 ## [0.21.1] - 2026-12-24
 
 ### Fixed

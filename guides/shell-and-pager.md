@@ -56,6 +56,69 @@ History is kept in `$XDG_STATE_HOME/conchula/shell_history` (`~/.local/state` by
 
 `CONCHULA_SHELL_*` variables set the defaults, for example `CONCHULA_SHELL_FOLD=none`.
 
+The top edge of the box shows the directory and the git branch on the left, and on the right the exit code of the last
+command unless it was 0 and its duration from one second on. With `--border none` they are at the end of the line of keys.
+Drag the line above the prompt, or press `ctrl+space` then `K` or `J`, to resize the prompt.
+
+## conchula status
+
+Prints the same line for the prompt of your own shell:
+
+```sh
+conchula status
+conchula status --width 80 --exit-code 1 --duration 2s
+```
+
+`--width` puts the exit code and the duration at the right edge. When the line is too narrow, a long directory is
+shortened first, then the duration is dropped, then the branch.
+`--min-duration` sets how long a command takes before its duration is shown. `--shell` marks the colors the way the shell
+needs to measure its prompt, so always give it inside a prompt. The `--directory.*`, `--branch.*`, `--exit-code.*` and
+`--duration.*` flags set the styles.
+
+In `~/.zshrc`:
+
+```zsh
+zmodload zsh/datetime
+setopt prompt_subst
+_status_begin() { _status_start=$EPOCHREALTIME }
+_status_show() {
+  local code=$? ms=0
+  [[ -n $_status_start ]] && (( ms = (EPOCHREALTIME - _status_start) * 1000 ))
+  _status_start=
+  _status=$(conchula status --shell zsh --width $COLUMNS --exit-code $code --duration ${ms%.*}ms)
+}
+preexec_functions+=(_status_begin)
+precmd_functions+=(_status_show)
+PROMPT='${_status}'$'\n''%# '
+```
+
+In `~/.bashrc` (bash 5 or later):
+
+```bash
+_status_show() {
+  local code=$? ms=0
+  [[ $_status_start ]] && ms=$(( (${EPOCHREALTIME/[.,]/} - _status_start) / 1000 ))
+  _status_start=
+  _status=$(conchula status --shell bash --width "${COLUMNS:-0}" --exit-code "$code" --duration "${ms}ms")
+}
+PS0='${_status_none[_status_start=${EPOCHREALTIME/[.,]/}]}'
+PROMPT_COMMAND="_status_show${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
+PS1='${_status}\n\$ '
+```
+
+In `~/.config/fish/config.fish`:
+
+```fish
+function fish_prompt
+    set -l code $status
+    conchula status --shell fish --width $COLUMNS --exit-code $code --duration "$CMD_DURATION"ms
+    echo
+    echo -n '> '
+end
+```
+
+Keep the single quotes around `${_status}`: a branch name is then only shown, never run.
+
 ## conchula pager
 
 ```sh

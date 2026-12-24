@@ -23,5 +23,5 @@ they run in turn with the conchula from `bin/` first on `PATH`. [`run.sh`](run.s
 | [`multiplexer.sh`](multiplexer.sh) | a small terminal multiplexer: shells side by side and in a tab, and new splits opened from any shell |
 | [`editor.cr`](editor.cr) | the `Widgets::Editor` widget in a Crystal program: `crystal run examples/editor.cr -- FILE` |
 
-In a session, `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` move the focus, `z` zooms, `f` folds, `o` cycles. ctrl+c aborts
+In a session, `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` move the focus, `z` zooms, `f` folds, `o` cycles, `H`/`J`/`K`/`L` resize. ctrl+c aborts
 the focused pane's command.

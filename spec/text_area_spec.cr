@@ -237,3 +237,15 @@ describe "Conchula::Widgets::TextArea undo" do
     a.value.should eq "b"
   end
 end
+
+describe "Conchula::Widgets::TextArea#prompt_past_end?" do
+  it "leaves the prompt out of rows past the text" do
+    a = area("one")
+    Conchula::Ansi.strip(a.view).lines.map(&.rstrip).should eq ["> one", ">", ">", ">"]
+    a.prompt_past_end = false
+    Conchula::Ansi.strip(a.view).lines.map(&.rstrip).should eq ["> one", "", "", ""]
+    a.value = ""
+    a.placeholder = "type"
+    Conchula::Ansi.strip(a.view).lines.map(&.rstrip).should eq ["> type", "", "", ""]
+  end
+end
