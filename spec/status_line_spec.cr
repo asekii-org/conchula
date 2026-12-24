@@ -73,6 +73,14 @@ describe Conchula::Widgets::StatusLine do
     line.view(8).should eq "a ──── z"
     line.view(4).should eq "a  z"
   end
+
+  it "runs the fill up to round ends and keeps a space from other text" do
+    pill = ->(text : String) { Segment.new(text, pill: true) }
+    line = StatusLine.new(left: [pill.call("a"), pill.call("b")], right: [seg("x"), pill.call("z")], fill: "─")
+    Conchula::Ansi.strip(line.view(16)).should eq "\u{e0b6}a\u{e0b4}─\u{e0b6}b\u{e0b4}─── x \u{e0b6}z\u{e0b4}"
+    line.right = [pill.call("z")]
+    Conchula::Ansi.strip(line.view(12)).should eq "\u{e0b6}a\u{e0b4}─\u{e0b6}b\u{e0b4}──\u{e0b6}z\u{e0b4}"
+  end
 end
 
 describe Conchula::Commands::StatusCommand do
@@ -126,5 +134,33 @@ describe Conchula::Commands::StatusCommand do
     Status.escape(text, "zsh").should eq "%{\e[1m\e[36m%}50%%%{\e[0m%}"
     Status.escape(text, "bash").should eq "\u0001\e[1m\e[36m\u000250%\u0001\e[0m\u0002"
     Status.escape(text, "fish").should eq text
+  end
+
+  it "gives the directory and the branch round ends only when asked to" do
+    plain = Status.line("/x", "main", 2, 3.seconds).view(60)
+    plain.should_not contain "\u{e0b6}"
+    round = Conchula::Ansi.strip(Status.line("/x", "main", 2, 3.seconds, pills: true).view(60))
+    round.should start_with "\u{e0b6}/x\u{e0b4} \u{e0b6}main\u{e0b4} "
+    round.count('\u{e0b6}').should eq 2
+    round.should contain "exit 2"
+  end
+
+  it "cuts a segment inside its round ends" do
+    line = StatusLine.new(left: [Segment.new("a long branch", pill: true)])
+    Conchula::Ansi.strip(line.view(8)).should eq "\u{e0b6}a lon…\u{e0b4}"
+    (0..20).each { |width| Conchula::Ansi.width(line.view(width)).should be <= width }
+  end
+end
+
+describe Conchula::Style do
+  it "fills a pill with its background, else with its foreground" do
+    filled = Conchula::Style.new.foreground("0").background("212").pill("a")
+    Conchula::Ansi.strip(filled).should eq "\u{e0b6}a\u{e0b4}"
+    filled.should_not contain "\e[7m"
+    Conchula::Ansi.strip(Conchula::Style.new.foreground("212").pill("a")).should eq "\u{e0b6}a\u{e0b4}"
+  end
+
+  it "draws no pill around nothing" do
+    Conchula::Style.new.foreground("212").pill("").should eq ""
   end
 end

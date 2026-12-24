@@ -39,6 +39,7 @@ module Conchula::Commands::Shell
     def initialize(shell : Model)
       @shells = [shell]
       @panes = TUI::Panes.new(TUI.pane("shell 1", shell))
+      @panes.touching = shell.framed?
     end
 
     def init : TUI::Cmd?

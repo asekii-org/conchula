@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.24.0] - 2026-12-24
+
+### Added
+
+- draw pane titles with rounded ends and join split frames
+
 ## [0.23.0] - 2026-12-24
 
 ### Added

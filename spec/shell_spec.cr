@@ -10,10 +10,11 @@ Spec.after_each do
   MODELS.clear
 end
 
-private def shell_model(fold : Shell::FoldPolicy = Shell::FoldPolicy::Auto, history_path : String? = nil) : Shell::Model
+private def shell_model(fold : Shell::FoldPolicy = Shell::FoldPolicy::Auto, history_path : String? = nil,
+                        border : Conchula::Border = Conchula::Border::NONE) : Shell::Model
   model = Shell::Model.new(shell: "/bin/sh", prompt: "> ", prompt_style: Conchula::Style.new, placeholder: "",
     command_style: Conchula::Style.new, status_style: Conchula::Style.new, history_path: history_path, scrollback: 100,
-    match_style: Conchula::Style.new, match_highlight_style: Conchula::Style.new, block_height: 3, fold: fold)
+    match_style: Conchula::Style.new, match_highlight_style: Conchula::Style.new, block_height: 3, fold: fold, border: border)
   model.update(Conchula::TUI::ResizeMsg.new(60, 20))
   MODELS << model
   model
@@ -682,8 +683,8 @@ describe "Conchula::Commands::Shell::Model tab" do
   end
 end
 
-private def splits(&) : Nil
-  splits = Shell::Splits.new(shell_model)
+private def splits(border : Conchula::Border = Conchula::Border::NONE, &) : Nil
+  splits = Shell::Splits.new(shell_model(border: border))
   splits.init
   splits.update(Conchula::TUI::ResizeMsg.new(100, 30))
   begin
@@ -812,6 +813,22 @@ describe Conchula::Commands::Shell::Splits do
       Drive.click(s, 5, 5)
       Drive.press(s, "v")
       s.panes.leaves.size.should eq 1
+    end
+  end
+
+  it "puts framed shells against each other and keeps a line between plain ones" do
+    splits(Conchula::Border::ROUNDED) do |s|
+      prefixed(s, "v")
+      top = Conchula::Ansi.strip(s.view).split('\n')[0]
+      top.should contain "╮╭"
+      top.should contain "╭──\u{e0b6}"
+      top.should contain "\u{e0b4}"
+      prefixed(s, "s")
+      Conchula::Ansi.strip(s.view).should_not match(/││[│├╭╰]/)
+    end
+    splits do |s|
+      prefixed(s, "v")
+      Conchula::Ansi.strip(s.view).split('\n')[5].should contain "│"
     end
   end
 end

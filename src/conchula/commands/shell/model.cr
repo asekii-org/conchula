@@ -248,6 +248,11 @@ module Conchula::Commands::Shell
       end
     end
 
+    # Whether the shell draws a frame around itself.
+    def framed? : Bool
+      @box.framed?
+    end
+
     # Draws the frame in *style*, or in its own with nil.
     def highlight=(style : Style?) : Nil
       @highlight = style
@@ -827,7 +832,7 @@ module Conchula::Commands::Shell
       known = @branch
       known = @branch = {dir, StatusCommand.branch(dir)} unless known && known[0] == dir
       code, time = @last
-      StatusCommand.line(dir, known[1], code, time)
+      StatusCommand.line(dir, known[1], code, time, pills: true)
     end
 
     # A path typed as a line starts with the `/` that opened the commands.

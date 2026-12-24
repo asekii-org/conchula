@@ -216,7 +216,7 @@ describe Conchula::TUI::Panes do
     panes = Conchula::TUI::Panes.new(Conchula::TUI.stack(Conchula::TUI.pane("a", a), Conchula::TUI.pane("b", b)))
     panes.update(Conchula::TUI::ResizeMsg.new(20, 5))
     lines = Conchula::Ansi.strip(panes.view).lines
-    lines[0].should eq(" a  b " + " " * 14)
+    lines[0].should eq("ab" + " " * 14)
     lines[1].should start_with("a 20x4")
     panes.update(prefix)
     panes.update(key("n"))
@@ -306,17 +306,17 @@ describe Conchula::TUI::Panes do
     panes = Conchula::TUI::Panes.new(stack)
     settle(panes, panes.update(Conchula::TUI::ResizeMsg.new(10, 6)))
     lines = -> { Conchula::Ansi.strip(panes.view).lines.map(&.rstrip) }
-    lines.call.should eq(["▾ a", "a 10x3", "a", "a", "▸ b", "▸ c"])
+    lines.call.should eq(["▾ a", "a 10x3", "a", "a", "▸ b", "▸ c"])
     panes.update(prefix)
     settle(panes, panes.update(key("n")))
     panes.focused.should eq(panes["b"])
-    lines.call.should eq(["▸ a", "▾ b", "b 10x3", "b", "b", "▸ c"])
+    lines.call.should eq(["▸ a", "▾ b", "b 10x3", "b", "b", "▸ c"])
     settle(panes, panes.update(Conchula::TUI::MouseMsg.new(Conchula::TUI::MouseMsg::Button::Left, 2, 5)))
     panes.focused.should eq(panes["c"])
     settle(panes, panes.update(Conchula::TUI::MouseMsg.new(Conchula::TUI::MouseMsg::Button::Left, 2, 0)))
     panes.focused.should eq(panes["a"])
     settle(panes, panes.update(Conchula::TUI::ResizeMsg.new(10, 3)))
-    lines.call.first.should eq(" a  b  c")
+    lines.call.first.should eq("abc")
   end
 
   it "fills its rectangle with folded and stacked panes however small it is" do
@@ -366,13 +366,32 @@ describe "Conchula::TUI::Panes frames" do
     panes = Conchula::TUI::Panes.new(split)
     panes.update(Conchula::TUI::ResizeMsg.new(12, 6))
     Conchula::Ansi.strip(panes.view).split('\n').should eq [
-      "╭─ box ────╮",
+      "╭──box───╮",
       "│a 10x2    │",
       "│a         │",
       "├──────────┤",
       "│b 10x1    │",
       "╰─ hint ───╯",
     ]
+  end
+
+  it "cuts a heading inside its round ends and leaves a styled one as it is" do
+    top = ->(heading : String, width : Int32) do
+      drawn(Conchula::TUI.box(Conchula::TUI.pane("a", Fake.new("a")), heading: heading), width, 3).first
+    end
+    top.call("a long title", 12).should eq "╭──a l…──╮"
+    top.call("\e[1mt\e[0m", 12).should eq "╭─ t ──────╮"
+    (2..12).each { |width| Conchula::Ansi.width(top.call("title", width)).should eq width }
+  end
+
+  it "joins a divider right after a title and fits text up to the last cell of an edge" do
+    row = Conchula::TUI.row(Conchula::TUI.pane("a", Fake.new("a"), Conchula::TUI::Size.cells(5)),
+      Conchula::TUI.pane("b", Fake.new("b")), frame: Conchula::Border::NORMAL, heading: "t")
+    drawn(row, 12, 3).first.should eq "┌──\u{e0b6}t\u{e0b4}┬────┐"
+    row.caption = "hint"
+    drawn(row, 6, 3).last.should eq "└─ h┴┘"
+    drawn(row, 9, 3).last.should eq "└─ hint─┘"
+    drawn(row, 10, 3).last.should eq "└─ hint ─┘"
   end
 
   it "joins a row's dividers to the edges and offsets the mouse" do
@@ -399,7 +418,7 @@ describe "Conchula::TUI::Panes gaps and padding" do
   it "boxes one pane with padding" do
     box = Conchula::TUI.box(Conchula::TUI.pane("a", Fake.new("a")), heading: "t", padding: {1, 2, 0, 1})
     drawn(box, 12, 5).should eq [
-      "╭─ t ──────╮",
+      "╭──t─────╮",
       "│          │",
       "│ a 7x2    │",
       "│ a        │",
@@ -639,5 +658,31 @@ describe "Conchula::TUI::Panes dividers" do
     settle(panes, panes.update(Conchula::TUI::PasteMsg.new("text")))
     settle(panes, panes.update(key("l")))
     a.keys.should contain "l"
+  end
+
+  it "drags touching panes by either of their facing edges, without a divider line" do
+    [Conchula::TUI::Axis::Row, Conchula::TUI::Axis::Column].each do |axis|
+      a, b = Fake.new("a"), Fake.new("b")
+      split = Conchula::TUI::Split.new(axis, [Conchula::TUI.pane("a", a).as(Conchula::TUI::Node), Conchula::TUI.pane("b", b).as(Conchula::TUI::Node)])
+      split.touching = true
+      panes = Conchula::TUI::Panes.new(split)
+      settle(panes, panes.update(Conchula::TUI::ResizeMsg.new(40, 20)))
+      Conchula::Ansi.strip(panes.view).should_not match(/[│─]/)
+
+      row = axis.row?
+      at = ->(cell : Int32) { row ? {cell, 5} : {5, cell} }
+      start = -> { row ? panes["b"].rect.x : panes["b"].rect.y }
+      edge = start.call
+      (row ? panes["a"].rect.right : panes["a"].rect.bottom).should eq edge
+      [edge - 1, edge].each { |cell| panes.pointer_shape(*at.call(cell)).css.should eq(row ? "ew-resize" : "ns-resize") }
+      [edge - 2, edge + 1].each { |cell| panes.pointer_shape(*at.call(cell)).css.should_not match(/resize/) }
+
+      drag(panes, at.call(edge - 1), at.call(edge + 2))
+      start.call.should eq edge + 3
+      drag(panes, at.call(edge + 3), at.call(edge))
+      start.call.should eq edge
+      a.mice.should be_empty
+      b.mice.should be_empty
+    end
   end
 end

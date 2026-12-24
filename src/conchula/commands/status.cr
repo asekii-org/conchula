@@ -39,9 +39,10 @@ module Conchula::Commands
     end
 
     def self.line(dir : String, branch : String?, code : Int32, duration : Time::Span,
-                  min_duration : Time::Span = MIN_DURATION, styles : Styles = Styles.new) : Widgets::StatusLine
-      left = [Segment.new(clean(Shell.place(dir)), styles.directory, 3, :start, least: LEAST_DIRECTORY)]
-      left << Segment.new(clean(branch), styles.branch, 1) if branch
+                  min_duration : Time::Span = MIN_DURATION, styles : Styles = Styles.new,
+                  pills : Bool = false) : Widgets::StatusLine
+      left = [Segment.new(clean(Shell.place(dir)), styles.directory, 3, :start, least: LEAST_DIRECTORY, pill: pills)]
+      left << Segment.new(clean(branch), styles.branch, 1, pill: pills) if branch
       right = [] of Segment
       right << Segment.new("exit #{code}", styles.exit_code, 2) unless code == 0
       right << Segment.new(Shell.duration(duration), styles.duration, 0) if duration > Time::Span.zero && duration >= min_duration
