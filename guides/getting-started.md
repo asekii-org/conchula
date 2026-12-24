@@ -2,13 +2,13 @@
 
 ## Install
 
-Download the `.run` file of the [latest release](https://github.com/shpeckman/gum-cr/releases/latest) and run it:
+Download the `.run` file of the [latest release](https://github.com/asekii-org/conchula/releases/latest) and run it:
 
 ```sh
 sh ./conchula-VERSION.run --prefix ~/.local
 ```
 
-Or build it from a checkout, which needs Crystal 1.23 or later (the [README](https://github.com/shpeckman/gum-cr#build)
+Or build it from a checkout, which needs Crystal 1.23 or later (the [README](https://github.com/asekii-org/conchula#build)
 lists the rest):
 
 ```sh

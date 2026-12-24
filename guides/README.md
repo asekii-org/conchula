@@ -12,4 +12,4 @@ How to use conchula from the command line and from shell scripts. `conchula <com
 | [Sessions](sessions.md) | panes for scripts, terminal panes, a small multiplexer |
 | [Shell and pager](shell-and-pager.md) | `conchula shell` and `conchula pager` |
 
-Scripts to run and copy from are in [`examples/`](https://github.com/shpeckman/gum-cr/tree/main/examples).
+Scripts to run and copy from are in [`examples/`](https://github.com/asekii-org/conchula/tree/main/examples).

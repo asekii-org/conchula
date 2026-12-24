@@ -85,7 +85,7 @@ It exits with the program's status.
 
 ## A small multiplexer
 
-[`examples/multiplexer.sh`](https://github.com/shpeckman/gum-cr/blob/main/examples/multiplexer.sh) builds one from
+[`examples/multiplexer.sh`](https://github.com/asekii-org/conchula/blob/main/examples/multiplexer.sh) builds one from
 these parts: two shells side by side, a third in a tab, and `$MUX` to split off more from any of them. `conchula session
 stop` ends it.
 
