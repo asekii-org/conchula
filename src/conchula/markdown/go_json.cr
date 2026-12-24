@@ -36,11 +36,6 @@ module Conchula::Markdown
 
     # A port of Go's `encoding/json` scanner state machine, for its syntax error messages.
     private class Scanner
-      enum Step
-        Continue
-        Done
-      end
-
       enum Parse
         ObjectKey
         ObjectValue

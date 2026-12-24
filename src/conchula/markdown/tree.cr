@@ -67,8 +67,33 @@ module Conchula::Markdown
     end
   end
 
+  # The methods both kinds of docutil builder share. :nodoc:
+  module NodeMethods
+    def remove(parent : Node, child : Node) : Nil
+      parent.children.reject!(&.same?(child))
+      child.parent = nil
+    end
+
+    def heading(level : Int32, spans : Array(DocUtil::Span)) : Node
+      Node.new(:heading).tap do |n|
+        n.level = level
+        n.spans = spans
+      end
+    end
+
+    def rule : Node
+      Node.new(:rule)
+    end
+
+    def text(node : Node, spans : Array(DocUtil::Span)) : Nil
+      node.spans = spans
+    end
+  end
+
   # Builds `Node` trees for docutil's Markdown parser. :nodoc:
   class TreeBuilder < DocUtil::Markdown::Builder(Node)
+    include NodeMethods
+
     # Returns the document tree of *input*.
     def self.parse(input : String) : Node
       root = Node.new(:document)
@@ -79,11 +104,6 @@ module Conchula::Markdown
     def add(parent : Node, child : Node) : Nil
       child.parent = parent
       parent.children << child
-    end
-
-    def remove(parent : Node, child : Node) : Nil
-      parent.children.reject!(&.same?(child))
-      child.parent = nil
     end
 
     def code(language : String?) : Node
@@ -107,23 +127,8 @@ module Conchula::Markdown
       Node.new(:quote)
     end
 
-    def heading(level : Int32, spans : Array(DocUtil::Span)) : Node
-      Node.new(:heading).tap do |n|
-        n.level = level
-        n.spans = spans
-      end
-    end
-
-    def rule : Node
-      Node.new(:rule)
-    end
-
     def text : Node
       Node.new(:paragraph)
-    end
-
-    def text(node : Node, spans : Array(DocUtil::Span)) : Nil
-      node.spans = spans
     end
 
     def list(ordered : Bool, start : Int32) : Node
@@ -159,32 +164,14 @@ module Conchula::Markdown
 
   # The block methods of docutil's whole-document parsers, building `Node` trees. :nodoc:
   module BlockNodes
+    include NodeMethods
+
     def add(parent : Node, child : Node) : Nil
       adopt(parent, [child])
     end
 
-    def remove(parent : Node, child : Node) : Nil
-      parent.children.reject!(&.same?(child))
-      child.parent = nil
-    end
-
-    def heading(level : Int32, spans : Array(DocUtil::Span)) : Node
-      Node.new(:heading).tap do |n|
-        n.level = level
-        n.spans = spans
-      end
-    end
-
     def text(spans : Array(DocUtil::Span)) : Node
       Node.new(:paragraph).tap(&.spans = spans)
-    end
-
-    def text(node : Node, spans : Array(DocUtil::Span)) : Nil
-      node.spans = spans
-    end
-
-    def rule : Node
-      Node.new(:rule)
     end
 
     def code(text : String, language : String) : Node

@@ -34,16 +34,7 @@ module Conchula::Ansi
           end
         end
       end
-      if @word_len == 0
-        if @cur_width + @space_width > @limit
-          @cur_width = 0
-        else
-          @buf.write(@space.to_slice)
-        end
-        @space.clear
-        @space_width = 0
-      end
-      add_word
+      flush
       @buf.to_s
     end
 
@@ -64,6 +55,20 @@ module Conchula::Ansi
       @word_len = 0
     end
 
+    # Writes the pending word, or without one the pending spaces if they fit the line.
+    private def flush
+      if @word_len == 0
+        if @cur_width + @space_width > @limit
+          @cur_width = 0
+        else
+          @buf.write(@space.to_slice)
+        end
+        @space.clear
+        @space_width = 0
+      end
+      add_word
+    end
+
     private def add_newline
       @buf << '\n'
       @cur_width = 0
@@ -73,16 +78,7 @@ module Conchula::Ansi
 
     private def control(c : Char, chunk : Bytes)
       if c == '\n'
-        if @word_len == 0
-          if @cur_width + @space_width > @limit
-            @cur_width = 0
-          else
-            @buf.write(@space.to_slice)
-          end
-          @space.clear
-          @space_width = 0
-        end
-        add_word
+        flush
         add_newline
       else
         ascii(c, chunk)

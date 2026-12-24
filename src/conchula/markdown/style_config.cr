@@ -15,43 +15,14 @@ module Conchula::Markdown
     # Returns *child* with the attributes it leaves unset taken from `self`; with *to_block*, its affixes too.
     def cascade(child : StylePrimitive, to_block : Bool) : StylePrimitive
       s = child
-      s.color = @color
-      s.background_color = @background_color
-      s.underline = @underline
-      s.bold = @bold
-      s.upper = @upper
-      s.title = @title
-      s.lower = @lower
-      s.italic = @italic
-      s.crossed_out = @crossed_out
-      s.faint = @faint
-      s.conceal = @conceal
-      s.inverse = @inverse
-      s.blink = @blink
+      {% for name in %w(color background_color underline bold upper lower title italic crossed_out faint conceal inverse blink) %}
+        s.{{name.id}} = @{{name.id}} if s.{{name.id}}.nil?
+      {% end %}
       if to_block
-        s.block_prefix = @block_prefix
-        s.block_suffix = @block_suffix
-        s.prefix = @prefix
-        s.suffix = @suffix
+        {% for name in %w(block_prefix block_suffix prefix suffix) %}
+          s.{{name.id}} = @{{name.id}} if s.{{name.id}}.empty?
+        {% end %}
       end
-      s.color = child.color if child.color
-      s.background_color = child.background_color if child.background_color
-      s.underline = child.underline unless child.underline.nil?
-      s.bold = child.bold unless child.bold.nil?
-      s.upper = child.upper unless child.upper.nil?
-      s.lower = child.lower unless child.lower.nil?
-      s.title = child.title unless child.title.nil?
-      s.italic = child.italic unless child.italic.nil?
-      s.crossed_out = child.crossed_out unless child.crossed_out.nil?
-      s.faint = child.faint unless child.faint.nil?
-      s.conceal = child.conceal unless child.conceal.nil?
-      s.inverse = child.inverse unless child.inverse.nil?
-      s.blink = child.blink unless child.blink.nil?
-      s.block_prefix = child.block_prefix unless child.block_prefix.empty?
-      s.block_suffix = child.block_suffix unless child.block_suffix.empty?
-      s.prefix = child.prefix unless child.prefix.empty?
-      s.suffix = child.suffix unless child.suffix.empty?
-      s.format = child.format unless child.format.empty?
       s
     end
   end
@@ -74,11 +45,15 @@ module Conchula::Markdown
       s = child
       s.primitive = @primitive.cascade(child.primitive, to_block)
       if to_block
-        s.indent = @indent
+        s.indent ||= @indent
         s.margin = @margin
       end
-      s.indent = child.indent if child.indent
       s
+    end
+
+    # Returns the columns the indentation and the margin take together.
+    def indentation : Int32
+      (@indent || 0_u64).to_i + (@margin || 0_u64).to_i
     end
   end
 

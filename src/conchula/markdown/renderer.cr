@@ -300,11 +300,10 @@ module Conchula::Markdown
 
     # Writes through glamour's `MarginWriter` for *rules* into *w*.
     private def margin_write(w : IO, rules : StyleBlock, &) : Nil
-      indentation = (rules.indent || 0_u64).to_i + (rules.margin || 0_u64).to_i
       outer = parent.style.primitive
       token = rules.indent_token || " "
       padding = PaddingWriter.new(w, width) { render_text(w, rules.primitive, " ") }
-      indent = IndentWriter.new(padding, indentation) { render_text(w, outer, token) }
+      indent = IndentWriter.new(padding, rules.indentation) { render_text(w, outer, token) }
       yield indent
       indent.finish
     end
@@ -312,9 +311,8 @@ module Conchula::Markdown
     # `CodeBlockElement#Render`; unless code flows, each line goes out as a `TOKEN` that `#layout` replaces.
     private def code_block(w : IO, node : Node) : Nil
       rules = @styles.code_block
-      indentation = (rules.block.indent || 0_u64).to_i + (rules.block.margin || 0_u64).to_i
       cur = current.style.primitive
-      iw = IndentWriter.new(w, indentation) { render_text(w, cur, " ") }
+      iw = IndentWriter.new(w, rules.block.indentation) { render_text(w, cur, " ") }
       if @fit.flow?
         code_body(iw, node)
       else
@@ -342,17 +340,11 @@ module Conchula::Markdown
       code = node.coded? ? node.code + "\n" : ""
       language = node.language || ""
       cur = current.style.primitive
-      if chroma = rules.chroma
-        render_text(w, cur, rules.block.primitive.block_prefix)
-        Highlighter.new(chroma).highlight(w, code, language)
-        render_text(w, cur, rules.block.primitive.block_suffix)
-      elsif !rules.theme.empty?
-        render_text(w, cur, rules.block.primitive.block_prefix)
-        Highlighter.new(Chroma.new).highlight(w, code, language)
-        render_text(w, cur, rules.block.primitive.block_suffix)
-      else
-        base(w, code, rules.block.primitive)
-      end
+      chroma = rules.chroma || (Chroma.new unless rules.theme.empty?)
+      return base(w, code, rules.block.primitive) unless chroma
+      render_text(w, cur, rules.block.primitive.block_prefix)
+      Highlighter.new(chroma).highlight(w, code, language)
+      render_text(w, cur, rules.block.primitive.block_suffix)
     end
 
     # Returns :ticked or :unticked when the first paragraph of *item* starts with a task check box.
@@ -379,26 +371,51 @@ module Conchula::Markdown
     end
 
     private def to_inlines(spans : Array(DocUtil::Span), in_table : Bool) : Array(Inline)
-      spans = Markdown.linkify(spans)
       result = [] of Inline
-      i = 0
-      while i < spans.size
-        span = spans[i]
-        if (span.marks.link? || span.marks.image?) && (target = span.target)
-          j = i
-          image = span.marks.image?
-          while j < spans.size && spans[j].target == target && (image ? spans[j].marks.image? : spans[j].marks.link?)
-            j += 1
-          end
-          group = spans[i...j]
-          result << (image ? image_inline(group, target, in_table) : link_inline(group, target, in_table))
-          i = j
+      each_run(Markdown.linkify(spans)) do |run, target, image|
+        if target
+          result << (image ? image_inline(run, target, in_table) : link_inline(run, target, in_table))
         else
-          result.concat(plain_inlines(span))
-          i += 1
+          result.concat(plain_inlines(run[0]))
         end
       end
       result
+    end
+
+    # Yields each run of *spans* that belongs to one link or image, with its target and whether it is an image,
+    # and every other span alone, with a `nil` target.
+    private def each_run(spans : Array(DocUtil::Span), &) : Nil
+      i = 0
+      while i < spans.size
+        span = spans[i]
+        image = span.marks.image?
+        target = image || span.marks.link? ? span.target : nil
+        j = i + 1
+        while target && j < spans.size && spans[j].target == target && (image ? spans[j].marks.image? : spans[j].marks.link?)
+          j += 1
+        end
+        yield spans[i...j], target, image
+        i = j
+      end
+    end
+
+    # Returns whether *run* is a bare URL or address linking to *url*.
+    private def autolink?(run : Array(DocUtil::Span), url : String) : Bool
+      run.size == 1 && run[0].marks == DocUtil::Mark::Link && Markdown.autolink?(run[0].text, url)
+    end
+
+    # Returns the footnote of the link or image *run* in a table.
+    private def table_link(run : Array(DocUtil::Span), url : String, image : Bool) : TableLink
+      text = run.join(&.text)
+      bare = image ? text.empty? : autolink?(run, url)
+      TableLink.new(bare ? Markdown.link_domain(url) : text, url, image)
+    end
+
+    # Returns what a table cell shows for the link or image *run*: its text and the number of its footnote.
+    private def table_label(run : Array(DocUtil::Span), url : String, image : Bool) : String
+      link = table_link(run, url, image)
+      index = (image ? @table_images : @table_links).index(link)
+      index ? "#{link.content}[#{index + 1}]" : link.content
     end
 
     private def plain_inlines(span : DocUtil::Span) : Array(Inline)
@@ -412,34 +429,20 @@ module Conchula::Markdown
       [TextInline.new(text, style, emphasis).as(Inline)]
     end
 
-    private def link_inline(group : Array(DocUtil::Span), url : String, in_table : Bool) : Inline
-      text = group.join(&.text)
-      auto = group.size == 1 && group[0].marks == DocUtil::Mark::Link && Markdown.autolink?(text, url)
-      email = auto && url.starts_with?("mailto:") && !text.starts_with?("mailto:")
+    private def link_inline(run : Array(DocUtil::Span), url : String, in_table : Bool) : Inline
       if in_table
-        link = auto ? TableLink.new(Markdown.link_domain(url), url, false) : TableLink.new(text, url, false)
-        content = link.content
-        index = @table_links.index(link)
-        content = "#{content}[#{index + 1}]" if index
-        return LinkInline.new([TextInline.new(content, StylePrimitive.new, [] of StylePrimitive).as(Inline)], url, skip_href: true)
+        label = TextInline.new(table_label(run, url, false), StylePrimitive.new, [] of StylePrimitive)
+        return LinkInline.new([label.as(Inline)], url, skip_href: true)
       end
-      children = group.flat_map { |s| plain_inlines(s.copy_with(marks: s.marks & ~DocUtil::Mark::Link, target: nil)) }
-      if auto
-        LinkInline.new(children, url, skip_text: !email, skip_href: email)
-      else
-        LinkInline.new(children, url)
-      end
+      children = run.flat_map { |s| plain_inlines(s.copy_with(marks: s.marks & ~DocUtil::Mark::Link, target: nil)) }
+      return LinkInline.new(children, url) unless autolink?(run, url)
+      email = url.starts_with?("mailto:") && !run[0].text.starts_with?("mailto:")
+      LinkInline.new(children, url, skip_text: !email, skip_href: email)
     end
 
-    private def image_inline(group : Array(DocUtil::Span), url : String, in_table : Bool) : Inline
-      text = group.join(&.text)
-      if in_table
-        text = Markdown.link_domain(url) if text.empty?
-        index = @table_images.index(TableLink.new(text, url, true))
-        text = "#{text}[#{index + 1}]" if index
-        return ImageInline.new(text, url, text_only: true)
-      end
-      ImageInline.new(text, url)
+    private def image_inline(run : Array(DocUtil::Span), url : String, in_table : Bool) : Inline
+      return ImageInline.new(table_label(run, url, true), url, text_only: true) if in_table
+      ImageInline.new(run.join(&.text), url)
     end
 
     private def render_inline(w : IO, el : Inline) : Nil
@@ -497,9 +500,8 @@ module Conchula::Markdown
     # `TableElement`: the table drawn with lipgloss, then the links of its cells.
     private def table(w : IO, node : Node) : Nil
       rules = @styles.table
-      indentation = (rules.block.indent || 0_u64).to_i + (rules.block.margin || 0_u64).to_i
       cur = current.style.primitive
-      iw = IndentWriter.new(w, indentation) { render_text(w, cur, " ") }
+      iw = IndentWriter.new(w, rules.block.indentation) { render_text(w, cur, " ") }
       style = with_style(rules.block.primitive)
       render_text(iw, cur, rules.block.primitive.block_prefix)
       render_text(iw, style, rules.block.primitive.prefix)
@@ -564,30 +566,11 @@ module Conchula::Markdown
     private def collect_table_links(node : Node) : Nil
       node.rows.each do |row|
         row.each do |spans|
-          spans = Markdown.linkify(spans)
-          i = 0
-          while i < spans.size
-            span = spans[i]
-            target = span.target
-            unless target && (span.marks.link? || span.marks.image?)
-              i += 1
-              next
-            end
-            image = span.marks.image?
-            j = i
-            while j < spans.size && spans[j].target == target && (image ? spans[j].marks.image? : spans[j].marks.link?)
-              j += 1
-            end
-            text = spans[i...j].join(&.text)
-            auto = !image && j == i + 1 && span.marks == DocUtil::Mark::Link && Markdown.autolink?(text, target)
-            if image
-              link = TableLink.new(text.empty? ? Markdown.link_domain(target) : text, target, true)
-              @table_images << link unless @table_images.includes?(link)
-            else
-              link = TableLink.new(auto ? Markdown.link_domain(target) : text, target, false)
-              @table_links << link unless @table_links.includes?(link)
-            end
-            i = j
+          each_run(Markdown.linkify(spans)) do |run, target, image|
+            next unless target
+            link = table_link(run, target, image)
+            list = image ? @table_images : @table_links
+            list << link unless list.includes?(link)
           end
         end
       end
@@ -624,18 +607,18 @@ module Conchula::Markdown
     end
 
     # `BaseElement#Render`.
-    private def base(w : IO, token : String, style : StylePrimitive, prefix = "", suffix = "") : Nil
-      do_render(w, token, prefix, suffix, current.style.primitive, with_style(style))
+    private def base(w : IO, token : String, style : StylePrimitive, prefix = "") : Nil
+      do_render(w, token, prefix, current.style.primitive, with_style(style))
     end
 
     # `BaseElement#StyleOverrideRender`.
     private def base_override(w : IO, token : String, style : StylePrimitive, override : StylePrimitive) : Nil
       st1 = cascade_primitives({current.style.primitive, override})
       st2 = cascade_primitives({with_style(style), override})
-      do_render(w, token, "", "", st1, st2)
+      do_render(w, token, "", st1, st2)
     end
 
-    private def do_render(w : IO, token : String, prefix : String, suffix : String, st1 : StylePrimitive, st2 : StylePrimitive) : Nil
+    private def do_render(w : IO, token : String, prefix : String, st1 : StylePrimitive, st2 : StylePrimitive) : Nil
       render_text(w, st1, prefix)
       render_text(w, st1, st2.block_prefix)
       render_text(w, st2, st2.prefix)
@@ -643,7 +626,6 @@ module Conchula::Markdown
       render_text(w, st2, token)
       render_text(w, st2, st2.suffix)
       render_text(w, st1, st2.block_suffix)
-      render_text(w, st1, suffix)
     end
 
     # glamour's `renderText`.
@@ -716,6 +698,11 @@ module Conchula::Markdown
   WWW_PATTERN   = %r{www\.[-a-zA-Z0-9@:%._+~#=]{1,256}\.[a-z]+(?:[/#?][-a-zA-Z0-9@:%_+.~#!?&/=();,'">^{}\[\]`]*)?}
   EMAIL_PATTERN = %r{[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+}
 
+  # The same patterns at the start of a string.
+  private URL_START   = /\A#{URL_PATTERN}/
+  private WWW_START   = /\A#{WWW_PATTERN}/
+  private EMAIL_START = /\A#{EMAIL_PATTERN}/
+
   # Returns whether a link showing *text* to *url* is an autolink: its text is its URL, or an address or `www.`
   # host it links to. :nodoc:
   def self.autolink?(text : String, url : String) : Bool
@@ -758,10 +745,10 @@ module Conchula::Markdown
     protocol = ""
     email = false
     if line.starts_with?("http:") || line.starts_with?("https:") || line.starts_with?("ftp:")
-      stop = line.match(/\A#{URL_PATTERN}/).try(&.byte_end(0))
+      stop = line.match(URL_START).try(&.byte_end(0))
     end
     if stop.nil? && line.starts_with?("www.")
-      stop = line.match(/\A#{WWW_PATTERN}/).try(&.byte_end(0))
+      stop = line.match(WWW_START).try(&.byte_end(0))
       protocol = "http://"
     end
     if stop
@@ -778,7 +765,7 @@ module Conchula::Markdown
       end
     else
       return nil if line.empty? || (line.byte_at(0).unsafe_chr.ascii? && !line[0].alphanumeric? && !line[0].whitespace?)
-      md = line.match(/\A#{EMAIL_PATTERN}/) || return nil
+      md = line.match(EMAIL_START) || return nil
       stop = md.byte_end(0)
       stop -= 1 if line.byte_at(stop - 1) == '.'.ord
       return nil if stop < line.bytesize && line.byte_at(stop).unsafe_chr.in?('-', '_')

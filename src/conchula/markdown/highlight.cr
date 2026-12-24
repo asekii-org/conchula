@@ -120,29 +120,23 @@ module Conchula::Markdown
       "ts" => "typescript", "yml" => "yaml", "zsh" => "bash", "ksh" => "bash", "vim" => "vim",
     }
 
-    # The xterm palette of chroma's 256-color table, by index.
-    PALETTE = begin
-      system = [0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xc0c0c0,
-                0x808080, 0xff0000, 0x00ff00, 0xffff00, 0x0000ff, 0xff00ff, 0x00ffff, 0xffffff]
-      levels = [0, 95, 135, 175, 215, 255]
-      cube = (0...216).map { |i| (levels[i // 36] << 16) | (levels[(i // 6) % 6] << 8) | levels[i % 6] }
-      grays = (0...24).map { |i| v = 8 + 10 * i; (v << 16) | (v << 8) | v }
-      system + cube + grays
+    # The palette index chroma maps each `0xRRGGBB` color to; a color listed twice keeps its last index.
+    INDEX = (0...256).to_h do |i|
+      r, g, b = Color::Palette.rgb(i)
+      {(r << 16) | (g << 8) | b, i}
     end
 
-    # The palette index chroma maps each color to; a color listed twice keeps its last index.
-    INDEX = begin
-      hash = {} of Int32 => Int32
-      PALETTE.each_with_index { |rgb, i| hash[rgb] = i }
-      hash
-    end
+    CAPTURE_NAMES = CAPTURES.keys
+    CAPTURE_TYPES = CAPTURES.values
+
+    # The loaded grammars by language name, shared because loading one takes tens of milliseconds.
+    @@configs = {} of String => TreeSitter::HighlightConfiguration?
 
     # One chroma style entry: colors as `0xRRGGBB` (`nil` when unset) and tri-state attributes.
     private record Entry, color : Int32? = nil, background : Int32? = nil, bold : Bool? = nil,
       italic : Bool? = nil, underline : Bool? = nil
 
     @theme = {} of Int32 => String
-    @configs = {} of String => TreeSitter::HighlightConfiguration?
 
     # Builds the theme glamour registers as `charm` from *chroma*.
     def initialize(chroma : Chroma)
@@ -190,7 +184,7 @@ module Conchula::Markdown
           stack.pop?
         when TreeSitter::Highlighter::Text
           next if event.end_byte <= event.start_byte
-          type = stack.last?.try { |index| CAPTURES.values[index] } || TEXT
+          type = stack.last?.try { |index| CAPTURE_TYPES[index] } || TEXT
           text = code.byte_slice(event.start_byte, event.end_byte - event.start_byte)
           if (last = tokens.last?) && last[0] == type
             tokens[-1] = {type, last[1] + text}
@@ -221,9 +215,9 @@ module Conchula::Markdown
       name = language.downcase
       name = ALIASES.fetch(name, name)
       return nil if name.empty? || !name.each_char.all? { |c| c.ascii_alphanumeric? || c.in?('_', '-') }
-      @configs.fetch(name) do
-        @configs[name] = begin
-          TreeSitter::HighlightConfiguration.load(name, CAPTURES.keys)
+      @@configs.fetch(name) do
+        @@configs[name] = begin
+          TreeSitter::HighlightConfiguration.load(name, CAPTURE_NAMES)
         rescue
           nil
         end

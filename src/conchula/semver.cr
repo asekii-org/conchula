@@ -80,7 +80,7 @@ module Conchula
 
       private record Term, op : String, orig : String, con : Version, dirty : Bool, minor_dirty : Bool, patch_dirty : Bool
 
-      def initialize(@alternatives : Array(Array(Term)), @has_pre : Array(Bool))
+      def initialize(@alternatives : Array(Array(Term)))
       end
 
       # Returns the constraint *str* describes.
@@ -88,16 +88,13 @@ module Conchula
       # Raises `ArgumentError` with Masterminds' message (`improper constraint: "x"`) when malformed.
       def self.parse(str : String) : Constraint
         alternatives = [] of Array(Term)
-        has_pre = [] of Bool
         rewrite_range(str).split("||").each do |alt|
           raise ArgumentError.new("improper constraint: #{CLI.go_quote(alt)}") unless VALID.matches?(alt)
           parts = alt.scan(FIND).map(&.[0])
           parts = [alt] if parts.empty?
-          terms = parts.map { |p| parse_term(p) }
-          alternatives << terms
-          has_pre << terms.any? { |t| !t.con.pre.empty? }
+          alternatives << parts.map { |p| parse_term(p) }
         end
-        new(alternatives, has_pre)
+        new(alternatives)
       end
 
       private def self.rewrite_range(str : String) : String
@@ -138,8 +135,9 @@ module Conchula
 
       # Returns whether *v* satisfies one of the alternatives.
       def check(v : Version) : Bool
-        @alternatives.each_with_index.any? do |(terms, i)|
-          terms.all? { |t| check_term(t, v, @has_pre[i]) }
+        @alternatives.any? do |terms|
+          include_pre = terms.any? { |t| !t.con.pre.empty? }
+          terms.all? { |t| check_term(t, v, include_pre) }
         end
       end
 
