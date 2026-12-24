@@ -202,6 +202,20 @@ describe Shell::Model do
     model.area.value.should_not eq("draft")
   end
 
+  it "browses from the newest entry again after an undo" do
+    model = shell_model
+    run_line(model, "echo old")
+    run_line(model, "echo new")
+    type(model, "draft")
+    press(model, "up")
+    ctrl(model, "z")
+    type(model, "ed")
+    press(model, "up")
+    model.area.value.should eq("echo new")
+    press(model, "down")
+    model.area.value.should eq("drafted")
+  end
+
   it "undoes a history search, taken or left with esc" do
     model = shell_model
     run_line(model, "echo found")

@@ -232,6 +232,8 @@ module Gum::Commands::Shell
         end
         update_hint
       end
+      # Undo and redo leave the entry browsed to, so browsing starts over from the text they bring back.
+      @browsing = nil if Widgets::TextArea::UNDO === msg || Widgets::TextArea::REDO === msg
       return command_key(name) if @command_mode
       # While a command runs the prompt is its input, so a / goes to it.
       if name == "/" && area.value.empty? && @job.nil?
