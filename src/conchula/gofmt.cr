@@ -1,6 +1,5 @@
 module Conchula
-  # Go's `fmt` printing (`Sprintf`, `Sprint`, `Sprintln`) for the value types
-  # templates and log messages produce, including its error notations.
+  # Go's `fmt.Sprintf` for the value types log messages produce, including its error notations.
   module GoFmt
     # A Go value: `nil`, `bool`, `int`, `uint8`, `float64` or `string`.
     alias Arg = Nil | Bool | Int64 | UInt8 | Float64 | String
@@ -87,34 +86,8 @@ module Conchula
       end
     end
 
-    # Returns *args* printed with `%v`, with spaces between operands when neither is a string.
-    def self.sprint(args : Array(Arg)) : String
-      String.build do |io|
-        args.each_with_index do |arg, i|
-          io << ' ' if i > 0 && !arg.is_a?(String) && !args[i - 1].is_a?(String)
-          format_arg(io, arg, 'v', Spec.new)
-        end
-      end
-    end
-
-    # Returns *args* printed with `%v`, separated by spaces and followed by a newline.
-    def self.sprintln(args : Array(Arg)) : String
-      String.build do |io|
-        args.each_with_index do |arg, i|
-          io << ' ' if i > 0
-          format_arg(io, arg, 'v', Spec.new)
-        end
-        io << '\n'
-      end
-    end
-
-    # Returns *value* printed with `%v`.
-    def self.to_s(value : Arg) : String
-      String.build { |io| format_arg(io, value, 'v', Spec.new) }
-    end
-
     # Returns the Go type name of *value*.
-    def self.type_name(value : Arg) : String
+    private def self.type_name(value : Arg) : String
       case value
       in Nil     then "<nil>"
       in Bool    then "bool"

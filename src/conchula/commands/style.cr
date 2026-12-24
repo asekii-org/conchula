@@ -9,8 +9,13 @@ module Conchula::Commands
              else
                texts.join('\n')
              end
+      Conchula.puts(render(v, text))
+    end
+
+    # Returns *text* with the style that the flags in *v* describe.
+    def self.render(v : CLI::Values, text : String) : String
       text = text.split('\n').join('\n', &.strip) if v.bool("trim")
-      Conchula.puts(v.style.render(text))
+      v.style.render(text)
     end
   end
 end
