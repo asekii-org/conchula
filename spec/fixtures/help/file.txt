@@ -19,6 +19,8 @@ Flags:
       --[no-]show-help      Show help key binds ($CONCHULA_FILE_SHOW_HELP)
       --timeout=0s          Timeout until command aborts without a selection
                             ($CONCHULA_FILE_TIMEOUT)
+      --mouse               Open and pick entries with a click and scroll with
+                            the wheel ($CONCHULA_FILE_MOUSE)
       --header=""           Header value ($CONCHULA_FILE_HEADER)
       --height=10           Maximum number of files to display
                             ($CONCHULA_FILE_HEIGHT)

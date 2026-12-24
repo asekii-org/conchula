@@ -73,6 +73,7 @@ module Conchula
       .flag("directory", :bool, "Allow directories selection", default: "false", env: "CONCHULA_FILE_DIRECTORY")
       .flag("show-help", :bool, "Show help key binds", default: "true", negatable: true, env: "CONCHULA_FILE_SHOW_HELP")
       .flag("timeout", :duration, "Timeout until command aborts without a selection", default: "0s", env: "CONCHULA_FILE_TIMEOUT")
+      .flag("mouse", :bool, "Open and pick entries with a click and scroll with the wheel", default: "false", env: "CONCHULA_FILE_MOUSE")
       .flag("header", :string, "Header value", default: "", env: "CONCHULA_FILE_HEADER")
       .flag("height", :int, "Maximum number of files to display", default: "10", env: "CONCHULA_FILE_HEIGHT")
       .styles("cursor.", "CONCHULA_FILE_CURSOR_", {"foreground" => "212"})
@@ -115,6 +116,7 @@ module Conchula
       .flag("fuzzy", :bool, "Enable fuzzy matching; otherwise match from start of word", default: "true", negatable: true, env: "CONCHULA_FILTER_FUZZY")
       .flag("fuzzy-sort", :bool, "Sort fuzzy results by their scores", default: "true", negatable: true, env: "CONCHULA_FILTER_FUZZY_SORT")
       .flag("timeout", :duration, "Timeout until filter command aborts", default: "0s", env: "CONCHULA_FILTER_TIMEOUT")
+      .flag("mouse", :bool, "Pick options with a click and scroll with the wheel", default: "false", env: "CONCHULA_FILTER_MOUSE")
       .flag("input-delimiter", :string, "Option delimiter when reading from STDIN", default: "\n", env: "CONCHULA_FILTER_INPUT_DELIMITER")
       .flag("output-delimiter", :string, "Option delimiter when writing to STDOUT", default: "\n", env: "CONCHULA_FILTER_OUTPUT_DELIMITER")
       .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: "CONCHULA_FILTER_STRIP_ANSI")
@@ -250,6 +252,7 @@ module Conchula
       .styles("selected.", "CONCHULA_TABLE_SELECTED_", {"foreground" => "212"})
       .flag("return-column", :int, "Which column number should be returned instead of whole row as string. Default=0 returns whole Row", short: 'r', default: "0")
       .flag("timeout", :duration, "Timeout until choose returns selected element", default: "0s", env: "CONCHULA_TABLE_TIMEOUT")
+      .flag("mouse", :bool, "Pick a row with a click and scroll with the wheel", default: "false", env: "CONCHULA_TABLE_MOUSE")
       .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: "CONCHULA_TABLE_PADDING")
 
     app.command("write", "Prompt for long-form text") { |v| Commands::Write.run(v) }

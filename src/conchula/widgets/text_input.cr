@@ -76,6 +76,21 @@ module Conchula::Widgets
       handle_overflow
     end
 
+    # Moves the cursor to the character at cell *column* of the view and focuses the field.
+    def move_to(column : Int32) : TUI::Cmd?
+      unless @echo_mode.none?
+        cell = column - Ansi.width(@prompt_style.render(@prompt))
+        index = @offset
+        UnicodeWidth.each_cluster(@value[@offset...@offset_right]) do |_, size, width|
+          break if cell < width
+          cell -= width
+          index += size
+        end
+        self.pos = index
+      end
+      @focus ? @cursor.reset_blink : focus
+    end
+
     def focus : TUI::Cmd?
       @focus = true
       @cursor.focus

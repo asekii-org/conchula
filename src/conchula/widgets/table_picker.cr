@@ -24,6 +24,7 @@ module Conchula::Widgets
     @quitting = false
     @viewport : Viewport
     @help = Help.new
+    @clicks = TUI::ClickTracker.new
 
     def initialize(@columns : Array(String), @widths : Array(Int32), @rows : Array(Array(String)), *,
                    @header : Style, @cell : Style, @selected_style : Style,
@@ -36,6 +37,8 @@ module Conchula::Widgets
 
     def update(msg : TUI::Msg) : TUI::Cmd?
       case msg
+      when TUI::MouseMsg
+        return mouse(msg)
       when SELECT
         @selected = @rows[@cursor]?
         @quitting = true
@@ -65,6 +68,32 @@ module Conchula::Widgets
         s += "\n" + count_view + @help.short_view([NAVIGATE, SELECT, QUIT])
       end
       Style.new.padding(*@padding).render(s)
+    end
+
+    private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
+      row = row_at(msg.y)
+      clicked = @clicks.click?(msg, row)
+      case msg.button
+      when .wheel_up?   then move_up(1) if @cursor > 0
+      when .wheel_down? then move_down(1) if @cursor < @rows.size - 1
+      end
+      return nil unless clicked && row
+      @cursor = row
+      @selected = @rows[row]
+      @quitting = true
+      TUI::QUIT
+    end
+
+    # The index of the row drawn at view row *y*, or nil.
+    private def row_at(y : Int32) : Int32?
+      y -= @padding[0] + Style.lines(headers_view)[0].size
+      return nil unless 0 <= y < @viewport.height
+      line = y + @viewport.y_offset
+      (@start...@end).each do |i|
+        line -= Style.lines(render_row(i))[0].size
+        return i if line < 0
+      end
+      nil
     end
 
     private def count_view : String

@@ -72,6 +72,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from file' -l file -d "Allow 
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -l directory -d "Allow directories selection"
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -l show-help -d "Show help key binds"
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -x -l timeout -d "Timeout until command aborts without a selection"
+complete -c conchula -f -n '__fish_seen_subcommand_from file' -l mouse -d "Open and pick entries with a click and scroll with the wheel"
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -x -l header -d "Header value"
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -x -l height -d "Maximum number of files to display"
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -x -l cursor.foreground -d "Foreground Color"
@@ -131,6 +132,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from filter' -l reverse -d "D
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -l fuzzy -d "Enable fuzzy matching; otherwise match from start of word"
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -l fuzzy-sort -d "Sort fuzzy results by their scores"
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -x -l timeout -d "Timeout until filter command aborts"
+complete -c conchula -f -n '__fish_seen_subcommand_from filter' -l mouse -d "Pick options with a click and scroll with the wheel"
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -x -l input-delimiter -d "Option delimiter when reading from STDIN"
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -x -l output-delimiter -d "Option delimiter when writing to STDOUT"
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -l strip-ansi -d "Strip ANSI sequences when reading from STDIN"
@@ -299,6 +301,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l selected.fo
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l selected.background -d "Background Color"
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -s r -l return-column -d "Which column number should be returned instead of whole row as string. Default=0 returns whole Row"
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l timeout -d "Timeout until choose returns selected element"
+complete -c conchula -f -n '__fish_seen_subcommand_from table' -l mouse -d "Pick a row with a click and scroll with the wheel"
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l padding -d "Padding"
 
 # write

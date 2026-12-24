@@ -113,6 +113,72 @@ describe Conchula::Widgets::FilePicker do
   end
 end
 
+private def row_of(target, name : String) : Int32
+  Drive.lines(target).index!(&.includes?(name))
+end
+
+# Runs the directory read that *cmd* asks for, as the program does.
+private def read(target, cmd : Conchula::TUI::Cmd?) : Nil
+  target.update(cmd.as(Proc(Conchula::TUI::Msg?)).call.not_nil!)
+end
+
+describe "the mouse in the file picker" do
+  it "chooses a clicked file below the header and padding" do
+    with_files(5) do |dir|
+      model = Conchula::Commands::FilePicker::Model.new(picker_in(dir, 10), header: "h\nh",
+        header_style: Conchula::Style.new, show_help: false, padding: {1, 0, 0, 2})
+      Drive.click(model, 3, row_of(model, "f03")).should eq Conchula::TUI::QUIT
+      model.selected_path.should eq File.join(dir, "f03")
+    end
+  end
+
+  it "ignores clicks past the entries" do
+    with_files(2) do |dir|
+      picker = picker_in(dir, 6)
+      {-1, 2, 5, 6}.each { |y| Drive.click(picker, 0, y).should be_nil }
+      picker.selected_path.should be_nil
+    end
+  end
+
+  it "enters a clicked directory, also through a link, without choosing anything" do
+    with_files(1) do |dir|
+      Dir.mkdir(File.join(dir, "real"))
+      File.write(File.join(dir, "real", "inside"), "")
+      File.symlink(File.join(dir, "real"), File.join(dir, "link"))
+      %w(real link).each do |name|
+        picker = picker_in(dir, 10)
+        read(picker, Drive.click(picker, 0, row_of(picker, name)))
+        picker.selected_path.should be_nil
+        picker.current_directory.should eq File.join(dir, name)
+        rows(picker).first.should contain "inside"
+      end
+    end
+  end
+
+  it "chooses a directory when those are allowed, by click and by key" do
+    with_files(0) do |dir|
+      Dir.mkdir(File.join(dir, "sub"))
+      {true, false}.each do |mouse|
+        picker = picker_in(dir, 10)
+        picker.dir_allowed = true
+        picker.file_allowed = false
+        mouse ? Drive.click(picker, 0, 0) : Drive.press(picker, "enter")
+        picker.selected_path.should eq File.join(dir, "sub")
+      end
+    end
+  end
+
+  it "moves the highlight with the wheel and stops at the ends" do
+    with_files(12) do |dir|
+      picker = picker_in(dir, 5)
+      Drive.wheel(picker, 20)
+      rows(picker).last.should match /^>.*f11$/
+      Drive.wheel(picker, -20)
+      rows(picker).first.should match /^>.*f00$/
+    end
+  end
+end
+
 describe Conchula::Commands::FilePicker::Model do
   it "keeps --height as the most rows across resizes, inside the window" do
     with_files(20) do |dir|

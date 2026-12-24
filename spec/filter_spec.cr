@@ -1,13 +1,14 @@
 require "./spec_helper"
 
-private def filter_model(*texts : String, height = 10, limit = 1, reverse = false) : Conchula::Commands::Filter::Model
+private def filter_model(*texts : String, height = 10, limit = 1, reverse = false,
+                         header = "", padding = Drive::NO_PADDING) : Conchula::Commands::Filter::Model
   options = texts.to_a
   style = Conchula::Style.new
   Conchula::Commands::Filter::Model.new(Conchula::Widgets::TextInput.new, Conchula::Widgets::Viewport.new(height, 40),
     choices: options.to_h { |o| {o, o} }, filtering: options,
-    matches: Conchula::Commands::Filter::Model.match_all(options), indicator: "•", header: "",
+    matches: Conchula::Commands::Filter::Model.match_all(options), indicator: "•", header: header,
     styles: Conchula::Commands::Filter::Model::Styles.new(style, style, style, style, style, style, style),
-    selected_prefix: "", unselected_prefix: "", height: height, padding: {0, 0, 0, 0}, limit: limit,
+    selected_prefix: "", unselected_prefix: "", height: height, padding: padding, limit: limit,
     reverse: reverse, fuzzy: true, sort: true, strict: true, show_help: false).tap(&.init)
 end
 
@@ -139,5 +140,73 @@ describe Conchula::Commands::Filter::Model do
     model.preselect(%w(b))
     model.cursor.should eq 1
     model.selected.should be_empty
+  end
+
+  it "submits the clicked match, below or above the input" do
+    {false, true}.each do |reverse|
+      model = filter_model("a1", "b2", "c3", height: 5, reverse: reverse, header: "x\ny", padding: {1, 0, 0, 2})
+      row = Drive.lines(model).index!(&.includes?("b2"))
+      Drive.click(model, 4, row).should eq Conchula::TUI::QUIT
+      model.submitted?.should be_true
+      model.cursor.should eq 1
+    end
+  end
+
+  it "toggles the clicked match when several can be chosen" do
+    model = filter_model("a1", "b2", "c3", limit: 2)
+    row = Drive.lines(model).index!(&.includes?("c3"))
+    Drive.click(model, 0, row)
+    model.submitted?.should be_false
+    model.selected.keys.should eq %w(c3)
+    Drive.click(model, 0, row)
+    model.selected.should be_empty
+  end
+
+  it "ignores clicks beside the matches" do
+    {false, true}.each do |reverse|
+      model = filter_model("a1", "b2", height: 6, reverse: reverse, header: "x")
+      used = Drive.lines(model).map_with_index { |line, i| i if line =~ /a1|b2/ }.compact
+      (-3..12).each { |y| Drive.click(model, 0, y) unless used.includes?(y) }
+      model.submitted?.should be_false
+      model.cursor.should eq 0
+    end
+  end
+
+  it "clicks the match that scrolled into the row" do
+    model = filter_model("a1", "b2", "c3", "d4", "e5", height: 2)
+    Drive.lines(model)
+    Drive.wheel(model, 3)
+    row = Drive.lines(model).index!(&.includes?("c3"))
+    Drive.click(model, 0, row).should eq Conchula::TUI::QUIT
+    model.cursor.should eq 2
+  end
+
+  it "moves the highlight with the wheel and stops at the ends" do
+    model = filter_model("a1", "b2", "c3")
+    Drive.lines(model)
+    Drive.wheel(model, 5)
+    model.cursor.should eq 2
+    Drive.wheel(model, -5)
+    model.cursor.should eq 0
+  end
+
+  it "turns the wheel up to go up the screen in reverse" do
+    model = filter_model("a1", "b2", "c3", reverse: true)
+    Drive.lines(model)
+    Drive.wheel(model, -5)
+    model.cursor.should eq 2
+    Drive.wheel(model, 5)
+    model.cursor.should eq 0
+  end
+
+  it "places the text cursor with a click, by whole characters" do
+    model = filter_model("日本語", padding: {0, 0, 0, 1})
+    Drive.paste(model, "日本語")
+    row = Drive.lines(model).index!(&.includes?(">"))
+    { {0, 0}, {3, 0}, {4, 0}, {5, 1}, {6, 1}, {40, 3} }.each do |x, pos|
+      Drive.click(model, x, row)
+      model.@input.pos.should eq pos
+    end
+    model.submitted?.should be_false
   end
 end

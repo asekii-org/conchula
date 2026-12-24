@@ -70,6 +70,7 @@ _conchula_file() {
         "--directory[Allow directories selection]" \
         "--show-help[Show help key binds]" \
         "--timeout=[Timeout until command aborts without a selection]:timeout until command aborts without a selection:" \
+        "--mouse[Open and pick entries with a click and scroll with the wheel]" \
         "--header=[Header value]:header value:" \
         "--height=[Maximum number of files to display]:maximum number of files to display:" \
         "--cursor.foreground=[Foreground Color]:foreground color:" \
@@ -130,6 +131,7 @@ _conchula_filter() {
         "--fuzzy[Enable fuzzy matching; otherwise match from start of word]" \
         "--fuzzy-sort[Sort fuzzy results by their scores]" \
         "--timeout=[Timeout until filter command aborts]:timeout until filter command aborts:" \
+        "--mouse[Pick options with a click and scroll with the wheel]" \
         "--input-delimiter=[Option delimiter when reading from STDIN]:option delimiter when reading from stdin:" \
         "--output-delimiter=[Option delimiter when writing to STDOUT]:option delimiter when writing to stdout:" \
         "--strip-ansi[Strip ANSI sequences when reading from STDIN]" \
@@ -343,6 +345,7 @@ _conchula_table() {
         "--selected.background=[Background Color]:background color:" \
         '(-r --return-column=)'{-r,--return-column=}"[Which column number should be returned instead of whole row as string. Default=0 returns whole Row]:which column number should be returned instead of whole row as string. default=0 returns whole row:" \
         "--timeout=[Timeout until choose returns selected element]:timeout until choose returns selected element:" \
+        "--mouse[Pick a row with a click and scroll with the wheel]" \
         "--padding=[Padding]:padding:"
 }
 

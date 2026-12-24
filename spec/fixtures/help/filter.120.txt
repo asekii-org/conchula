@@ -27,6 +27,7 @@ Flags:
       --[no-]fuzzy                   Enable fuzzy matching; otherwise match from start of word ($CONCHULA_FILTER_FUZZY)
       --[no-]fuzzy-sort              Sort fuzzy results by their scores ($CONCHULA_FILTER_FUZZY_SORT)
       --timeout=0s                   Timeout until filter command aborts ($CONCHULA_FILTER_TIMEOUT)
+      --mouse                        Pick options with a click and scroll with the wheel ($CONCHULA_FILTER_MOUSE)
       --input-delimiter="\n"         Option delimiter when reading from STDIN ($CONCHULA_FILTER_INPUT_DELIMITER)
       --output-delimiter="\n"        Option delimiter when writing to STDOUT ($CONCHULA_FILTER_OUTPUT_DELIMITER)
       --[no-]strip-ansi              Strip ANSI sequences when reading from STDIN ($CONCHULA_FILTER_STRIP_ANSI)

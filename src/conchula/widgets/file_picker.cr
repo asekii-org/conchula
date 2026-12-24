@@ -62,10 +62,14 @@ module Conchula::Widgets
     property styles : Styles = Styles.new
     getter height : Int32 = 1
 
+    # Returns the path chosen by the last message, or nil if it chose none.
+    getter selected_path : String? = nil
+
     @files = [] of Entry
     @selected = 0
     @min_idx = 0
     @stack = [] of {Int32, Int32}
+    @clicks = TUI::ClickTracker.new
     @id : UInt64
 
     def initialize(@current_directory : String = ".")
@@ -85,6 +89,7 @@ module Conchula::Widgets
     end
 
     def update(msg : TUI::Msg) : TUI::Cmd?
+      @selected_path = nil
       case msg
       when ReadDirMsg
         return nil unless msg.id == @id
@@ -92,23 +97,12 @@ module Conchula::Widgets
         select_entry(@selected)
       when TUI::ResizeMsg
         self.height = msg.height - MARGIN_BOTTOM if @auto_height
+      when TUI::MouseMsg
+        return mouse(msg)
       when TUI::KeyMsg
         return handle_key(msg)
       end
       nil
-    end
-
-    # Returns the chosen path when *msg* selected an allowed entry.
-    def selected_path(msg : TUI::Msg) : String?
-      return nil if @files.empty? || !msg.is_a?(TUI::KeyMsg) || !SELECT.matches?(msg)
-      entry = @files[@selected]? || return nil
-      dir = entry.dir?
-      if entry.symlink?
-        info = resolve(entry.name).try { |t| File.info?(t) } || return nil
-        dir = true if info.directory?
-      end
-      return nil unless (!dir && @file_allowed) || (dir && @dir_allowed && !@path.empty?)
-      @path if allowed?(@path)
     end
 
     def view : String
@@ -201,23 +195,41 @@ module Conchula::Widgets
         @selected, @min_idx = @stack.pop? || {0, 0}
         return read_dir(@current_directory)
       when OPEN
-        entry = @files[@selected]? || return nil
-        dir = entry.dir?
-        if entry.symlink?
-          info = resolve(entry.name).try { |t| File.info?(t) } || return nil
-          dir = true if info.directory?
-        end
-        if (!dir && @file_allowed) || (dir && @dir_allowed)
-          @path = File.join(@current_directory, entry.name) if SELECT.matches?(msg)
-        end
-        return nil unless dir
-        @current_directory = File.join(@current_directory, entry.name)
-        @stack << {@selected, @min_idx}
-        @selected = 0
-        @min_idx = 0
-        return read_dir(@current_directory)
+        return open(SELECT.matches?(msg))
       end
       nil
+    end
+
+    private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
+      index = @min_idx + msg.y if 0 <= msg.y < Math.min(@height, @files.size - @min_idx)
+      clicked = @clicks.click?(msg, index)
+      case msg.button
+      when .wheel_up?   then select_entry(@selected - 1)
+      when .wheel_down? then select_entry(@selected + 1)
+      end
+      return nil unless clicked && index
+      select_entry(index)
+      open(true)
+    end
+
+    # Enters the selected entry if it is a directory; with *choose*, also chooses it if it is allowed.
+    private def open(choose : Bool) : TUI::Cmd?
+      entry = @files[@selected]? || return nil
+      dir = entry.dir?
+      if entry.symlink?
+        info = resolve(entry.name).try { |t| File.info?(t) } || return nil
+        dir = true if info.directory?
+      end
+      if choose && (dir ? @dir_allowed : @file_allowed)
+        @path = File.join(@current_directory, entry.name)
+        @selected_path = @path if allowed?(@path)
+      end
+      return nil unless dir
+      @current_directory = File.join(@current_directory, entry.name)
+      @stack << {@selected, @min_idx}
+      @selected = 0
+      @min_idx = 0
+      read_dir(@current_directory)
     end
 
     private def resolve(name : String) : String?
