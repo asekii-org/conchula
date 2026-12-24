@@ -46,9 +46,6 @@ module Conchula::Widgets
       end
     end
 
-    # A gap is filled only if a space fits on each side of the fill.
-    private MIN_FILLED = 3
-
     property left : Array(Segment)
     property center : Array(Segment)
     property right : Array(Segment)
@@ -70,7 +67,15 @@ module Conchula::Widgets
     end
 
     private def render(group : Array(Segment)) : String
-      group.join(' ', &.view)
+      String.build do |io|
+        before = ""
+        group.each do |segment|
+          text = segment.view
+          gap(io, 1, before, text) unless before.empty?
+          io << text
+          before = text
+        end
+      end
     end
 
     private def fit(groups : Array(Array(Segment)), width : Int32) : Nil
@@ -112,21 +117,27 @@ module Conchula::Widgets
       starts = {0, ((width - center) // 2).clamp(first, Math.max(first, last)), width - right}
       String.build do |io|
         x = 0
+        before = ""
         texts.each_with_index do |text, i|
           next if text.empty?
-          gap(io, starts[i] - x, x > 0)
+          gap(io, starts[i] - x, before, text)
           io << text
+          before = text
           x = starts[i] + Ansi.width(text)
         end
       end
     end
 
-    private def gap(io : IO, width : Int32, after_text : Bool) : Nil
+    # Writes the *width* cells between *before* and *after*. The fill touches the round ends of a pill and the start
+    # of the line, and keeps a space from other text.
+    private def gap(io : IO, width : Int32, before : String, after : String) : Nil
       return if width <= 0
-      return io << " " * width if @fill == " " || width < MIN_FILLED
-      cells = after_text ? width - 2 : width - 1
-      io << ' ' if after_text
-      io << @fill_style.render(@fill * cells) << ' '
+      return io << " " * width if @fill == " "
+      left = before.empty? || Style.pill_end?(before) ? 0 : 1
+      right = Style.pill_start?(after) ? 0 : 1
+      cells = width - left - right
+      return io << " " * width if cells <= 0
+      io << " " * left << @fill_style.render(@fill * cells) << " " * right
     end
   end
 end

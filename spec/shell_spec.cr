@@ -821,7 +821,7 @@ describe Conchula::Commands::Shell::Splits do
       prefixed(s, "v")
       top = Conchula::Ansi.strip(s.view).split('\n')[0]
       top.should contain "╮╭"
-      top.should contain "╭─ \u{e0b6}"
+      top.should contain "╭──\u{e0b6}"
       top.should contain "\u{e0b4}"
       prefixed(s, "s")
       Conchula::Ansi.strip(s.view).should_not match(/││[│├╭╰]/)

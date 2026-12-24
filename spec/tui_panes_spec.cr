@@ -366,7 +366,7 @@ describe "Conchula::TUI::Panes frames" do
     panes = Conchula::TUI::Panes.new(split)
     panes.update(Conchula::TUI::ResizeMsg.new(12, 6))
     Conchula::Ansi.strip(panes.view).split('\n').should eq [
-      "╭─ box ──╮",
+      "╭──box───╮",
       "│a 10x2    │",
       "│a         │",
       "├──────────┤",
@@ -379,9 +379,19 @@ describe "Conchula::TUI::Panes frames" do
     top = ->(heading : String, width : Int32) do
       drawn(Conchula::TUI.box(Conchula::TUI.pane("a", Fake.new("a")), heading: heading), width, 3).first
     end
-    top.call("a long title", 12).should eq "╭─ a l… ─╮"
+    top.call("a long title", 12).should eq "╭──a l…──╮"
     top.call("\e[1mt\e[0m", 12).should eq "╭─ t ──────╮"
     (2..12).each { |width| Conchula::Ansi.width(top.call("title", width)).should eq width }
+  end
+
+  it "joins a divider right after a title and fits text up to the last cell of an edge" do
+    row = Conchula::TUI.row(Conchula::TUI.pane("a", Fake.new("a"), Conchula::TUI::Size.cells(5)),
+      Conchula::TUI.pane("b", Fake.new("b")), frame: Conchula::Border::NORMAL, heading: "t")
+    drawn(row, 12, 3).first.should eq "┌──\u{e0b6}t\u{e0b4}┬────┐"
+    row.caption = "hint"
+    drawn(row, 6, 3).last.should eq "└─ h┴┘"
+    drawn(row, 9, 3).last.should eq "└─ hint─┘"
+    drawn(row, 10, 3).last.should eq "└─ hint ─┘"
   end
 
   it "joins a row's dividers to the edges and offsets the mouse" do
@@ -408,7 +418,7 @@ describe "Conchula::TUI::Panes gaps and padding" do
   it "boxes one pane with padding" do
     box = Conchula::TUI.box(Conchula::TUI.pane("a", Fake.new("a")), heading: "t", padding: {1, 2, 0, 1})
     drawn(box, 12, 5).should eq [
-      "╭─ t ────╮",
+      "╭──t─────╮",
       "│          │",
       "│ a 7x2    │",
       "│ a        │",

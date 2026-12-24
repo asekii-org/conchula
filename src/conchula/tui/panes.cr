@@ -1264,16 +1264,14 @@ module Conchula::TUI
       rule = style.render(f.middle_left + f.top * width + f.middle_right)
       rules.each { |y| body[y] = rule }
       top = edge(f.top, f.top_left, f.top_right, f.middle_top, joints, width, heading(node, width), style)
-      bottom = edge(f.bottom, f.bottom_left, f.bottom_right, f.middle_bottom, joints, width, node.caption.empty? ? "" : " #{node.caption} ", style)
+      bottom = edge(f.bottom, f.bottom_left, f.bottom_right, f.middle_bottom, joints, width, node.caption, style)
       [top] + body + [bottom]
     end
 
     private def heading(node : Split, width : Int32) : String
       text = node.heading
       return "" if text.empty?
-      # A cell of the edge and a space are on the left, a space and at least a cell of the edge on the right.
-      text = title(@tab_style, text, width - 4) unless text.includes?('\e')
-      text.empty? ? "" : " #{text} "
+      text.includes?('\e') ? text : title(@tab_style, text, width - EDGE_ROOM - 1)
     end
 
     # Returns *text* as a title at most *width* cells wide, without round ends where they leave no room for the text.
@@ -1336,16 +1334,25 @@ module Conchula::TUI
       x + right > inside.width ? Panes.fit(body.join('\n'), inside.width, inside.height) : body
     end
 
-    # Returns a box edge *width* cells wide between its corners, joined at *joints*, with *text* set in after one
-    # cell.
+    # The cells of a box edge that its text leaves free: two before it and one after it.
+    private EDGE_ROOM = 3
+
+    # Returns a box edge *width* cells wide between its corners, joined at *joints*, with *text* set in after two
+    # cells. The edge touches the round ends of a title and keeps a space from other text, after it only if one fits.
     private def edge(fill : String, left : String, right : String, joint : String, joints : Array(Int32),
                      width : Int32, text : String, style : Style) : String
-      text = Ansi.truncate(text, Math.max(0, width - 2)) if Ansi.width(text) > width - 2
-      used = text.empty? ? 0 : Ansi.width(text) + 1
+      room = Math.max(0, width - EDGE_ROOM)
+      text = Ansi.truncate(text, room) if Ansi.width(text) > room
+      used = 0
       String.build do |io|
         io << style.render(left)
         unless text.empty?
-          io << style.render(fill) << text << "\e[0m"
+          io << (Style.pill_start?(text) ? style.render(fill * 2) : "#{style.render(fill)} ") << text << "\e[0m"
+          used = Ansi.width(text) + 2
+          unless Style.pill_end?(text) || used + 1 >= width
+            io << ' '
+            used += 1
+          end
         end
         rest = String.build do |e|
           (used...width).each { |x| e << (joints.includes?(x) ? joint : fill) }

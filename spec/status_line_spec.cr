@@ -73,6 +73,14 @@ describe Conchula::Widgets::StatusLine do
     line.view(8).should eq "a ──── z"
     line.view(4).should eq "a  z"
   end
+
+  it "runs the fill up to round ends and keeps a space from other text" do
+    pill = ->(text : String) { Segment.new(text, pill: true) }
+    line = StatusLine.new(left: [pill.call("a"), pill.call("b")], right: [seg("x"), pill.call("z")], fill: "─")
+    Conchula::Ansi.strip(line.view(16)).should eq "\u{e0b6}a\u{e0b4}─\u{e0b6}b\u{e0b4}─── x \u{e0b6}z\u{e0b4}"
+    line.right = [pill.call("z")]
+    Conchula::Ansi.strip(line.view(12)).should eq "\u{e0b6}a\u{e0b4}─\u{e0b6}b\u{e0b4}──\u{e0b6}z\u{e0b4}"
+  end
 end
 
 describe Conchula::Commands::StatusCommand do

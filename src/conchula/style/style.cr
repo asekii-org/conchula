@@ -310,6 +310,18 @@ module Conchula
       "#{ends.render("\u{e0b6}")}#{body.render(text)}#{ends.render("\u{e0b4}")}"
     end
 
+    # :nodoc:
+    # Whether *text* starts with the round end of a `#pill`, which a line may touch.
+    def self.pill_start?(text : String) : Bool
+      Ansi.strip(text).starts_with?('\u{e0b6}')
+    end
+
+    # :nodoc:
+    # Whether *text* ends with the round end of a `#pill`, which a line may touch.
+    def self.pill_end?(text : String) : Bool
+      Ansi.strip(text).ends_with?('\u{e0b4}')
+    end
+
     private def render_text(str : String) : String
       str = @transform.try(&.call(str)) || str
       return convert_tabs(str) unless anything_set?
