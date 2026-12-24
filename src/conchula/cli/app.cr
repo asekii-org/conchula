@@ -270,12 +270,12 @@ module Conchula::CLI
           taken = remaining.dup
           remaining.clear
           if taken.empty?
-            taken = env_value(arg.envs).try { |v| [v] } || arg.default.try { |d| [d] } || [] of String
+            taken = env_value(arg.env).try { |v| [v] } || arg.default.try { |d| [d] } || [] of String
           end
           missing << arg.summary if taken.empty? && arg.required?
           values[arg.name] = taken
         else
-          v = remaining.shift? || env_value(arg.envs) || arg.default
+          v = remaining.shift? || env_value(arg.env) || arg.default
           missing << arg.summary if v.nil? && arg.required?
           values[arg.name] = v || ""
         end
@@ -291,13 +291,12 @@ module Conchula::CLI
       values
     end
 
-    private def env_value(envs : Array(String)) : String?
-      envs.each { |e| (v = Env.fetch(@env, e)) && return v }
-      nil
+    private def env_value(name : String?) : String?
+      Env.fetch(@env, name) if name
     end
 
     private def from_env(flag : Flag, command : Command) : Value?
-      raw = env_value(flag.envs) || return nil
+      raw = env_value(flag.env) || return nil
       if flag.bool?
         CLI.parse_bool(flag, raw, command)
       else
