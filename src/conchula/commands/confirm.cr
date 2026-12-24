@@ -41,7 +41,8 @@ module Conchula::Commands
 
       def initialize(*, @prompt : String, @affirmative : String, @negative : String, default : Bool,
                      @show_help : Bool, @prompt_style : Style, @selected_style : Style,
-                     @unselected_style : Style, @padding : {Int32, Int32, Int32, Int32})
+                     @unselected_style : Style, padding : {Int32, Int32, Int32, Int32})
+        @frame = Frame.new(padding)
         @confirmation = default
         @abort = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "cancel")
         @quit = Widgets::Binding.new(%w(esc), "esc", "quit")
@@ -83,11 +84,7 @@ module Conchula::Commands
       def view : String
         return "" if @quitting
         parts = [prompt_block, Conchula.join_horizontal(Pos::LEFT, buttons.map { |style, text| style.render(text) })]
-        if @show_help
-          parts << ""
-          parts << @help.short_view([@toggle, @submit, @yes, @no])
-        end
-        Style.new.padding(*@padding).render(Conchula.join_vertical(Pos::LEFT, parts))
+        @frame.render(parts, (@help.short_view([@toggle, @submit, @yes, @no]) if @show_help))
       end
 
       private def prompt_block : String
@@ -105,8 +102,8 @@ module Conchula::Commands
 
       # The margins around a button aren't part of it.
       private def button_at(x : Int32, y : Int32) : Int32?
-        top = @padding[0] + Style.lines(prompt_block)[0].size
-        left = @padding[3]
+        top = @frame.top + Style.lines(prompt_block)[0].size
+        left = @frame.left
         buttons.each_with_index do |(style, text), i|
           lines, width = Style.lines(style.render(text))
           rows = (top + style.margin_top)...(top + lines.size - style.margin_bottom)

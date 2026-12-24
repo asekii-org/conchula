@@ -40,8 +40,9 @@ module Conchula::Commands
       @help = Widgets::Help.new
       @clicks = TUI::ClickTracker.new
 
-      def initialize(@input : Widgets::TextInput, *, @header : String, @header_style : Style,
-                     @padding : {Int32, Int32, Int32, Int32}, @auto_width : Bool, @show_help : Bool)
+      def initialize(@input : Widgets::TextInput, *, header : String, header_style : Style,
+                     padding : {Int32, Int32, Int32, Int32}, @auto_width : Bool, @show_help : Bool)
+        @frame = Frame.new(padding, header, header_style)
       end
 
       def init : TUI::Cmd?
@@ -53,12 +54,11 @@ module Conchula::Commands
         when TUI::ResizeMsg
           if @auto_width
             # A width below one would mean no limit.
-            @input.width = Math.max(1, msg.width - 1 - UnicodeWidth.of(@input.prompt) - @padding[1] - @padding[3])
+            @input.width = Math.max(1, msg.width - 1 - UnicodeWidth.of(@input.prompt) - @frame.width)
           end
         when TUI::MouseMsg
-          field = @padding[0] + @header_style.rows(@header)
-          return nil unless @clicks.click?(msg, msg.y == field ? field : nil)
-          return @input.move_to(msg.x - @padding[3])
+          return nil unless @clicks.click?(msg, msg.y == @frame.top ? msg.y : nil)
+          return @input.move_to(msg.x - @frame.left)
         when TUI::KeyMsg
           case msg.key.to_s
           when "ctrl+c"
@@ -78,14 +78,7 @@ module Conchula::Commands
 
       def view : String
         return "" if @quitting
-        parts = [] of String
-        parts << @header_style.render(@header) unless @header.empty?
-        parts << @input.view
-        if @show_help
-          parts << ""
-          parts << @help.short_view([SUBMIT])
-        end
-        Style.new.padding(*@padding).render(Conchula.join_vertical(Pos::TOP, parts))
+        @frame.render([@input.view], (@help.short_view([SUBMIT]) if @show_help))
       end
     end
   end

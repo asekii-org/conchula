@@ -53,12 +53,13 @@ module Conchula::Commands
       options = options.sort if v.bool("ordered")
 
       select_all = selected.size == 1 && selected[0] == "*"
+      preselected = selected.to_set
       current_selected = 0
       starting_index = 0
       current_order = 0
       items = options.map_with_index do |option, i|
         order = 0
-        is_selected = !selected.empty? && current_selected < limit && (select_all || selected.includes?(option))
+        is_selected = !selected.empty? && current_selected < limit && (select_all || preselected.includes?(option))
         if is_selected
           if limit == 1
             starting_index = i
@@ -127,10 +128,11 @@ module Conchula::Commands
 
       def initialize(@items : Array(Item), *, @index : Int32, @current_order : Int32, @num_selected : Int32,
                      @height : Int32, @limit : Int32, @paginator : Widgets::Paginator,
-                     @padding : {Int32, Int32, Int32, Int32}, @cursor : String, @header : String,
+                     padding : {Int32, Int32, Int32, Int32}, @cursor : String, header : String,
                      @selected_prefix : String, @unselected_prefix : String, @cursor_prefix : String,
-                     @cursor_style : Style, @header_style : Style, @item_style : Style, @selected_item_style : Style,
+                     @cursor_style : Style, header_style : Style, @item_style : Style, @selected_item_style : Style,
                      @show_help : Bool, toggle : Bool, toggle_all : Bool)
+        @frame = Frame.new(padding, header, header_style)
         @toggle = Widgets::Binding.new(%w(space tab x ctrl+@), "x", "toggle", toggle)
         @toggle_all = Widgets::Binding.new(%w(a A ctrl+a), "ctrl+a", "select all", toggle_all)
       end
@@ -198,14 +200,7 @@ module Conchula::Commands
             io << "  " << @paginator.view
           end
         end
-        parts = [] of String
-        parts << @header_style.render(@header) unless @header.empty?
-        parts << s
-        if @show_help
-          parts << ""
-          parts << @help.short_view([@toggle, NAVIGATE, SUBMIT, @toggle_all])
-        end
-        Style.new.padding(*@padding).render(Conchula.join_vertical(Pos::LEFT, parts))
+        @frame.render([s], (@help.short_view([@toggle, NAVIGATE, SUBMIT, @toggle_all]) if @show_help))
       end
 
       private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
@@ -229,7 +224,7 @@ module Conchula::Commands
 
       # An option takes several rows when its text or style does.
       private def index_at(y : Int32) : Int32?
-        top = @padding[0] + @header_style.rows(@header)
+        top = @frame.top
         return nil if y < top
         start, stop = @paginator.slice_bounds(@items.size)
         (start...stop).find do |i|

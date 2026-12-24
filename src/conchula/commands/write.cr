@@ -78,8 +78,9 @@ module Conchula::Commands
       @quitting = false
       @help = Widgets::Help.new
 
-      def initialize(@area : Widgets::TextArea, *, @header : String, @header_style : Style,
-                     @auto_width : Bool, @show_help : Bool, @padding : {Int32, Int32, Int32, Int32})
+      def initialize(@area : Widgets::TextArea, *, header : String, header_style : Style,
+                     @auto_width : Bool, @show_help : Bool, padding : {Int32, Int32, Int32, Int32})
+        @frame = Frame.new(padding, header, header_style)
       end
 
       def init : TUI::Cmd?
@@ -89,7 +90,7 @@ module Conchula::Commands
       def update(msg : TUI::Msg) : TUI::Cmd?
         case msg
         when TUI::ResizeMsg
-          @area.width = msg.width - @padding[1] - @padding[3] if @auto_width
+          @area.width = msg.width - @frame.width if @auto_width
         when EditedMsg
           content = msg.content
           if content.nil?
@@ -98,7 +99,7 @@ module Conchula::Commands
           end
           @area.replace(content)
         when TUI::MouseMsg
-          msg = msg.at(msg.x - @padding[3], msg.y - @padding[0] - @header_style.rows(@header))
+          msg = @frame.local(msg)
           return nil if press_outside?(msg)
         when TUI::KeyMsg
           case msg
@@ -121,14 +122,7 @@ module Conchula::Commands
 
       def view : String
         return "" if @quitting
-        parts = [] of String
-        parts << @header_style.render(@header) unless @header.empty?
-        parts << @area.view
-        if @show_help
-          parts << ""
-          parts << @help.short_view([INSERT_NEWLINE, OPEN_EDITOR, SUBMIT])
-        end
-        Style.new.padding(*@padding).render(Conchula.join_vertical(Pos::LEFT, parts))
+        @frame.render([@area.view], (@help.short_view([INSERT_NEWLINE, OPEN_EDITOR, SUBMIT]) if @show_help))
       end
 
       # A drag may leave the text area, but it can't start on the header or the help.
