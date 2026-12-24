@@ -22,6 +22,10 @@ Flags:
                             nothing ($CONCHULA_SHELL_FOLD)
       --border="rounded"    Box around the shell ($CONCHULA_SHELL_BORDER)
 
+Key Flags
+  --map=KEY=KEYS    Press KEYS in place of KEY; empty KEYS ignore it
+                    ($CONCHULA_MAP)
+
 Style Flags
   --prompt.foreground="212"     Foreground Color
                                 ($CONCHULA_SHELL_PROMPT_FOREGROUND)

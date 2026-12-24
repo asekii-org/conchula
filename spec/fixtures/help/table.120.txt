@@ -23,6 +23,9 @@ Flags:
       --timeout=0s             Timeout until table returns selected row ($CONCHULA_TABLE_TIMEOUT)
       --mouse                  Pick a row with a click and scroll with the wheel ($CONCHULA_TABLE_MOUSE)
 
+Key Flags
+  --map=KEY=KEYS    Press KEYS in place of KEY; empty KEYS ignore it ($CONCHULA_MAP)
+
 Style Flags
   --border.foreground=""         Foreground Color ($CONCHULA_TABLE_BORDER_FOREGROUND)
   --border.background=""         Background Color ($CONCHULA_TABLE_BORDER_BACKGROUND)

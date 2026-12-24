@@ -19,6 +19,10 @@ Flags:
       --mouse                Answer with a click on a button
                              ($CONCHULA_CONFIRM_MOUSE)
 
+Key Flags
+  --map=KEY=KEYS    Press KEYS in place of KEY; empty KEYS ignore it
+                    ($CONCHULA_MAP)
+
 Style Flags
   --prompt.foreground="#7571F9"    Foreground Color
                                    ($CONCHULA_CONFIRM_PROMPT_FOREGROUND)

@@ -173,6 +173,12 @@ module Conchula::CLI
     end
 
     # Adds the `padding` style flag.
+    # Adds the `--map` flag, keys to press in place of others; see `TUI::KeyMap`.
+    def key_map : self
+      flag("map", :strings, "Press KEYS in place of KEY; empty KEYS ignore it", env: "CONCHULA_MAP",
+        group: "Key Flags", type_name: "KEY=KEYS")
+    end
+
     def padding : self
       flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: true)
     end
@@ -242,6 +248,11 @@ module Conchula::CLI
 
     def strings(name : String) : Array(String)
       @values[name].as(Array(String))
+    end
+
+    # Returns the strings of *name*, or nil when the command has no such flag or argument.
+    def strings?(name : String) : Array(String)?
+      @values[name]?.as?(Array(String))
     end
 
     def ints(name : String) : Array(Int32)

@@ -11,6 +11,8 @@ module Conchula
     getter dir : String?
     # Where programs run instead of on the terminal.
     property host : TUI::Host? = nil
+    # Keys to press in place of others, from `--map`.
+    property key_map = TUI::KeyMap.new
 
     def initialize(@stdin : IO::FileDescriptor, @stdout : IO::FileDescriptor, @stderr : IO::FileDescriptor,
                    @vars : Hash(String, String)? = nil, @dir : String? = nil)

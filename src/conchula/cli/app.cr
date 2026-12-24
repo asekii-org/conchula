@@ -19,12 +19,17 @@ module Conchula::CLI
     getter version : String
     getter commands = [] of Command
     getter global_flags : Array(Flag)
+    @prepare : Proc(Values, Nil)? = nil
 
     def initialize(@name, @description, @version)
       @global_flags = [
         Flag.new("help", Kind::Bool, "Show context-sensitive help.", short: 'h'),
         Flag.new("version", Kind::Bool, "Print the version number", short: 'v'),
       ]
+    end
+
+    # Runs the block with the parsed values before every command, as in setting up its context.
+    def prepare(&@prepare : Values -> Nil) : Nil
     end
 
     # Adds a command and returns it for adding arguments and flags.
@@ -52,6 +57,7 @@ module Conchula::CLI
       result = parse(argv, env)
       case result
       in Values
+        @prepare.try &.call(result)
         result.command.action.try &.call(result)
         nil
       in Symbol

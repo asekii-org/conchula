@@ -10,6 +10,7 @@ complete -c conchula -f -s v -l version -d "Print the version number"
 
 # choose
 complete -c conchula -f -n '__fish_use_subcommand' -a choose -d 'Choose an option from a list of choices'
+complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l limit -d "Maximum number of options to pick"
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -l no-limit -d "Pick unlimited number of options (ignores limit)"
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -l ordered -d "Maintain the order of the selected options"
@@ -41,6 +42,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l selected.b
 
 # confirm
 complete -c conchula -f -n '__fish_use_subcommand' -a confirm -d 'Ask a user to confirm an action'
+complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
 complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -l default -d "Default confirmation action"
 complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -l show-output -d "Print prompt and chosen action to output"
 complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -x -l affirmative -d "The title of the affirmative action"
@@ -58,12 +60,14 @@ complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -x -l padding -
 
 # edit
 complete -c conchula -f -n '__fish_use_subcommand' -a edit -d 'Edit a file'
+complete -c conchula -f -n '__fish_seen_subcommand_from edit' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
 complete -c conchula -f -n '__fish_seen_subcommand_from edit' -l show-line-numbers -d "Show line numbers"
 complete -c conchula -f -n '__fish_seen_subcommand_from edit' -l soft-wrap -d "Soft wrap lines"
 complete -c conchula -f -n '__fish_seen_subcommand_from edit' -l show-help -d "Show help key binds"
 
 # file
 complete -c conchula -f -n '__fish_use_subcommand' -a file -d 'Pick a file from a folder'
+complete -c conchula -f -n '__fish_seen_subcommand_from file' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -x -s c -l cursor -d "The cursor character"
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -s a -l all -d "Show hidden and 'dot' files"
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -s p -l permissions -d "Show file permissions"
@@ -95,6 +99,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from file' -x -l padding -d "
 
 # filter
 complete -c conchula -f -n '__fish_use_subcommand' -a filter -d 'Filter items from a list'
+complete -c conchula -f -n '__fish_seen_subcommand_from filter' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -x -l indicator -d "Character for selection"
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -x -l indicator.foreground -d "Foreground Color"
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -x -l indicator.background -d "Background Color"
@@ -148,6 +153,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from format' -xa 'markdown te
 
 # input
 complete -c conchula -f -n '__fish_use_subcommand' -a input -d 'Prompt for some input'
+complete -c conchula -f -n '__fish_seen_subcommand_from input' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
 complete -c conchula -f -n '__fish_seen_subcommand_from input' -x -l placeholder -d "Placeholder value"
 complete -c conchula -f -n '__fish_seen_subcommand_from input' -x -l prompt -d "Prompt to display"
 complete -c conchula -f -n '__fish_seen_subcommand_from input' -x -l prompt.foreground -d "Foreground Color"
@@ -178,6 +184,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from join' -l vertical -d "Jo
 
 # pager
 complete -c conchula -f -n '__fish_use_subcommand' -a pager -d 'Scroll through a file'
+complete -c conchula -f -n '__fish_seen_subcommand_from pager' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
 complete -c conchula -f -n '__fish_seen_subcommand_from pager' -x -l foreground -d "Foreground Color"
 complete -c conchula -f -n '__fish_seen_subcommand_from pager' -x -l background -d "Background Color"
 complete -c conchula -f -n '__fish_seen_subcommand_from pager' -l show-line-numbers -d "Show line numbers"
@@ -216,6 +223,7 @@ complete -c conchula -f -n '__fish_use_subcommand' -a stop -d 'End the session C
 
 # shell
 complete -c conchula -f -n '__fish_use_subcommand' -a shell -d 'Run commands from a prompt line with their output in a pager'
+complete -c conchula -f -n '__fish_seen_subcommand_from shell' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
 complete -c conchula -f -n '__fish_seen_subcommand_from shell' -x -l shell -d "Shell that runs each command (default \$SHELL)"
 complete -c conchula -f -n '__fish_seen_subcommand_from shell' -x -l prompt -d "Prompt to display"
 complete -c conchula -f -n '__fish_seen_subcommand_from shell' -x -l prompt.foreground -d "Foreground Color"
@@ -240,6 +248,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from shell' -x -l match-highl
 
 # term
 complete -c conchula -f -n '__fish_use_subcommand' -a term -d 'Run a program on a terminal in conchula\'s screen or a session pane'
+complete -c conchula -f -n '__fish_seen_subcommand_from term' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
 complete -c conchula -f -n '__fish_seen_subcommand_from term' -x -l scrollback -d "Lines of history to keep"
 complete -c conchula -f -n '__fish_seen_subcommand_from term' -x -l timeout -d "Timeout until the program is ended"
 
@@ -281,6 +290,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from style' -l underline -d "
 
 # table
 complete -c conchula -f -n '__fish_use_subcommand' -a table -d 'Render a table of data'
+complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -s s -l separator -d "Row separator"
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -s c -l columns -d "Column names"
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -s w -l widths -d "Column widths"
@@ -307,6 +317,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l padding -d 
 
 # write
 complete -c conchula -f -n '__fish_use_subcommand' -a write -d 'Prompt for long-form text'
+complete -c conchula -f -n '__fish_seen_subcommand_from write' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -x -l width -d "Text area width (0 for terminal width)"
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -x -l height -d "Text area height"
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -x -l header -d "Header value"

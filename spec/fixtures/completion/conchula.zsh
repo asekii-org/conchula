@@ -4,6 +4,7 @@
 
 _conchula_choose() {
     _arguments -C \
+        "--map=[Press KEYS in place of KEY; empty KEYS ignore it]:press keys in place of key; empty keys ignore it:" \
         "--limit=[Maximum number of options to pick]:maximum number of options to pick:" \
         "--no-limit[Pick unlimited number of options (ignores limit)]" \
         "--ordered[Maintain the order of the selected options]" \
@@ -37,6 +38,7 @@ _conchula_choose() {
 
 _conchula_confirm() {
     _arguments -C \
+        "--map=[Press KEYS in place of KEY; empty KEYS ignore it]:press keys in place of key; empty keys ignore it:" \
         "--default[Default confirmation action]" \
         "--show-output[Print prompt and chosen action to output]" \
         "--affirmative=[The title of the affirmative action]:the title of the affirmative action:" \
@@ -55,6 +57,7 @@ _conchula_confirm() {
 
 _conchula_edit() {
     _arguments -C \
+        "--map=[Press KEYS in place of KEY; empty KEYS ignore it]:press keys in place of key; empty keys ignore it:" \
         "--show-line-numbers[Show line numbers]" \
         "--soft-wrap[Soft wrap lines]" \
         "--show-help[Show help key binds]"
@@ -62,6 +65,7 @@ _conchula_edit() {
 
 _conchula_file() {
     _arguments -C \
+        "--map=[Press KEYS in place of KEY; empty KEYS ignore it]:press keys in place of key; empty keys ignore it:" \
         '(-c --cursor=)'{-c,--cursor=}"[The cursor character]:the cursor character:" \
         '(-a --all)'{-a,--all}"[Show hidden and 'dot' files]" \
         '(-p --permissions)'{-p,--permissions}"[Show file permissions]" \
@@ -94,6 +98,7 @@ _conchula_file() {
 
 _conchula_filter() {
     _arguments -C \
+        "--map=[Press KEYS in place of KEY; empty KEYS ignore it]:press keys in place of key; empty keys ignore it:" \
         "--indicator=[Character for selection]:character for selection:" \
         "--indicator.foreground=[Foreground Color]:foreground color:" \
         "--indicator.background=[Background Color]:background color:" \
@@ -150,6 +155,7 @@ _conchula_format() {
 
 _conchula_input() {
     _arguments -C \
+        "--map=[Press KEYS in place of KEY; empty KEYS ignore it]:press keys in place of key; empty keys ignore it:" \
         "--placeholder=[Placeholder value]:placeholder value:" \
         "--prompt=[Prompt to display]:prompt to display:" \
         "--prompt.foreground=[Foreground Color]:foreground color:" \
@@ -182,6 +188,7 @@ _conchula_join() {
 
 _conchula_pager() {
     _arguments -C \
+        "--map=[Press KEYS in place of KEY; empty KEYS ignore it]:press keys in place of key; empty keys ignore it:" \
         "--foreground=[Foreground Color]:foreground color:" \
         "--background=[Background Color]:background color:" \
         "--show-line-numbers[Show line numbers]" \
@@ -255,6 +262,7 @@ _conchula_session() {
 
 _conchula_shell() {
     _arguments -C \
+        "--map=[Press KEYS in place of KEY; empty KEYS ignore it]:press keys in place of key; empty keys ignore it:" \
         "--shell=[Shell that runs each command (default $SHELL)]:shell that runs each command (default $shell):" \
         "--prompt=[Prompt to display]:prompt to display:" \
         "--prompt.foreground=[Foreground Color]:foreground color:" \
@@ -281,6 +289,7 @@ _conchula_shell() {
 
 _conchula_term() {
     _arguments -C \
+        "--map=[Press KEYS in place of KEY; empty KEYS ignore it]:press keys in place of key; empty keys ignore it:" \
         "--scrollback=[Lines of history to keep]:lines of history to keep:" \
         "--timeout=[Timeout until the program is ended]:timeout until the program is ended:"
 }
@@ -325,6 +334,7 @@ _conchula_style() {
 
 _conchula_table() {
     _arguments -C \
+        "--map=[Press KEYS in place of KEY; empty KEYS ignore it]:press keys in place of key; empty keys ignore it:" \
         '(-s --separator=)'{-s,--separator=}"[Row separator]:row separator:" \
         '(-c --columns=)'{-c,--columns=}"[Column names]:column names:" \
         '(-w --widths=)'{-w,--widths=}"[Column widths]:column widths:" \
@@ -352,6 +362,7 @@ _conchula_table() {
 
 _conchula_write() {
     _arguments -C \
+        "--map=[Press KEYS in place of KEY; empty KEYS ignore it]:press keys in place of key; empty keys ignore it:" \
         "--width=[Text area width (0 for terminal width)]:text area width (0 for terminal width):" \
         "--height=[Text area height]:text area height:" \
         "--header=[Header value]:header value:" \
