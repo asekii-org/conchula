@@ -144,6 +144,14 @@ describe Conchula::Widgets::Editor do
       Drive.lines(e).last.should match(/… 1:1 ?$/)
     end
 
+    it "keeps the cursor at the line end on up and down while inserting" do
+      e = editor("one\nm29")
+      Drive.press(e, "g", "j", "A", "down")
+      e.session.selections.main.cursor.column.to_i.should eq 3
+      Drive.press(e, "up")
+      e.session.selections.main.cursor.column.to_i.should eq 3
+    end
+
     it "ignores keys without focus" do
       e = editor("one")
       e.blur
