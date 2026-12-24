@@ -126,3 +126,27 @@ describe "conchula --map" do
     end
   end
 end
+
+describe "conchula --map for sessions and spin" do
+  it "reads a session's map from its own variable, apart from the commands in its panes" do
+    env = {"CONCHULA_MAP" => "a=b", "CONCHULA_SESSION_MAP" => "c=d"}
+    app = Conchula.app
+    %w(run start serve).each do |name|
+      values = app.parse(["session", name] + (name == "run" ? ["--", "true"] : [] of String), env)
+      values.as(Conchula::CLI::Values).strings("map").should eq(["c=d"])
+    end
+    app.parse(%w(spin -- true), env).as(Conchula::CLI::Values).strings("map").should eq(["a=b"])
+  end
+
+  it "maps the keys of a program's model, which a session guest takes" do
+    context = Conchula::Context.new(STDIN, STDOUT, STDERR, {} of String => String)
+    context.key_map = Conchula::TUI::KeyMap.parse(["x=enter"])
+    model = Recorder.new
+    Conchula.with_context(context) do
+      program = Conchula::TUI::Program.new(model, input: false)
+      program.model.update(Drive.key("x")).should eq(Conchula::TUI::QUIT)
+    end
+    model.keys.should eq(%w(enter))
+    Conchula::TUI::Program.new(model, input: false).model.should be(model)
+  end
+end

@@ -268,6 +268,19 @@ describe Session::Server do
     path.try { |p| File.delete?(p) }
   end
 
+  it "maps keys for the session before a guest maps them for its command" do
+    model, listener, path = server
+    fake = Fake.new("MENU")
+    mapped = Conchula::TUI::KeyMap.parse(["x=j"]).wrap(model)
+    pump(mapped, mapped.update(Session::StartMsg.new(guest("menu", Conchula::TUI::KeyMap.parse(["j=k"]).wrap(fake)))))
+    mapped.update(Drive.key("x"))
+    mapped.update(Drive.key("j"))
+    fake.keys.should eq(%w(k k))
+  ensure
+    listener.try &.close
+    path.try { |p| File.delete?(p) }
+  end
+
   it "sends a guest the clicks on its pane, in the pane's cells" do
     model, listener, path = server
     fake = Fake.new("MENU")

@@ -89,6 +89,10 @@ Press `ctrl+space`, then:
 | `F` | unfold every pane |
 | `x` | close |
 
+`--map KEY=KEYS` on `session run` and `session start`, or `CONCHULA_SESSION_MAP`, maps keys for the whole screen, as
+[prompts](prompts.md#mapping-keys) describes: `--map ctrl+a=ctrl+space` makes ctrl+a the prefix. The commands in the
+panes get the mapped keys and apply their own `--map` or `CONCHULA_MAP` after that.
+
 A folded pane keeps running and gives its room to the other panes of its `column`. Moving to it or clicking its title
 unfolds it. In a `row` inside a `column` the whole row folds, and the last open pane of a column stays open.
 

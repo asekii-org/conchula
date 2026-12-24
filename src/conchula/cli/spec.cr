@@ -173,9 +173,9 @@ module Conchula::CLI
     end
 
     # Adds the `padding` style flag.
-    # Adds the `--map` flag, keys to press in place of others; see `TUI::KeyMap`.
-    def key_map : self
-      flag("map", :strings, "Press KEYS in place of KEY; empty KEYS ignore it", env: "CONCHULA_MAP",
+    # Adds the `--map` flag, keys to press in place of others, read from *env* as well; see `TUI::KeyMap`.
+    def key_map(env : String = "CONCHULA_MAP") : self
+      flag("map", :strings, "Press KEYS in place of KEY; empty KEYS ignore it", env: env,
         group: "Key Flags", type_name: "KEY=KEYS")
     end
 

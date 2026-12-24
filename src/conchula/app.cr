@@ -179,17 +179,20 @@ module Conchula
 
     session = app.group("session", "Show the conchula commands of a script in panes")
     session.command("run", "Run a command with its conchula commands in panes") { |v| Commands::Session.run(v) }
+      .key_map("CONCHULA_SESSION_MAP")
       .arg("command", :strings, "Command to run")
       .flag("layout", :string, "Panes, such as row(log, box(menu, title=Menu):40%)", default: "log", env: true)
       .flag("scrollback", :int, "Log lines to keep", default: "10000", env: true)
       .styles("border.", {"foreground" => "240"})
     session.command("start", "Start a session and print the lines that point conchula at it") { |v| Commands::Session.start(v) }
+      .key_map("CONCHULA_SESSION_MAP")
       .flag("layout", :string, "Panes, such as row(log, box(menu, title=Menu):40%)", default: "log", env: true)
       .flag("scrollback", :int, "Log lines to keep", default: "10000", env: true)
       .flag("owner", :int, "Process whose end ends the session (default the parent)", default: "0")
       .styles("border.", {"foreground" => "240"})
     session.command("stop", "End the session CONCHULA_SESSION names") { |v| Commands::Session.stop(v) }
     session.command("serve", "Serve a session on the terminal", hidden: true) { |v| Commands::Session.serve(v) }
+      .key_map("CONCHULA_SESSION_MAP")
       .flag("socket", :string, "Socket to listen on", default: "")
       .flag("layout", :string, "Panes", default: "log")
       .flag("owner", :int, "Process whose end ends the session", default: "0")
@@ -223,6 +226,7 @@ module Conchula
       .flag("timeout", :duration, "Timeout until the program is ended", default: "0s", env: true)
 
     app.command("spin", "Display spinner while running a command") { |v| Commands::Spin.run(v) }
+      .key_map
       .arg("command", :strings, "Command to run")
       .flag("show-output", :bool, "Show or pipe output of command during execution (shows both STDOUT and STDERR)", default: "false", env: true)
       .flag("show-error", :bool, "Show output of command only if the command fails", default: "false", env: true)

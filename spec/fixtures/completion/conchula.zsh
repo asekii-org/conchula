@@ -208,6 +208,7 @@ _conchula_pager() {
 
 _conchula_session_run() {
     _arguments -C \
+        "--map=[Press KEYS in place of KEY; empty KEYS ignore it]:press keys in place of key; empty keys ignore it:" \
         "--layout=[Panes, such as row(log, box(menu, title=Menu):40%)]:panes, such as row(log, box(menu, title=menu):40%):" \
         "--scrollback=[Log lines to keep]:log lines to keep:" \
         "--border.foreground=[Foreground Color]:foreground color:" \
@@ -217,6 +218,7 @@ _conchula_session_run() {
 
 _conchula_session_start() {
     _arguments -C \
+        "--map=[Press KEYS in place of KEY; empty KEYS ignore it]:press keys in place of key; empty keys ignore it:" \
         "--layout=[Panes, such as row(log, box(menu, title=Menu):40%)]:panes, such as row(log, box(menu, title=menu):40%):" \
         "--scrollback=[Log lines to keep]:log lines to keep:" \
         "--owner=[Process whose end ends the session (default the parent)]:process whose end ends the session (default the parent):" \
@@ -296,6 +298,7 @@ _conchula_term() {
 
 _conchula_spin() {
     _arguments -C \
+        "--map=[Press KEYS in place of KEY; empty KEYS ignore it]:press keys in place of key; empty keys ignore it:" \
         "--show-output[Show or pipe output of command during execution (shows both STDOUT and STDERR)]" \
         "--show-error[Show output of command only if the command fails]" \
         "--show-stdout[Show STDOUT output]" \
