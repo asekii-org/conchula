@@ -2,7 +2,7 @@ module Conchula::Widgets
   # The interactive table of `conchula table`: moves a cursor over rows and returns the chosen one.
   class TablePicker < TUI::Model
     NAVIGATE = Binding.new(%w(up down), "↓↑", "navigate")
-    SELECT   = Binding.new(%w(enter), "enter", "select")
+    SELECT   = Binding.new(%w(enter shift+enter), "enter", "select")
     QUIT     = Binding.new(%w(esc ctrl+q q), "esc", "quit")
     ABORT    = Binding.new(%w(ctrl+c), "ctrl+c", "abort")
 

@@ -491,7 +491,7 @@ module Conchula::Commands::Shell
     # Handles a key while the prompt takes a `/` command, or returns nil to let the prompt type it.
     private def command_key(name : String) : TUI::Cmd?
       case name
-      when "enter"
+      when "enter", "shift+enter"
         line = area.value.strip
         command_mode(false)
         return TUI.batch(true_cmd, fit_prompt) if line.empty?

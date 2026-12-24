@@ -235,7 +235,7 @@ module Conchula::Widgets
         [
           Entry.new(%w(esc), "esc", "normal mode", Editing.plain(Calamus::Actions::ExitInsert.new)),
           Entry.new(%w(enter shift+enter), "enter", "new line, same indent", Editing.plain(NewLine.new)),
-          Entry.new(%w(backspace ctrl+h), "backspace", "delete before", Editing.plain(Calamus::Actions::EraseBefore.new)),
+          Entry.new(%w(backspace ctrl+h ctrl+backspace), "backspace", "delete before", Editing.plain(Calamus::Actions::EraseBefore.new)),
           Entry.new(%w(delete), "delete", "delete after", Editing.plain(Calamus::Actions::EraseAfter.new)),
           Entry.new(%w(left), "← → ↑ ↓", "move the cursors", cursor(:left)),
           Entry.new(%w(right), "", "", cursor(:right)),

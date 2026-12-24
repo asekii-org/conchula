@@ -49,7 +49,7 @@ module Conchula::Commands
         @no = Widgets::Binding.new(%w(n N q), "n", @negative)
         @yes = Widgets::Binding.new(%w(y Y), "y", @affirmative)
         @toggle = Widgets::Binding.new(%w(left h ctrl+n shift+tab right l ctrl+p tab), "←→", "toggle")
-        @submit = Widgets::Binding.new(%w(enter), "enter", "submit")
+        @submit = Widgets::Binding.new(%w(enter shift+enter), "enter", "submit")
         @help = Widgets::Help.new
       end
 

@@ -124,7 +124,7 @@ module Conchula::Commands
       @toggle_all : Widgets::Binding
       @quit = Widgets::Binding.new(%w(esc), "esc", "quit")
       @abort = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "abort")
-      @submit = Widgets::Binding.new(%w(enter ctrl+q), "enter", "submit")
+      @submit = Widgets::Binding.new(%w(enter shift+enter ctrl+q), "enter", "submit")
 
       def initialize(@input : Widgets::TextInput, @viewport : Widgets::Viewport, *,
                      @choices : Hash(String, String), @filtering : Array(String), @matches : Array(Fuzzy::Match),

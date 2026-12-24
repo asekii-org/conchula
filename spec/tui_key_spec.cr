@@ -301,3 +301,24 @@ describe "keys sent on to a program in a pane" do
     guest_gets("\e[97;5u", "\e[>1u").should eq "\e[97;5u"
   end
 end
+
+describe "keys that kitty mode names apart" do
+  it "reads alt with ], P and _ once nothing follows" do
+    parse("\e]").should eq ["alt+]"]
+    parse("\eP").should eq ["alt+shift+p"]
+    parse("\e_").should eq ["alt+_"]
+  end
+
+  it "types a space with shift+space" do
+    {"\e[32;2u", "\e[27;2;32~"}.each do |bytes|
+      input = Conchula::Widgets::TextInput.new
+      input.focus
+      Conchula::TUI::InputParser.new.feed(bytes.to_slice).each { |msg| input.update(msg) }
+      input.value.should eq(" "), "for #{bytes.inspect}"
+    end
+  end
+
+  it "submits a prompt with shift+enter" do
+    (Conchula::Commands::Input::SUBMIT === Drive.key("shift+enter")).should be_true
+  end
+end
