@@ -23,6 +23,7 @@ module Conchula
     property? border_row : Bool = false
     property? wrap : Bool = true
     property width : Int32 = 0
+    # Height of the table; rows that do not fit collapse into an overflow row.
     property height : Int32 = 0
     property y_offset : Int32 = 0
     property base_style : Style = Style.new
@@ -38,14 +39,6 @@ module Conchula
 
     def initialize(@headers : Array(String) = [] of String, @rows : Array(Array(String)) = [] of Array(String))
     end
-
-    # Sets the table height; rows that do not fit collapse into an overflow row.
-    def height=(height : Int32) : Int32
-      @use_manual_height = height > 0
-      @height = height
-    end
-
-    @use_manual_height = false
 
     private def columns : Int32
       @rows.max_of?(&.size) || 0
@@ -63,9 +56,10 @@ module Conchula
     def render : String
       has_headers = !@headers.empty?
       has_rows = !@rows.empty?
+      count = columns
       return "" unless has_headers || has_rows
       if has_headers
-        (@headers.size...columns).each { @headers << "" }
+        (@headers.size...count).each { @headers << "" }
       end
 
       resize
@@ -77,10 +71,10 @@ module Conchula
           r = @first_visible
           while r < @rows.size
             break if @last_visible != -2 && r > @last_visible
-            io << row(r, false)
+            io << row(r, count, false)
             r += 1
           end
-          io << row(@last_visible + 1, true) if @last_visible != -2
+          io << row(@last_visible + 1, count, true) if @last_visible != -2
         end
         io << bottom_border if border_bottom?
       end
@@ -101,14 +95,14 @@ module Conchula
         (border_header? ? 1 : 0) + @rows.size * (border_row? ? 1 : 0)
     end
 
-    private def edge(left : String, fill : String, middle : String, right : String, has_left : Bool = border_left?, has_right : Bool = border_right?) : String
+    private def edge(left : String, fill : String, middle : String, right : String) : String
       String.build do |io|
-        io << @border_style.render(left) if has_left
+        io << @border_style.render(left) if border_left?
         @widths.each_with_index do |w, i|
           io << @border_style.render(fill * w)
           io << @border_style.render(middle) if i < @widths.size - 1 && border_column?
         end
-        io << @border_style.render(right) if has_right
+        io << @border_style.render(right) if border_right?
       end
     end
 
@@ -139,26 +133,17 @@ module Conchula
       cells.map! { |c| c.rstrip('\n') }
       String.build do |io|
         io << Conchula.join_horizontal(Pos::TOP, cells) << '\n'
-        if border_header?
-          io << @border_style.render(@border.middle_left) if border_left?
-          @headers.size.times do |i|
-            io << @border_style.render(@border.top * @widths[i])
-            io << @border_style.render(@border.middle) if i < @headers.size - 1 && border_column?
-          end
-          io << @border_style.render(@border.middle_right) if border_right?
-          io << '\n'
-        end
+        io << edge(@border.middle_left, @border.top, @border.middle, @border.middle_right) << '\n' if border_header?
       end
     end
 
-    private def row(index : Int32, overflow : Bool) : String
+    private def row(index : Int32, count : Int32, overflow : Bool) : String
       has_headers = !@headers.empty?
       height = overflow ? @overflow_height : @heights[index + (has_headers ? 1 : 0)]
       left = side(@border.left, height)
       cells = [] of String
       cells << left if border_left?
-      ncols = columns
-      ncols.times do |c|
+      count.times do |c|
         cell = overflow ? "…" : at(index, c)
         cs = style(index, c)
         cell = truncate_cell(cell, index, c) unless wrap?
@@ -167,7 +152,7 @@ module Conchula
           .width(@widths[c] - cs.horizontal_margins)
           .max_width(@widths[c])
           .render(cell)
-        cells << left if c < ncols - 1 && border_column?
+        cells << left if c < count - 1 && border_column?
       end
       cells << side(@border.right, height) if border_right?
       cells.map! { |c| c.rstrip('\n') }
@@ -189,7 +174,6 @@ module Conchula
 
     private def resize : Nil
       r = Resizer.new(self, @width, @height, @headers, @rows)
-      r.use_manual_height = @use_manual_height
       r.y_offset = @y_offset
       @widths, @heights = r.optimized_widths
       @first_visible, @last_visible, @overflow_height = r.visible_row_indexes
@@ -202,7 +186,7 @@ module Conchula
         property min : Int32
         property max : Int32
         property median : Int32 = 0
-        property rows = [] of Array(String)
+        getter lengths = [] of Int32
         property x_padding : Int32 = 0
         property fixed_width : Int32 = 0
 
@@ -210,7 +194,6 @@ module Conchula
         end
       end
 
-      property use_manual_height = false
       property y_offset = 0
 
       @all_rows : Array(Array(String))
@@ -224,17 +207,17 @@ module Conchula
           row.each_with_index do |cell, i|
             len = Ansi.max_line_width(cell)
             if @columns.size <= i
-              @columns << Column.new(i, len, len).tap { |c| c.median = len }
+              @columns << Column.new(i, len, len)
               next
             end
             col = @columns[i]
-            col.rows << row
+            col.lengths << len
             col.min = Math.min(col.min, len)
             col.max = Math.max(col.max, len)
           end
         end
         @columns.each do |col|
-          col.median = Resizer.median(col.rows.map { |row| Ansi.max_line_width(row[col.index]) })
+          col.median = Resizer.median(col.lengths)
         end
 
         @y_paddings = Array.new(@all_rows.size) { [] of Int32 }
@@ -362,7 +345,7 @@ module Conchula
       end
 
       private def max_total : Int32
-        @columns.each_with_index.sum { |(c, j)| c.fixed_width > 0 ? c.fixed_width : c.max + x_padding(j) }
+        max_column_widths.sum
       end
 
       private def total_horizontal_padding : Int32
@@ -388,7 +371,7 @@ module Conchula
       end
 
       def visible_row_indexes : {Int32, Int32, Int32}
-        return {0, -2, 0} unless @use_manual_height
+        return {0, -2, 0} unless @table_height > 0
         b = ->(x : Bool) { x ? 1 : 0 }
         has_headers = !@headers.empty?
         hh = b.call(has_headers)

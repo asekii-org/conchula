@@ -93,7 +93,7 @@ describe Conchula::Commands::Filter::Model do
     Drive.press(model, "tab")
     Drive.paste(model, "ban")
     texts(model).should eq %w(banana)
-    model.selected.keys.should eq %w(apple)
+    model.selected.to_a.should eq %w(apple)
   end
 
   it "leaves without submitting on ctrl+c and on a second esc" do
@@ -126,13 +126,13 @@ describe Conchula::Commands::Filter::Model do
     model = filter_model("a", "b", "c", "d", limit: 2)
     model.preselect(%w(a b))
     Drive.press(model, "down", "down", "tab")
-    model.selected.keys.should eq %w(a b)
+    model.selected.to_a.should eq %w(a b)
   end
 
   it "preselects every option up to the limit with *" do
     model = filter_model("a", "b", "c", limit: 2)
     model.preselect(%w(*))
-    model.selected.keys.should eq %w(a b)
+    model.selected.to_a.should eq %w(a b)
   end
 
   it "only moves the cursor to a preselected option when one can be chosen" do
@@ -157,7 +157,7 @@ describe Conchula::Commands::Filter::Model do
     row = Drive.lines(model).index!(&.includes?("c3"))
     Drive.click(model, 0, row)
     model.submitted?.should be_false
-    model.selected.keys.should eq %w(c3)
+    model.selected.to_a.should eq %w(c3)
     Drive.click(model, 0, row)
     model.selected.should be_empty
   end

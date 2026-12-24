@@ -25,7 +25,7 @@ module Conchula::Commands
       level = v.string("level")
       min = v.string("min-level")
       unless min.empty?
-        min_level = LEVELS[min.downcase]? || raise Error.new("invalid level: #{CLI.go_quote(min)}")
+        min_level = LEVELS[min.downcase]? || raise Error.new("invalid level: #{GoFmt.quote(min)}")
         return if (LEVELS[level]? || Int32::MAX) < min_level
       end
 
@@ -44,7 +44,7 @@ module Conchula::Commands
         begin
           File.open(Conchula.context.path(path), "a", perm: 0o777) { |f| f.print(line) }
         rescue ex : File::Error
-          raise Error.new("error opening file: open #{path}: #{ex.os_error.try(&.message.try(&.downcase)) || ex.message}")
+          raise Error.new("error opening file: open #{path}: #{Conchula.reason(ex)}")
         end
       else
         Conchula.stderr.print(line)

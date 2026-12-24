@@ -25,7 +25,8 @@ module Conchula::Markdown
     property spans = [] of DocUtil::Span
     property level = 0
     property language : String? = nil
-    property code = ""
+    # Collects the text of a code block, which arrives in pieces.
+    getter code_text : IO::Memory { IO::Memory.new }
     property? coded = false
     property? ordered = false
     property start = 1
@@ -35,6 +36,16 @@ module Conchula::Markdown
     getter rows = [] of Array(Array(DocUtil::Span))
 
     def initialize(@kind : Kind)
+    end
+
+    # Returns the text of a code block.
+    def code : String
+      @code_text.try(&.to_s) || ""
+    end
+
+    # Replaces the text of a code block.
+    def code=(text : String) : Nil
+      @code_text = IO::Memory.new.tap(&.<<(text))
     end
 
     # Returns the sibling before this node, or nil.
@@ -67,44 +78,11 @@ module Conchula::Markdown
     end
   end
 
-  # Builds `Node` trees for docutil's Markdown parser. :nodoc:
-  class TreeBuilder < DocUtil::Markdown::Builder(Node)
-    # Returns the document tree of *input*.
-    def self.parse(input : String) : Node
-      root = Node.new(:document)
-      DocUtil::Markdown::Parser.new(new, root).feed(input)
-      root
-    end
-
-    def add(parent : Node, child : Node) : Nil
-      child.parent = parent
-      parent.children << child
-    end
-
+  # The methods both kinds of docutil builder share. :nodoc:
+  module NodeMethods
     def remove(parent : Node, child : Node) : Nil
       parent.children.reject!(&.same?(child))
       child.parent = nil
-    end
-
-    def code(language : String?) : Node
-      Node.new(:code).tap(&.language = language)
-    end
-
-    def append(block : Node, text : String) : Nil
-      block.code += text
-      block.coded = true
-    end
-
-    def bytesize(block : Node) : Int32
-      block.code.bytesize
-    end
-
-    def truncate(block : Node, size : Int32) : Nil
-      block.code = block.code.byte_slice(0, size)
-    end
-
-    def quote : Node
-      Node.new(:quote)
     end
 
     def heading(level : Int32, spans : Array(DocUtil::Span)) : Node
@@ -118,12 +96,50 @@ module Conchula::Markdown
       Node.new(:rule)
     end
 
-    def text : Node
-      Node.new(:paragraph)
-    end
-
     def text(node : Node, spans : Array(DocUtil::Span)) : Nil
       node.spans = spans
+    end
+  end
+
+  # Builds `Node` trees for docutil's Markdown parser. :nodoc:
+  class TreeBuilder < DocUtil::Markdown::Builder(Node)
+    include NodeMethods
+
+    # Returns the document tree of *input*.
+    def self.parse(input : String) : Node
+      root = Node.new(:document)
+      DocUtil::Markdown::Parser.new(new, root).feed(input)
+      root
+    end
+
+    def add(parent : Node, child : Node) : Nil
+      child.parent = parent
+      parent.children << child
+    end
+
+    def code(language : String?) : Node
+      Node.new(:code).tap(&.language = language)
+    end
+
+    def append(block : Node, text : String) : Nil
+      block.code_text << text
+      block.coded = true
+    end
+
+    def bytesize(block : Node) : Int32
+      block.code_text.bytesize
+    end
+
+    def truncate(block : Node, size : Int32) : Nil
+      block.code = block.code.byte_slice(0, size)
+    end
+
+    def quote : Node
+      Node.new(:quote)
+    end
+
+    def text : Node
+      Node.new(:paragraph)
     end
 
     def list(ordered : Bool, start : Int32) : Node
@@ -159,32 +175,14 @@ module Conchula::Markdown
 
   # The block methods of docutil's whole-document parsers, building `Node` trees. :nodoc:
   module BlockNodes
+    include NodeMethods
+
     def add(parent : Node, child : Node) : Nil
       adopt(parent, [child])
     end
 
-    def remove(parent : Node, child : Node) : Nil
-      parent.children.reject!(&.same?(child))
-      child.parent = nil
-    end
-
-    def heading(level : Int32, spans : Array(DocUtil::Span)) : Node
-      Node.new(:heading).tap do |n|
-        n.level = level
-        n.spans = spans
-      end
-    end
-
     def text(spans : Array(DocUtil::Span)) : Node
       Node.new(:paragraph).tap(&.spans = spans)
-    end
-
-    def text(node : Node, spans : Array(DocUtil::Span)) : Nil
-      node.spans = spans
-    end
-
-    def rule : Node
-      Node.new(:rule)
     end
 
     def code(text : String, language : String) : Node

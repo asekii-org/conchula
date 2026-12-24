@@ -41,20 +41,15 @@ module Conchula
             i += 1 + digits
             next
           end
-          token = TOKENS.find { |t| layout[i..].starts_with?(t) && !(t == "Jan" && layout[i..].starts_with?("January")) && !(t == "Mon" && layout[i..].starts_with?("Monday")) }
-          if token && !(token == "1" || token == "2" || token == "3" || token == "4" || token == "5") || (token && single_digit_ok?(layout, i))
-            write_token(io, time, token.not_nil!)
-            i += token.not_nil!.size
+          if token = TOKENS.find { |t| layout[i..].starts_with?(t) }
+            write_token(io, time, token)
+            i += token.size
           else
             io << layout[i]
             i += 1
           end
         end
       end
-    end
-
-    private def self.single_digit_ok?(layout : String, i : Int32) : Bool
-      true
     end
 
     # Returns `{separator, digit count, trim zeros}` for a `.000`/`.999` fraction at *i*.

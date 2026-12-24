@@ -5,7 +5,6 @@ module Conchula::GoTemplate
     Bool
     Char
     CharConstant
-    Comment
     Complex
     Assign
     Declare
@@ -128,10 +127,10 @@ module Conchula::GoTemplate
       in .space?         then lex_space
       in .identifier?    then lex_identifier
       in .field?         then lex_field_or_variable(ItemType::Field)
-      in .variable?      then lex_variable
-      in .char?          then lex_char
+      in .variable?      then lex_field_or_variable(ItemType::Variable)
+      in .char?          then lex_quoted('\'', ItemType::CharConstant, "unterminated character constant")
       in .number?        then lex_number
-      in .quote?         then lex_quote
+      in .quote?         then lex_quoted('"', ItemType::String, "unterminated quoted string")
       in .raw_quote?     then lex_raw_quote
       end
     end
@@ -295,7 +294,7 @@ module Conchula::GoTemplate
       delim, trim = at_right_delim
       return errorf("comment ends before closing delimiter") unless delim
       @line += slice(@start, @pos).count('\n')
-      this_item(ItemType::Comment)
+      @start = @pos
       @pos += 2 if trim
       @pos += RIGHT_DELIM.bytesize
       @pos += left_trim_length(slice(@pos)) if trim
@@ -406,15 +405,9 @@ module Conchula::GoTemplate
           return emit(ItemType::Identifier) if (key.break? && !break_ok?) || (key.continue? && !continue_ok?)
           return emit(key)
         end
-        return emit(ItemType::Field) if word.starts_with?('.')
         return emit(ItemType::Bool) if word == "true" || word == "false"
         return emit(ItemType::Identifier)
       end
-    end
-
-    private def lex_variable : State?
-      return emit(ItemType::Variable) if at_terminator?
-      lex_field_or_variable(ItemType::Variable)
     end
 
     private def lex_field_or_variable(type : ItemType) : State?
@@ -438,20 +431,6 @@ module Conchula::GoTemplate
       return true if Lexer.space?(r)
       return true if r == EOF_RUNE || r.in?('.'.ord, ','.ord, '|'.ord, ':'.ord, ')'.ord, '('.ord)
       slice(@pos).starts_with?(RIGHT_DELIM)
-    end
-
-    private def lex_char : State?
-      loop do
-        r = next_rune
-        if r == '\\'.ord
-          r = next_rune
-          next if r != EOF_RUNE && r != '\n'.ord
-          return errorf("unterminated character constant")
-        end
-        return errorf("unterminated character constant") if r == EOF_RUNE || r == '\n'.ord
-        break if r == '\''.ord
-      end
-      emit(ItemType::CharConstant)
     end
 
     private def lex_number : State?
@@ -496,18 +475,19 @@ module Conchula::GoTemplate
       true
     end
 
-    private def lex_quote : State?
+    # Scans up to the unescaped *close* and emits an item of *type*.
+    private def lex_quoted(close : Char, type : ItemType, message : String) : State?
       loop do
         r = next_rune
         if r == '\\'.ord
           r = next_rune
           next if r != EOF_RUNE && r != '\n'.ord
-          return errorf("unterminated quoted string")
+          return errorf(message)
         end
-        return errorf("unterminated quoted string") if r == EOF_RUNE || r == '\n'.ord
-        break if r == '"'.ord
+        return errorf(message) if r == EOF_RUNE || r == '\n'.ord
+        break if r == close.ord
       end
-      emit(ItemType::String)
+      emit(type)
     end
 
     private def lex_raw_quote : State?

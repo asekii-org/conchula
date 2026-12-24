@@ -10,9 +10,16 @@ module Drive
 
   NO_PADDING = {0, 0, 0, 0}
 
-  # Presses keys by name ("x", "enter", "ctrl+c") and returns the last command.
+  # Returns the message of the key called *name* ("x", "enter", "ctrl+c").
+  def key(name : String) : Conchula::TUI::KeyMsg
+    return Conchula::TUI::KeyMsg.new(Conchula::TUI::Key.char(name[0])) if name.size == 1
+    *mods, code = name.split('+')
+    Conchula::TUI::KeyMsg.new(Conchula::TUI::Key.new(code, ctrl: mods.includes?("ctrl"), alt: mods.includes?("alt"), shift: mods.includes?("shift")))
+  end
+
+  # Presses keys by name and returns the last command.
   def press(model, *names : String) : Conchula::TUI::Cmd?
-    names.map { |name| model.update(Conchula::TUI::KeyMsg.new(key(name))) }.last
+    names.map { |name| model.update(key(name)) }.last
   end
 
   def paste(model, text : String) : Conchula::TUI::Cmd?
@@ -53,11 +60,5 @@ module Drive
 
   def widest(model) : Int32
     lines(model).max_of? { |line| UnicodeWidth.of(line) } || 0
-  end
-
-  private def key(name : String) : Conchula::TUI::Key
-    return Conchula::TUI::Key.char(name[0]) if name.size == 1
-    *mods, code = name.split('+')
-    Conchula::TUI::Key.new(code, ctrl: mods.includes?("ctrl"), alt: mods.includes?("alt"), shift: mods.includes?("shift"))
   end
 end

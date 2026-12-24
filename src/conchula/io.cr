@@ -64,6 +64,13 @@ module Conchula
     print(text + "\n")
   end
 
+  # Returns why *error* happened, without the path when the system says it.
+  # :nodoc:
+  def self.reason(error : Exception) : String
+    system = error.os_error.try(&.message.try(&.downcase)) if error.is_a?(IO::Error)
+    system || error.message || error.class.name
+  end
+
   # Runs conchula on *argv* in the current context and returns the exit status.
   def self.main(argv : Array(String)) : Int32
     status = app.run(argv, stdout, stderr, context.env)

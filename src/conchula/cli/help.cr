@@ -50,7 +50,7 @@ module Conchula::CLI
       unless command.args.empty?
         print("", "")
         print("", "Arguments:")
-        write_two_columns("  ", @width - 2, command.args.map { |a| {a.summary, CLI.value_help(a.help, a.envs)} })
+        write_two_columns("  ", @width - 2, command.args.map { |a| {a.summary, CLI.value_help(a.help, a.env)} })
       end
       chain = [command]
       while parent = chain.first.parent
@@ -94,7 +94,7 @@ module Conchula::CLI
         rows << {"", ""} if i > 0
         flags.each do |flag|
           next if flag.hidden?
-          rows << {CLI.format_flag(have_short, flag), CLI.value_help(flag.help, flag.envs)}
+          rows << {CLI.format_flag(have_short, flag), CLI.value_help(flag.help, flag.env)}
         end
       end
       write_two_columns("  ", @width - 2, rows)
@@ -121,10 +121,10 @@ module Conchula::CLI
     end
   end
 
-  # Returns *help* followed by its environment variables, as kong shows them.
-  def self.value_help(help : String, envs : Array(String)) : String
-    return help if envs.empty?
-    suffix = "(" + envs.join(", ") { |e| "$#{e}" } + ")"
+  # Returns *help* followed by its environment variable, as kong shows it.
+  def self.value_help(help : String, env : String?) : String
+    return help unless env
+    suffix = "($#{env})"
     if help.ends_with?('.')
       help[0...-1] + " " + suffix + "."
     elsif help.empty?
@@ -152,7 +152,7 @@ module Conchula::CLI
   private def self.placeholder(flag : Flag) : String
     tail = flag.kind.slice? && flag.type_name.nil? ? ",..." : ""
     if default = flag.default
-      return (flag.kind.string? ? go_quote(default) : default) + tail
+      return (flag.kind.string? ? GoFmt.quote(default) : default) + tail
     end
     if (type_name = flag.type_name) || !flag.kind.slice?
       return (type_name || flag.kind.type_name).upcase + tail

@@ -56,8 +56,15 @@ module Conchula::Widgets
       "ctrl+shift+home" => Move::InputBegin, "ctrl+shift+end" => Move::InputEnd,
     }
 
-    # How close in time presses must come to count as a double or triple click.
-    CLICK_TIME = 400.milliseconds
+    # The keys that move the cursor without selecting.
+    MOVES = [
+      {CHARACTER_BACKWARD, Move::CharLeft}, {CHARACTER_FORWARD, Move::CharRight},
+      {LINE_PREVIOUS, Move::LineUp}, {LINE_NEXT, Move::LineDown},
+      {LINE_START, Move::LineStart}, {LINE_END, Move::LineEnd},
+      {WORD_BACKWARD, Move::WordLeft}, {WORD_FORWARD, Move::WordRight},
+      {INPUT_BEGIN, Move::InputBegin}, {INPUT_END, Move::InputEnd},
+    ]
+
     WHEEL_ROWS = 3
 
     # Styles of the parts of the editor; the `computed_*` styles inherit `base`.
@@ -125,9 +132,7 @@ module Conchula::Widgets
     # The end of the selection the cursor moved away from, as a line and a character; the cursor is the other.
     @anchor : {Int32, Int32}? = nil
     @dragging = false
-    # The place and time of the last press, and how many came in a row there.
-    @last_press : {Int32, Int32, Time::Instant}? = nil
-    @clicks = 0
+    @presses = TUI::ClickCounter.new
 
     # Lines are shared with the states in `@history`: an edit puts a new line in place, never writes into one.
     @value : Array(Array(Char)) = [[] of Char]
@@ -136,7 +141,8 @@ module Conchula::Widgets
     @y_offset = 0
     @vp_width = 0
     @vp_lines = [] of String
-    @wrap_cache = {} of {String, Int32} => Array(Array(Char))
+    # The rows of each line at the current width, by the line's identity.
+    @wrap_cache : Hash(Array(Char), Array(Array(Char))) = ({} of Array(Char) => Array(Array(Char))).compare_by_identity
 
     def initialize(@cursor : Cursor = Cursor.new)
       self.height = 6
@@ -219,7 +225,9 @@ module Conchula::Widgets
       input_width = Math.max(w, inner + outer + 1)
       input_width = Math.min(input_width, @max_width) if @max_width > 0
       @vp_width = input_width - outer
-      @width = input_width - outer - inner
+      width = input_width - outer - inner
+      @wrap_cache.clear if width != @width
+      @width = width
     end
 
     def height=(h : Int32) : Nil
@@ -440,23 +448,7 @@ module Conchula::Widgets
         return nil if at_content_limit?
         @col = @col.clamp(0, line.size)
         split_line(@row, @col)
-      when LINE_END           then self.cursor_column = line.size
-      when LINE_START         then self.cursor_column = 0
-      when CHARACTER_FORWARD  then character_right
-      when LINE_NEXT          then cursor_line_relative(1)
-      when WORD_FORWARD       then word_right { }
-      when PASTE              then return -> { Clipboard.read.try { |t| TextInput::ClipboardMsg.new(t).as(TUI::Msg?) } }
-      when CHARACTER_BACKWARD then character_left(false)
-      when LINE_PREVIOUS      then cursor_line_relative(-1)
-      when WORD_BACKWARD      then word_left
-      when INPUT_BEGIN
-        @row = 0
-        self.cursor_column = 0
-        reposition_view
-      when INPUT_END
-        @row = @value.size - 1
-        self.cursor_column = @value[@row].size
-        reposition_view
+      when PASTE          then return Clipboard.paste_cmd
       when PAGE_UP        then page_up
       when PAGE_DOWN      then page_down
       when LOWERCASE_WORD then word_right { |_, i| change_char(i, &.downcase) }
@@ -465,7 +457,11 @@ module Conchula::Widgets
         word_right { |n, i| change_char(i, &.titlecase) if n == 0 }
       when TRANSPOSE_BACKWARD then transpose_left
       else
-        insert(msg.key.text)
+        if found = MOVES.find { |(binding, _)| binding === msg }
+          move(found[1])
+        else
+          insert(msg.key.text)
+        end
       end
       nil
     end
@@ -493,7 +489,7 @@ module Conchula::Widgets
     # Returns the command that puts the selected text on the clipboard.
     private def copy : TUI::Cmd?
       text = selected || return nil
-      -> { Clipboard.copy(text); nil.as(TUI::Msg?) }
+      Clipboard.copy_cmd(text)
     end
 
     # A press places the cursor and starts a selection, a second selects the word there and a third the line; a
@@ -518,14 +514,11 @@ module Conchula::Widgets
       end
       return nil unless msg.button.left?
       row, col = position_at(msg.x, msg.y)
-      now = Time.instant
-      last = @last_press
-      @clicks = last && last[0] == row && last[1] == col && now - last[2] < CLICK_TIME ? @clicks % 3 + 1 : 1
-      @last_press = {row, col, now}
+      clicks = @presses.press(col, row)
       @dragging = true
       @row = row
       self.cursor_column = col
-      case @clicks
+      case clicks
       when 2
         line = @value[row]
         from = col
@@ -559,9 +552,9 @@ module Conchula::Widgets
     # Returns the line and character under cell *x*, *y* of the view, the nearest one off the text.
     private def position_at(x : Int32, y : Int32) : {Int32, Int32}
       base = @styles.base
-      x -= base.margin_left + base.border_left_size + base.padding_left + UnicodeWidth.of(@prompt)
+      x -= base.frame_left + UnicodeWidth.of(@prompt)
       x -= digits(@max_height) + 2 if @show_line_numbers
-      y -= base.margin_top + base.border_top_size + base.padding_top
+      y -= base.frame_top
       target = Math.max(x, 0) + @x_offset
       visual = Math.max(y, 0) + @y_offset
       @value.each_with_index do |line, r|
@@ -962,9 +955,9 @@ module Conchula::Widgets
 
     private def wrapped(line : Array(Char)) : Array(Array(Char))
       return [line] unless @soft_wrap
-      key = {line.join, @width}
-      @wrap_cache[key] ||= begin
-        @wrap_cache.clear if @wrap_cache.size > 1000
+      @wrap_cache[line] ||= begin
+        # Lines edited away stay behind; twice the text leaves room for them.
+        @wrap_cache.clear if @wrap_cache.size > Math.max(1000, @value.size * 2)
         TextArea.wrap(line, @width)
       end
     end

@@ -161,7 +161,7 @@ module Conchula::Commands
       private def command_error(command : Array(String), ex : Exception) : String
         case ex
         when File::NotFoundError
-          "exec: #{CLI.go_quote(command[0])}: executable file not found in $PATH"
+          "exec: #{GoFmt.quote(command[0])}: executable file not found in $PATH"
         else
           ex.message || ex.class.name
         end

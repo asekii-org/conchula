@@ -23,6 +23,7 @@ module Conchula
       return matches if pattern.empty?
       runes = pattern.chars
       data.each_with_index do |str, index|
+        next unless subsequence?(runes, str)
         clean = (nul = str.index('\0')) ? str[0, nul] : str
         indexes = [] of Int32
         total = 0
@@ -74,6 +75,18 @@ module Conchula
         matches << Match.new(str, index, indexes, total) if indexes.size == runes.size
       end
       matches
+    end
+
+    # Whether *str*, up to its first NUL, holds all of *runes* in order: every match does, and most strings don't.
+    private def self.subsequence?(runes : Array(Char), str : String) : Bool
+      found = 0
+      str.each_char do |c|
+        break if c == '\0'
+        next unless equal_fold?(c, runes[found])
+        found += 1
+        return true if found == runes.size
+      end
+      false
     end
 
     # Returns whether *a* and *b* are equal under simple Unicode case folding.

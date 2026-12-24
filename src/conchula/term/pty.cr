@@ -34,7 +34,8 @@ module Conchula::Term
     # Starts *argv* in the command's context, with *env* added, in a session of its own with this terminal as its
     # controlling terminal and standard streams; with *input* false its standard input is `/dev/null`.
     #
-    # Raises `Conchula::Error` when *argv*'s program cannot be started.
+    # The programs' side is released once the program runs. Raises `Conchula::Error` and closes the terminal when
+    # *argv*'s program cannot be started.
     def spawn(argv : Array(String), env : Hash(String, String)? = nil, *, input : Bool = true) : Process
       # The terminal must be the program's input for it to become the controlling terminal, so a shell between
       # them swaps the input after that.
@@ -46,8 +47,12 @@ module Conchula::Term
       unless command.includes?('/')
         command = Process.find_executable(command, (vars || ENV.to_h)["PATH"]?, context.dir || Dir.current) || command
       end
-      @pty.spawn(command, argv[1..], env: vars, clear_env: !vars.nil?, chdir: context.dir)
-    rescue e : IO::Error | File::Error | RuntimeError
+      process = @pty.spawn(command, argv[1..], env: vars, clear_env: !vars.nil?, chdir: context.dir)
+      release
+      process
+    rescue e
+      close
+      raise e unless e.is_a?(IO::Error | File::Error | RuntimeError)
       raise Error.new("#{argv[0]}: #{e.message}")
     end
 
@@ -63,6 +68,13 @@ module Conchula::Term
       true
     rescue IO::Error | RuntimeError
       false
+    end
+
+    # :ditto:
+    #
+    # Signals the group of *process* when the terminal has no foreground job.
+    def signal(signal : Signal, process : Process) : Bool
+      signal(signal) || Term.signal_group(process, signal)
     end
 
     # Tells the programs on the terminal that it is now *cols* by *rows*.
@@ -138,5 +150,10 @@ module Conchula::Term
   # Sends *signal* to *process* and every process of its group; returns false when none is left.
   def self.signal_group(process : Process, signal : Signal) : Bool
     LibC.kill(-process.pid.to_i32, signal.value) == 0
+  end
+
+  # Returns the exit code a shell would report for *status*: 128 plus the signal's number when a signal ended it.
+  def self.exit_code(status : Process::Status) : Int32
+    status.exit_code? || 128 + (status.exit_signal?.try(&.value) || 0)
   end
 end

@@ -31,7 +31,7 @@ module Conchula::CLI
     getter kind : Kind
     getter help : String
     getter default : String?
-    getter envs : Array(String)
+    getter env : String?
     getter short : Char?
     getter? negatable : Bool
     getter group : String?
@@ -39,11 +39,8 @@ module Conchula::CLI
     getter choices : Array(String)?
     getter type_name : String?
 
-    def initialize(@name, @kind, @help = "", @default = nil, env : String | Array(String) | Nil = nil,
-                   @short = nil, @negatable = false, @group = nil, @hidden = false,
-                   choices : Array(String)? = nil, @type_name = nil)
-      @envs = env.is_a?(String) ? [env] : (env || [] of String)
-      @choices = choices
+    def initialize(@name, @kind, @help = "", @default = nil, @env = nil, @short = nil, @negatable = false,
+                   @group = nil, @hidden = false, @choices = nil, @type_name = nil)
     end
 
     def bool? : Bool
@@ -65,11 +62,10 @@ module Conchula::CLI
     getter kind : Kind
     getter help : String
     getter default : String?
-    getter envs : Array(String)
+    getter env : String?
     getter? required : Bool
 
-    def initialize(@name, @kind, @help = "", @default = nil, env : String | Array(String) | Nil = nil, optional : Bool = false)
-      @envs = env.is_a?(String) ? [env] : (env || [] of String)
+    def initialize(@name, @kind, @help = "", @default = nil, @env = nil, optional : Bool = false)
       @required = !optional && @default.nil?
     end
 
@@ -85,37 +81,30 @@ module Conchula::CLI
     end
   end
 
-  # The fields of a style flag group, in help order: name, kind, help, env suffix, hidden in `Styles`.
+  # One flag of a style flag group. *shown* fields appear in the help of every command that has the group.
+  # :nodoc:
+  record StyleField, name : String, help : String, kind : Kind = Kind::String, default : String = "",
+    choices : Array(String)? = nil, shown : Bool = false
+
+  # The fields of a style flag group, in help order.
+  # :nodoc:
   STYLE_FIELDS = [
-    {"foreground", Kind::String, "Foreground Color", "FOREGROUND", false},
-    {"background", Kind::String, "Background Color", "BACKGROUND", false},
-    {"border", Kind::String, "Border Style", "BORDER", true},
-    {"border-background", Kind::String, "Border Background Color", "BORDER_BACKGROUND", true},
-    {"border-foreground", Kind::String, "Border Foreground Color", "BORDER_FOREGROUND", true},
-    {"align", Kind::String, "Text Alignment", "ALIGN", true},
-    {"height", Kind::Int, "Text height", "HEIGHT", true},
-    {"width", Kind::Int, "Text width", "WIDTH", true},
-    {"margin", Kind::String, "Text margin", "MARGIN", true},
-    {"padding", Kind::String, "Text padding", "PADDING", true},
-    {"bold", Kind::Bool, "Bold text", "BOLD", true},
-    {"faint", Kind::Bool, "Faint text", "FAINT", true},
-    {"italic", Kind::Bool, "Italicize text", "ITALIC", true},
-    {"strikethrough", Kind::Bool, "Strikethrough text", "STRIKETHROUGH", true},
-    {"underline", Kind::Bool, "Underline text", "UNDERLINE", true},
+    StyleField.new("foreground", "Foreground Color", shown: true),
+    StyleField.new("background", "Background Color", shown: true),
+    StyleField.new("border", "Border Style", default: "none", choices: %w(none hidden normal rounded thick double)),
+    StyleField.new("border-background", "Border Background Color"),
+    StyleField.new("border-foreground", "Border Foreground Color"),
+    StyleField.new("align", "Text Alignment", default: "left", choices: %w(left center right bottom middle top)),
+    StyleField.new("height", "Text height", Kind::Int, "0"),
+    StyleField.new("width", "Text width", Kind::Int, "0"),
+    StyleField.new("margin", "Text margin", default: "0 0"),
+    StyleField.new("padding", "Text padding", default: "0 0"),
+    StyleField.new("bold", "Bold text", Kind::Bool, "false"),
+    StyleField.new("faint", "Faint text", Kind::Bool, "false"),
+    StyleField.new("italic", "Italicize text", Kind::Bool, "false"),
+    StyleField.new("strikethrough", "Strikethrough text", Kind::Bool, "false"),
+    StyleField.new("underline", "Underline text", Kind::Bool, "false"),
   ]
-
-  # Defaults of the style flags before a group's overrides.
-  STYLE_DEFAULTS = {
-    "foreground" => "", "background" => "", "border" => "none", "border-background" => "",
-    "border-foreground" => "", "align" => "left", "height" => "0", "width" => "0",
-    "margin" => "0 0", "padding" => "0 0", "bold" => "false", "faint" => "false",
-    "italic" => "false", "strikethrough" => "false", "underline" => "false",
-  }
-
-  STYLE_CHOICES = {
-    "border" => %w(none hidden normal rounded thick double),
-    "align"  => %w(left center right bottom middle top),
-  }
 
   # A command: its arguments, flags and the code that runs it.
   class Command
@@ -159,15 +148,22 @@ module Conchula::CLI
     end
 
     # Adds a flag; see `Flag.new` for the options.
-    def flag(name : String, kind : Kind, help : String = "", **options) : self
-      @flags << Flag.new(name, kind, help, **options)
+    #
+    # *env* names the environment variable the flag falls back to; true picks `CONCHULA_<COMMAND>_<NAME>`.
+    def flag(name : String, kind : Kind, help : String = "", *, env : String | Bool = false, **options) : self
+      @flags << Flag.new(name, kind, help, **options, env: env_name(name, env))
       self
     end
 
-    # Adds a positional argument; see `Arg.new` for the options.
-    def arg(name : String, kind : Kind, help : String = "", **options) : self
-      @args << Arg.new(name, kind, help, **options)
+    # Adds a positional argument; see `Arg.new` for the options and `#flag` for *env*.
+    def arg(name : String, kind : Kind, help : String = "", *, env : String | Bool = false, **options) : self
+      @args << Arg.new(name, kind, help, **options, env: env_name(name, env))
       self
+    end
+
+    private def env_name(name : String, env : String | Bool) : String?
+      return env if env.is_a?(String)
+      "CONCHULA_#{path.partition(' ')[0]}_#{name}".upcase.tr("-.", "_") if env
     end
 
     # Declares the flags *names* mutually exclusive.
@@ -176,19 +172,25 @@ module Conchula::CLI
       self
     end
 
+    # Adds the `padding` style flag.
+    def padding : self
+      flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: true)
+    end
+
     # Adds a style flag group named `<prefix>foreground` and so on, read back with `Values#style`.
     #
     # *set* overrides defaults by field name; *visible* shows every field in help, as `conchula style` does.
-    def styles(prefix : String = "", envprefix : String = "", set : Hash(String, String)? = nil, visible : Bool = false) : self
-      STYLE_FIELDS.each do |(field, kind, help, env, hidden)|
-        default = set.try(&.[field]?) || STYLE_DEFAULTS[field]
-        @flags << Flag.new("#{prefix}#{field}", kind, help, default: default, env: "#{envprefix}#{env}",
-          group: "Style Flags", hidden: hidden && !visible, choices: STYLE_CHOICES[field]?)
+    # *env* replaces the start of the environment variable names, `CONCHULA_<COMMAND>_<PREFIX>`.
+    def styles(prefix : String = "", set : Hash(String, String)? = nil, *, env : String? = nil, visible : Bool = false) : self
+      STYLE_FIELDS.each do |field|
+        flag("#{prefix}#{field.name}", field.kind, field.help,
+          default: set.try(&.[field.name]?) || field.default,
+          env: env ? "#{env}#{field.name.upcase.tr("-", "_")}" : true,
+          group: "Style Flags", hidden: !(field.shown || visible), choices: field.choices)
       end
       self
     end
 
-    # Returns the usage summary after the program name: `name <args> [flags]`.
     # Returns the usage summary kong prints: path, arguments or `<command>`, and `[flags]` unless no
     # optional flag applies.
     def summary : String
@@ -271,7 +273,7 @@ module Conchula::CLI
     # Returns the group added by `Command#styles` with *prefix* as `--NAME=VALUE` arguments, to hand it to another
     # command with the same group.
     def style_args(prefix : String = "") : Array(String)
-      STYLE_FIELDS.map { |field| "--#{prefix}#{field[0]}=#{@values["#{prefix}#{field[0]}"]}" }
+      STYLE_FIELDS.map { |field| "--#{prefix}#{field.name}=#{@values["#{prefix}#{field.name}"]}" }
     end
   end
 
@@ -287,10 +289,5 @@ module Conchula::CLI
     when 4 then {v[0], v[1], v[2], v[3]}
     else        {0, 0, 0, 0}
     end
-  end
-
-  # Returns *s* quoted the way Go's `strconv.Quote` does.
-  def self.go_quote(s : String) : String
-    GoFmt.quote(s)
   end
 end

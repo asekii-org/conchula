@@ -63,9 +63,6 @@ module Conchula::Widgets
     # Rows the wheel scrolls the history by.
     WHEEL_ROWS = 3
 
-    # How close in time presses must come to count as a double or triple click.
-    CLICK_TIME = 400.milliseconds
-
     # What a first, second and third click in a row select.
     CLICK_KINDS = [Tesserula::Terminal::SelectionKind::Chars, Tesserula::Terminal::SelectionKind::Words,
                    Tesserula::Terminal::SelectionKind::Lines]
@@ -87,9 +84,7 @@ module Conchula::Widgets
     # Whether a press started a selection the button still holds, and whether it has grown past one cell.
     @selecting = false
     @dragged = false
-    # The cell and time of the last press, and how many came in a row there.
-    @last_press : {Int32, Int32, Time::Instant}? = nil
-    @clicks = 0
+    @presses = TUI::ClickCounter.new
 
     # Starts *argv* on a terminal of *cols* by *rows* cells, keeping *history* rows that scroll off, with *env*
     # added to the command's environment.
@@ -105,13 +100,7 @@ module Conchula::Widgets
       @emulator = Tesserula::VT::Emulator.new(@term, Tesserula::VT::Emulator::Options.new(glyphs: false))
       @emulator.focused = @focused
       @pty = Term::Pty.new(cols, rows)
-      @process = begin
-        @pty.spawn(@argv, env)
-      rescue e
-        @pty.close
-        raise e
-      end
-      @pty.release
+      @process = @pty.spawn(@argv, env)
     end
 
     # Returns the window title the program set, else the `#label` or the command.
@@ -183,7 +172,7 @@ module Conchula::Widgets
 
     # Sends *signal* to the program's foreground job.
     def signal(signal : Signal) : Nil
-      @pty.signal(signal) || Term.signal_group(@process, signal)
+      @pty.signal(signal, @process)
     end
 
     # Ends the program, hanging up its terminal as closing a terminal window does.
@@ -391,7 +380,7 @@ module Conchula::Widgets
           return nil
         end
         text = selected || return nil
-        return -> { Widgets::Clipboard.copy(text); nil.as(TUI::Msg?) }
+        return Widgets::Clipboard.copy_cmd(text)
       end
       if msg.motion?
         return nil unless @selecting
@@ -404,13 +393,10 @@ module Conchula::Widgets
       end
       return nil unless msg.button.left?
       y = msg.y.clamp(0, @term.rows - 1)
-      now = Time.instant
-      last = @last_press
-      @clicks = last && last[0] == x && last[1] == y && now - last[2] < CLICK_TIME ? @clicks % CLICK_KINDS.size + 1 : 1
-      @last_press = {x, y, now}
-      @term.select(x, y, CLICK_KINDS[@clicks - 1])
+      clicks = @presses.press(x, y)
+      @term.select(x, y, CLICK_KINDS[clicks - 1])
       @selecting = true
-      @dragged = @clicks > 1
+      @dragged = clicks > 1
       nil
     end
   end

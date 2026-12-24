@@ -17,16 +17,14 @@ module Conchula::Commands
         pty.spawn(argv, Env.session(path, log), input: false)
       rescue e
         listener.close
-        pty.close
         raise e
       end
-      pty.release
       model = Server.new(layout, listener, pty, log, script: script, scrollback: v.int("scrollback"),
         border: v.style("border."))
       begin
         TUI::Program.new(model, alt_screen: true, mouse: true, drag: true, self_ending: true).run
       ensure
-        model.try(&.stopped)
+        model.stopped
         listener.close
         File.delete?(path)
         Term.signal_group(script, Signal::HUP) unless model.status
@@ -35,7 +33,7 @@ module Conchula::Commands
       text = model.scrollback.text
       STDOUT.puts text unless text.empty?
       status = model.status
-      code = status.try { |s| s.exit_code? || 128 + (s.exit_signal?.try(&.value) || 0) } || 130
+      code = status.try { |s| Term.exit_code(s) } || 130
       raise Exit.new(code) unless code == 0
     end
 
@@ -95,7 +93,7 @@ module Conchula::Commands
       begin
         TUI::Program.new(model, output: tty, alt_screen: true, mouse: true, drag: true).run
       ensure
-        model.try(&.stopped)
+        model.stopped
         listener.close
         File.delete?(path)
         pty.close
@@ -614,8 +612,6 @@ module Conchula::Commands
       # Returns *cmd* run in *guest*'s context with its answer addressed to *guest*.
       private def wrap(guest : Guest, cmd : TUI::Cmd?) : TUI::Cmd?
         return nil unless cmd
-        return -> { GuestMsg.new(guest, TUI::QuitMsg.new).as(TUI::Msg?) } if cmd == TUI::QUIT
-        return -> { GuestMsg.new(guest, TUI::InterruptMsg.new).as(TUI::Msg?) } if cmd == TUI::INTERRUPT
         context = guest.context
         -> {
           Conchula.with_context(context) do
@@ -819,8 +815,7 @@ module Conchula::Commands
                      @script : Process? = nil, @owner : Int64 = 0, scrollback : Int32 = 10_000,
                      border : Style = Style.new.foreground("240"))
         @scrollback = Shell::Scrollback.new(Math.max(scrollback, 1))
-        @log = Pager::Model.new(Widgets::Viewport.new(0), "", Pager.renderer(""), rendered: false,
-          show_line_numbers: false, line_number_style: Style.new, soft_wrap: true,
+        @log = Pager::Model.new(Widgets::Viewport.new(0), "", Pager.renderer(""),
           match_style: Style.new.foreground("212").bold, match_highlight_style: Style.new.foreground("235").background("225"))
         @panes = TUI::Panes.new(layout)
         @panes.divider_style = border
@@ -900,7 +895,7 @@ module Conchula::Commands
         slot = @panes.focused.try(&.model.as?(Slot))
         return nil if slot.try { |s| s.guest || s.overlay || s.base.is_a?(Widgets::Terminal) }
         if script = @script
-          @pty.signal(Signal::INT) || Term.signal_group(script, Signal::INT)
+          @pty.signal(Signal::INT, script)
           -> { nil.as(TUI::Msg?) }
         else
           TUI::QUIT

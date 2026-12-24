@@ -19,16 +19,6 @@ private def mode(path : String) : Int32
   File.info(path).permissions.value.to_i & 0o777
 end
 
-private def key(name : String) : Conchula::TUI::KeyMsg
-  Conchula::TUI::KeyMsg.new(name.size == 1 ? Conchula::TUI::Key.new(name, name) : Conchula::TUI::Key.new(name))
-end
-
-private def press(model : Shell::Model, *names : String) : Conchula::TUI::Cmd?
-  cmd = nil
-  names.each { |n| cmd = model.update(key(n)) }
-  cmd
-end
-
 private def type(model : Shell::Model, text : String) : Nil
   text.each_char { |c| model.update(Conchula::TUI::KeyMsg.new(Conchula::TUI::Key.new(c.to_s, c.to_s))) }
 end
@@ -50,7 +40,7 @@ end
 private def run_line(model : Shell::Model, line : String) : Nil
   model.area.value = line
   channel = Channel(Conchula::TUI::Msg).new(64)
-  launch(channel, press(model, "enter"))
+  launch(channel, Drive.press(model, "enter"))
   deadline = Time.instant + 5.seconds
   while model.job
     select
@@ -173,11 +163,11 @@ describe Shell::Model do
     run_line(model, "export A=1")
     run_line(model, "export B=2")
     type(model, "draft")
-    press(model, "up")
+    Drive.press(model, "up")
     model.area.value.should eq("export B=2")
-    press(model, "up", "up", "down")
+    Drive.press(model, "up", "up", "down")
     model.area.value.should eq("export B=2")
-    press(model, "down")
+    Drive.press(model, "down")
     model.area.value.should eq("draft")
   ensure
     ENV.delete("A")
@@ -188,7 +178,7 @@ describe Shell::Model do
     model = shell_model
     run_line(model, "true")
     type(model, "draft")
-    press(model, "up")
+    Drive.press(model, "up")
     ctrl(model, "z")
     model.area.value.should eq("draft")
   end
@@ -197,7 +187,7 @@ describe Shell::Model do
     model = shell_model
     run_line(model, "true")
     type(model, "draft")
-    press(model, "up", "down")
+    Drive.press(model, "up", "down")
     3.times { ctrl(model, "z") }
     model.area.value.should_not eq("draft")
   end
@@ -207,12 +197,12 @@ describe Shell::Model do
     run_line(model, "echo old")
     run_line(model, "echo new")
     type(model, "draft")
-    press(model, "up")
+    Drive.press(model, "up")
     ctrl(model, "z")
     type(model, "ed")
-    press(model, "up")
+    Drive.press(model, "up")
     model.area.value.should eq("echo new")
-    press(model, "down")
+    Drive.press(model, "down")
     model.area.value.should eq("drafted")
   end
 
@@ -225,7 +215,7 @@ describe Shell::Model do
     ctrl(model, "z")
     model.area.value.should eq("echo")
     ctrl(model, "r")
-    press(model, "esc")
+    Drive.press(model, "esc")
     model.area.value.should eq("echo")
     ctrl(model, "z")
     model.area.value.should eq("echo found")
@@ -235,7 +225,7 @@ describe Shell::Model do
     model = shell_model
     run_line(model, "echo y")
     type(model, "draft")
-    press(model, "esc", "R")
+    Drive.press(model, "esc", "R")
     model.area.value.should eq("echo y")
     ctrl(model, "z")
     model.area.value.should eq("draft")
@@ -243,9 +233,9 @@ describe Shell::Model do
 
   it "undoes completing a / command" do
     model = shell_model
-    press(model, "/")
+    Drive.press(model, "/")
     type(model, "wr")
-    press(model, "tab")
+    Drive.press(model, "tab")
     model.area.value.should_not eq("wr")
     ctrl(model, "z")
     model.area.value.should eq("wr")
@@ -290,12 +280,12 @@ describe Shell::Model do
     run_line(model, "seq 1 8")
     model.blocks.last.fold.should eq(Shell::Fold::Box)
     content(model).should_not contain("1")
-    press(model, "esc")
+    Drive.press(model, "esc")
     model.panes.focused.try(&.name).should eq("output")
-    press(model, "o")
+    Drive.press(model, "o")
     model.blocks.last.fold.should eq(Shell::Fold::Full)
     content(model).should contain("8")
-    press(model, "o")
+    Drive.press(model, "o")
     model.blocks.last.fold.should eq(Shell::Fold::Header)
     content(model).any?(&.includes?("▸ 8 lines")).should be_true
   end
@@ -303,17 +293,17 @@ describe Shell::Model do
   it "selects a command's output with alt+i o" do
     model = shell_model(Shell::FoldPolicy::None)
     run_line(model, "printf 'a\\nb\\n'")
-    press(model, "esc", "alt+i", "o")
+    Drive.press(model, "esc", "alt+i", "o")
     model.output.copied.should eq("a\nb")
   end
 
   it "recalls a command with R and drops it with d" do
     model = shell_model
     run_line(model, "echo x")
-    press(model, "esc", "d", "i")
+    Drive.press(model, "esc", "d", "i")
     model.blocks.should be_empty
     run_line(model, "echo y")
-    press(model, "esc", "R")
+    Drive.press(model, "esc", "R")
     model.panes.focused.try(&.name).should eq("prompt")
     model.area.value.should eq("echo y")
   end
@@ -321,15 +311,15 @@ describe Shell::Model do
   it "goes on to a new line when the command is unfinished" do
     model = shell_model
     model.area.value = "if true; then"
-    press(model, "enter")
+    Drive.press(model, "enter")
     model.area.value.should eq("if true; then\n")
     model.blocks.should be_empty
   end
 
   it "quits with q in the output" do
     model = shell_model
-    press(model, "esc")
-    cmd = press(model, "q").not_nil!
+    Drive.press(model, "esc")
+    cmd = Drive.press(model, "q").not_nil!
     msg = cmd.call.not_nil!
     quit = model.update(msg).not_nil!
     quit.call.should be_a(Conchula::TUI::QuitMsg)
@@ -341,7 +331,7 @@ describe "Conchula::Commands::Shell::Model folds" do
     model = shell_model
     run_line(model, "seq 1 30")
     run_line(model, "ls /nope")
-    press(model, "pgup", "esc", "ctrl+p", "ctrl+p", "o", "o", "o")
+    Drive.press(model, "pgup", "esc", "ctrl+p", "ctrl+p", "o", "o", "o")
     model.blocks.first.fold.should eq(Shell::Fold::Box)
     content(model).should contain("30")
   end
@@ -351,9 +341,9 @@ describe "Conchula::Commands::Shell::Model r" do
   it "runs a command again with its output" do
     model = shell_model
     run_line(model, "echo again")
-    press(model, "esc")
+    Drive.press(model, "esc")
     channel = Channel(Conchula::TUI::Msg).new(64)
-    launch(channel, press(model, "r"))
+    launch(channel, Drive.press(model, "r"))
     deadline = Time.instant + 5.seconds
     while model.blocks.size < 2 || model.job
       select
@@ -372,9 +362,9 @@ describe "Conchula::Commands::Shell::Model prompt" do
   it "grows with its lines and keeps the first in view" do
     model = shell_model
     model.area.value = "for i in 1 2"
-    press(model, "enter")
+    Drive.press(model, "enter")
     type(model, "do echo $i")
-    press(model, "enter")
+    Drive.press(model, "enter")
     view = model.view.lines.map { |l| Conchula::Ansi.strip(l).rstrip }
     view.should contain("> for i in 1 2")
     view.should contain("> do echo $i")
@@ -387,8 +377,8 @@ describe "Conchula::Commands::Shell::Model while a command runs" do
     run_line(model, "echo first")
     model.area.value = "sleep 2"
     channel = Channel(Conchula::TUI::Msg).new(64)
-    launch(channel, press(model, "enter"))
-    press(model, "esc", "ctrl+p", "alt+a", "o")
+    launch(channel, Drive.press(model, "enter"))
+    Drive.press(model, "esc", "ctrl+p", "alt+a", "o")
     before = model.output.selected
     before.first.should contain("echo first")
     model.update(Shell::TickMsg.new(model.job.not_nil!.id))
@@ -415,10 +405,10 @@ describe "Conchula::Commands::Shell::Model / commands" do
     model.area.value.should eq("")
     model.area.prompt.should eq("/ ")
     type(model, "dr")
-    press(model, "tab")
+    Drive.press(model, "tab")
     model.area.value.should eq("drop ")
     type(model, "#{model.blocks.first.id}")
-    press(model, "enter")
+    Drive.press(model, "enter")
     model.blocks.map(&.command).should eq(["echo two"])
     model.area.prompt.should eq("> ")
   end
@@ -433,10 +423,10 @@ describe "Conchula::Commands::Shell::Model / commands" do
   it "leaves with esc or backspace on an empty line" do
     model = shell_model
     type(model, "/")
-    press(model, "backspace")
+    Drive.press(model, "backspace")
     model.area.prompt.should eq("> ")
     type(model, "/cl")
-    press(model, "esc")
+    Drive.press(model, "esc")
     model.area.prompt.should eq("> ")
     model.area.value.should eq("")
   end
@@ -445,10 +435,10 @@ describe "Conchula::Commands::Shell::Model / commands" do
     model = shell_model
     run_line(model, "printf 'a\\nb\\nc\\nd\\ne\\n'")
     type(model, "/fold header")
-    press(model, "enter")
+    Drive.press(model, "enter")
     model.blocks.last.fold.header?.should be_true
     type(model, "/history printf")
-    press(model, "enter")
+    Drive.press(model, "enter")
     model.blocks.last.command.should eq("history printf")
     model.blocks.last.slash?.should be_true
     content(model).should contain("    1  printf 'a\\nb\\nc\\nd\\ne\\n'")
@@ -457,14 +447,14 @@ describe "Conchula::Commands::Shell::Model / commands" do
   it "reports a command it does not know" do
     model = shell_model
     type(model, "/nope")
-    press(model, "enter")
+    Drive.press(model, "enter")
     model.output.view.should contain("unknown command: nope")
   end
 
   it "quits with /quit" do
     model = shell_model
     type(model, "/quit")
-    cmd = press(model, "enter").not_nil!
+    cmd = Drive.press(model, "enter").not_nil!
     msgs = [] of Conchula::TUI::Msg
     channel = Channel(Conchula::TUI::Msg).new(8)
     launch(channel, cmd)
@@ -482,7 +472,7 @@ describe "Conchula::Commands::Shell::Model / commands" do
   it "clears a message when the next command runs" do
     model = shell_model
     type(model, "/nope")
-    press(model, "enter")
+    Drive.press(model, "enter")
     run_line(model, "echo x")
     model.output.view.should_not contain("unknown command")
   end
@@ -491,10 +481,10 @@ describe "Conchula::Commands::Shell::Model / commands" do
     model = shell_model
     model.area.value = "head -n 1"
     channel = Channel(Conchula::TUI::Msg).new(64)
-    launch(channel, press(model, "enter"))
+    launch(channel, Drive.press(model, "enter"))
     type(model, "/x")
     model.area.prompt.should eq("> ")
-    launch(channel, press(model, "enter"))
+    launch(channel, Drive.press(model, "enter"))
     deadline = Time.instant + 5.seconds
     while model.job
       select

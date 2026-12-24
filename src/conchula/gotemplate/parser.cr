@@ -30,13 +30,13 @@ module Conchula::GoTemplate
                              @functions : Set(String), @trees : Hash(String, Tree))
     end
 
-    # Returns whether *node* holds nothing but comments and blank text.
+    # Returns whether *node* holds nothing but blank text.
     def self.empty?(node : Node?) : Bool
       case node
-      when Nil, CommentNode then true
-      when ListNode         then node.nodes.all? { |n| empty?(n) }
-      when TextNode         then node.text.strip.empty?
-      else                       false
+      when Nil      then true
+      when ListNode then node.nodes.all? { |n| empty?(n) }
+      when TextNode then node.text.strip.empty?
+      else               false
       end
     end
 
@@ -144,9 +144,7 @@ module Conchula::GoTemplate
       name = expect_one_of(ItemType::String, ItemType::RawString, context)
       @name = unquote(name.val)
       expect(ItemType::RightDelim, context)
-      @root, last = item_list
-      errorf("unexpected #{last} in #{context}") unless last.is_a?(EndNode)
-      add
+      parse_block(context)
     end
 
     private def item_list : {ListNode, Node}
@@ -171,8 +169,6 @@ module Conchula::GoTemplate
         ensure
           @action_line = 0
         end
-      when .comment?
-        CommentNode.new(token.pos, token.val)
       else
         unexpected(token, "input")
       end
@@ -193,7 +189,7 @@ module Conchula::GoTemplate
       end
       backup
       token = peek
-      ActionNode.new(token.pos, token.line, pipeline("command", ItemType::RightDelim))
+      ActionNode.new(token.pos, pipeline("command", ItemType::RightDelim))
     end
 
     private def break_control(token : Item, context : String, & : Int32 -> Node) : Node
@@ -205,7 +201,7 @@ module Conchula::GoTemplate
 
     private def pipeline(context : String, finish : ItemType) : PipeNode
       token = peek_non_space
-      pipe = PipeNode.new(token.pos, token.line)
+      pipe = PipeNode.new(token.pos)
       loop do
         v = peek_non_space
         break unless v.type.variable?
@@ -280,7 +276,7 @@ module Conchula::GoTemplate
             errorf("expected end; found #{last}") unless last.is_a?(EndNode)
           end
         end
-        BranchNode.new(kind, pipe.pos, pipe.line, pipe, list, else_list)
+        BranchNode.new(kind, pipe.pos, pipe, list, else_list)
       ensure
         @vars = @vars[0, vars]
       end
@@ -288,9 +284,9 @@ module Conchula::GoTemplate
 
     private def else_control : Node
       following = peek_non_space
-      return ElseNode.new(following.pos, following.line) if following.type.if? || following.type.with?
+      return ElseNode.new(following.pos) if following.type.if? || following.type.with?
       token = expect(ItemType::RightDelim, "else")
-      ElseNode.new(token.pos, token.line)
+      ElseNode.new(token.pos)
     end
 
     private def block_control : Node
@@ -300,7 +296,7 @@ module Conchula::GoTemplate
       pipe = pipeline(context, ItemType::RightDelim)
       block = Tree.new(name, @parse_name, @text, @lex, @functions, @trees)
       block.parse_block(context)
-      TemplateNode.new(token.pos, token.line, name, pipe)
+      TemplateNode.new(token.pos, name, pipe)
     end
 
     protected def parse_block(context : String) : Nil
@@ -318,7 +314,7 @@ module Conchula::GoTemplate
         backup
         pipe = pipeline(context, ItemType::RightDelim)
       end
-      TemplateNode.new(token.pos, token.line, name, pipe)
+      TemplateNode.new(token.pos, name, pipe)
     end
 
     private def template_name(token : Item, context : String) : String

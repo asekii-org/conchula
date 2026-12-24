@@ -4,8 +4,8 @@ module Conchula::Commands
     # Borders that draw only the lines between cells, with no frame around the table, by name.
     INNER = {"inner" => Border::NORMAL}
 
-    # Parsed table input: column titles, padded rows and column widths.
-    record Data, columns : Array(String), rows : Array(Array(String)), widths : Array(Int32)
+    # Parsed table input: column titles and padded rows.
+    record Data, columns : Array(String), rows : Array(Array(String))
 
     def self.run(v : CLI::Values) : Nil
       separator = v.string("separator")
@@ -34,7 +34,7 @@ module Conchula::Commands
       padding = CLI.spacing(v.string("padding"))
       height = v.int("height")
       model = Widgets::TablePicker.new(
-        data.columns, data.widths, data.rows,
+        data.columns, widths(data, v.ints("widths")), data.rows,
         header: header, cell: cell, selected_style: v.style("selected."),
         height: height > 0 ? height - padding[0] - padding[2] : nil,
         show_help: v.bool("show-help"), hide_count: v.bool("hide-count"),
@@ -57,7 +57,7 @@ module Conchula::Commands
                begin
                  File.read(Conchula.context.path(file))
                rescue ex : File::Error
-                 raise Error.new("could not render file: open #{file}: #{ex.os_error.try(&.message.try(&.downcase)) || ex.message}")
+                 raise Error.new("could not render file: open #{file}: #{Conchula.reason(ex)}")
                end
              end
 
@@ -80,18 +80,21 @@ module Conchula::Commands
         raise Error.new("invalid data provided")
       end
 
-      given = v.ints("widths")
-      widths = columns.map_with_index { |title, i| given[i]? || Ansi.max_line_width(title) }
       rows.each do |row|
         raise Error.new("invalid number of columns") if row.size > columns.size
         row.concat(Array.new(columns.size - row.size, "")) if row.size < columns.size
-        next unless given.empty?
-        row.each_with_index do |c, i|
-          w = Ansi.max_line_width(c)
-          widths[i] = w if w > widths[i]
-        end
       end
-      Data.new(columns, rows, widths)
+      Data.new(columns, rows)
+    end
+
+    # Column widths for the picker: the *given* ones, or else the widest cell.
+    private def self.widths(data : Data, given : Array(Int32)) : Array(Int32)
+      widths = data.columns.map_with_index { |title, i| given[i]? || Ansi.max_line_width(title) }
+      return widths unless given.empty?
+      data.rows.each do |row|
+        row.each_with_index { |cell, i| widths[i] = Math.max(widths[i], Ansi.max_line_width(cell)) }
+      end
+      widths
     end
   end
 end

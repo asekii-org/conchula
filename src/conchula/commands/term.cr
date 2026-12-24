@@ -3,7 +3,7 @@ module Conchula::Commands
   module TermCommand
     def self.run(v : CLI::Values) : Nil
       argv = v.strings("command")
-      argv = [Conchula.context["SHELL"]?.presence || "/bin/sh"] if argv.empty?
+      argv = [Conchula.context.shell] if argv.empty?
       size = Term.size(STDERR) || {80, 24}
       model = Widgets::Terminal.new(argv, size[0], size[1], history: Math.max(v.int("scrollback"), 0))
       begin
@@ -13,7 +13,7 @@ module Conchula::Commands
         model.close
       end
       status = model.status || raise Aborted.new
-      code = status.exit_code? || 128 + (status.exit_signal?.try(&.value) || 0)
+      code = Term.exit_code(status)
       raise Exit.new(code) unless code == 0
     end
   end

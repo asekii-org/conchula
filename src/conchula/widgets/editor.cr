@@ -16,9 +16,6 @@ module Conchula::Widgets
   # Keys come from a `Keymap`. Saving and quitting are up to the program that
   # shows the editor.
   class Editor
-    # Clicks closer together than this count as a double or triple click.
-    CLICK_TIME = 400.milliseconds
-
     # Rows one step of the mouse wheel scrolls.
     WHEEL_ROWS = 3
 
@@ -98,8 +95,7 @@ module Conchula::Widgets
     @colors : Colors?
     @marks : Marks?
     @highlighter : Markdown::Highlighter?
-    @last_press : {Int32, Int32, Time::Instant}?
-    @clicks = 0
+    @presses = TUI::ClickCounter.new
     @dragging = false
 
     # Returns an editor of *session*, which the caller may share with other code.
@@ -435,7 +431,7 @@ module Conchula::Widgets
       in .view?, .register?  then @pending = Pending.new(command, count)
       in .wrap?              then self.soft_wrap = !soft_wrap?
       in .copy?              then return copy
-      in .paste_clipboard?   then return read_clipboard
+      in .paste_clipboard?   then return Clipboard.paste_cmd
       in .complete_next?     then return candidates? ? select_candidate(1) : run(Calamus::Actions::Type.new(indentation))
       in .complete_previous? then return candidates? ? select_candidate(-1) : nil
       end
@@ -461,11 +457,7 @@ module Conchula::Widgets
       text = @session.selections.contents.join('\n', &.chomp)
       text += "\n" if @session.selections.main.max.column.to_i == buffer[main.max.line].bytesize - 1
       @message = "copied"
-      -> { Clipboard.copy(text); nil.as(TUI::Msg?) }
-    end
-
-    private def read_clipboard : TUI::Cmd?
-      -> { Clipboard.read.try { |text| TextInput::ClipboardMsg.new(text).as(TUI::Msg?) } }
+      Clipboard.copy_cmd(text)
     end
 
     private def paste(text : String, msg : TUI::Msg) : TUI::Cmd?
@@ -566,8 +558,8 @@ module Conchula::Widgets
       return @dragging = false if msg.release?
       return unless msg.button.left?
 
-      x = msg.x - frame_left - gutter_width
-      y = msg.y - frame_top
+      x = msg.x - @styles.base.frame_left - gutter_width
+      y = msg.y - @styles.base.frame_top
       if msg.motion?
         drag(x, y) if @dragging
       elsif 0 <= y < text_height
@@ -575,23 +567,9 @@ module Conchula::Widgets
       end
     end
 
-    private def frame_left : Int32
-      base = @styles.base
-      base.margin_left + base.border_left_size + base.padding_left
-    end
-
-    private def frame_top : Int32
-      base = @styles.base
-      base.margin_top + base.border_top_size + base.padding_top
-    end
-
     private def click(x : Int32, y : Int32, extending : Bool) : Nil
       arrange
-      now = Time.instant
-      last = @last_press
-      repeated = last && last[0] == y && last[1] == x && now - last[2] < CLICK_TIME
-      @clicks = repeated ? @clicks % 3 + 1 : 1
-      @last_press = {y, x, now}
+      clicks = @presses.press(x, y)
       @dragging = true
       @pending = nil
       @count = 0
@@ -600,10 +578,10 @@ module Conchula::Widgets
       coord = coord_at(x, y)
       if extending
         select_range(main.anchor, coord)
-      elsif @clicks == 1
+      elsif clicks == 1
         select_range(coord)
       else
-        select_range(*(@clicks == 2 ? word_around(coord) : line_around(coord)))
+        select_range(*(clicks == 2 ? word_around(coord) : line_around(coord)))
       end
     end
 

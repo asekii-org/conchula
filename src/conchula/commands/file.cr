@@ -39,8 +39,9 @@ module Conchula::Commands
       @quitting = false
       @help = Widgets::Help.new
 
-      def initialize(@picker : Widgets::FilePicker, *, @header : String, @header_style : Style,
-                     @show_help : Bool, @padding : {Int32, Int32, Int32, Int32})
+      def initialize(@picker : Widgets::FilePicker, *, header : String, header_style : Style,
+                     @show_help : Bool, padding : {Int32, Int32, Int32, Int32})
+        @frame = Frame.new(padding, header, header_style)
         @asked = @picker.auto_height? ? 0 : @picker.height
       end
 
@@ -51,15 +52,14 @@ module Conchula::Commands
       def update(msg : TUI::Msg) : TUI::Cmd?
         case msg
         when TUI::ResizeMsg
-          height = msg.height - @padding[0] - @padding[2]
+          height = msg.height - @frame.height
           height -= help_view.count('\n') + 1 if @show_help
-          height -= @header_style.rows(@header)
           # --height asks for at most that many rows; the window still bounds it.
           @picker.height = @asked > 0 ? Math.min(@asked, height) : height
           # Not passed on: the picker's own auto height knows nothing of the header, help and padding.
           return nil
         when TUI::MouseMsg
-          msg = msg.at(msg.x - @padding[3], msg.y - @padding[0] - @header_style.rows(@header))
+          msg = @frame.local(msg)
         when TUI::KeyMsg
           case msg
           when ABORT
@@ -81,11 +81,9 @@ module Conchula::Commands
 
       def view : String
         return "" if @quitting
-        parts = [] of String
-        parts << @header_style.render(@header) unless @header.empty?
-        parts << @picker.view
+        parts = [@picker.view]
         parts << help_view if @show_help
-        Style.new.padding(*@padding).render(Conchula.join_vertical(Pos::LEFT, parts))
+        @frame.render(parts)
       end
 
       private def help_view : String

@@ -49,8 +49,6 @@ module Conchula::Ansi
       end
       if term.starts_with?("tmux") || term.starts_with?("screen")
         p = ANSI256 if p < ANSI256
-      elsif term.starts_with?("xterm")
-        p = ANSI if p < ANSI
       end
       return TrueColor unless env["WT_SESSION"]?.presence.nil?
       return TrueColor if Env.bool?(env, "GOOGLE_CLOUD_SHELL")
@@ -126,18 +124,6 @@ module Conchula::Ansi
         case p
         when 0
           parts << ""
-        when 30..37, 40..47, 90..97, 100..107
-          if self >= ANSI
-            fg = p < 40 || 90 <= p <= 97
-            n = case p
-                when 30..37 then p - 30
-                when 40..47 then p - 40
-                when 90..97 then p - 90 + 8
-                else             p - 100 + 8
-                end
-            c = convert(Color.basic(n)).not_nil!
-            parts << (fg ? c.fg_sgr : c.bg_sgr)
-          end
         when 38, 48, 58
           c, used = ps.read_color(i)
           i += used - 1 if used > 0
@@ -149,7 +135,7 @@ module Conchula::Ansi
             else         cc ? cc.ul_sgr : "59"
             end
           end
-        when 39, 49, 59
+        when 30..37, 39, 40..47, 49, 59, 90..97, 100..107
           parts << p.to_s if self >= ANSI
         else
           parts << p.to_s

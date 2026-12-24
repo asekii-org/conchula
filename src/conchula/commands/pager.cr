@@ -19,9 +19,9 @@ module Conchula::Commands
       if content.empty?
         text = Stdin.read || raise Error.new("unable to read stdin")
         raise Error.new("provide some content to display") if text.empty?
-        content = text.gsub(/.\x08/, "")
+        content = drop_overstrikes(text)
       elsif text = file(content)
-        content = text.gsub(/.\x08/, "")
+        content = drop_overstrikes(text)
       end
       style = v.style
       viewport = Widgets::Viewport.new(style.height || 0, style.width || 0)
@@ -32,6 +32,11 @@ module Conchula::Commands
         match_highlight_style: v.style("match-highlight."),
         code_mode: CodeMode.parse(v.string("code-blocks")))
       TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: true, mouse: true, drag: true).run
+    end
+
+    # Drops the characters a backspace takes back, which is how man pages mark bold and underlined text.
+    private def self.drop_overstrikes(text : String) : String
+      text.gsub(/.\x08/, "")
     end
 
     # Returns the text of the file *path* names, gunzipped when it ends in `.gz`, or nil when *path* names no
@@ -45,7 +50,7 @@ module Conchula::Commands
       end
       text.valid_encoding? ? text : text.scrub
     rescue e : File::Error
-      raise Error.new("unable to read #{path}: #{e.os_error.try(&.message.try(&.downcase)) || e.message}")
+      raise Error.new("unable to read #{path}: #{Conchula.reason(e)}")
     rescue e : IO::Error | Compress::Gzip::Error
       raise Error.new("unable to read #{path}: #{path.ends_with?(".gz") ? "invalid gzip data" : e.message}")
     end
@@ -65,48 +70,6 @@ module Conchula::Commands
         end
         layout = Markdown::Renderer.new(styles, width, fit: fit).layout(tree)
         Markdown::Layout.new(layout.text.rstrip('\n'), layout.blocks)
-      end
-    end
-
-    # Returns *base* with *box* drawn over its middle, in a screen *width* by *height* cells; rows of *box*
-    # past *height* are cut.
-    def self.overlay(base : String, box : String, width : Int32, height : Int32) : String
-      lines = base.split('\n')
-      pane = box.split('\n')
-      pane = pane.first(height) if height > 0
-      box_width = pane.max_of? { |l| Ansi.width(l) } || 0
-      x = Math.max(0, (width - box_width) // 2)
-      y = Math.max(0, (Math.max(height, lines.size) - pane.size) // 2)
-      pane.each_with_index do |row, i|
-        n = y + i
-        while lines.size <= n
-          lines << ""
-        end
-        line = lines[n]
-        left = Ansi.truncate(line, x)
-        left += " " * (x - Ansi.width(left))
-        right = Ansi.width(line) > x + box_width ? Ansi.truncate_left(line, x + box_width) : ""
-        lines[n] = left + "\e[m" + row + " " * (box_width - Ansi.width(row)) + "\e[m" + right
-      end
-      lines.join('\n')
-    end
-
-    # Returns *columns* of rows side by side, *gap* columns apart.
-    def self.side_by_side(columns : Array(Array(String)), gap : Int32 = 3) : String
-      widths = columns.map { |rows| rows.max_of? { |r| Ansi.width(r) } || 0 }
-      height = columns.max_of?(&.size) || 0
-      String.build do |io|
-        height.times do |i|
-          io << '\n' if i > 0
-          row = String.build do |line|
-            columns.each_with_index do |rows, c|
-              cell = rows[i]? || ""
-              line << " " * gap if c > 0
-              line << cell << " " * (widths[c] - Ansi.width(cell))
-            end
-          end
-          io << row.rstrip
-        end
       end
     end
 
@@ -193,15 +156,12 @@ module Conchula::Commands
       # *render* returns *source* rendered as a document for a width and code fit; the pager starts *rendered* or
       # raw.
       def initialize(@viewport : Widgets::Viewport, @source : String,
-                     @render : Proc(Int32, Markdown::CodeFit, Markdown::Layout), *, @rendered : Bool,
-                     @show_line_numbers : Bool, @line_number_style : Style, @soft_wrap : Bool, @match_style : Style,
-                     @match_highlight_style : Style, @code_mode : CodeMode = CodeMode::Wrap)
+                     @render : Proc(Int32, Markdown::CodeFit, Markdown::Layout), *, @match_style : Style,
+                     @match_highlight_style : Style, @rendered : Bool = false, @show_line_numbers : Bool = false,
+                     @line_number_style : Style = Style.new, @soft_wrap : Bool = true,
+                     @code_mode : CodeMode = CodeMode::Wrap)
         @view = @editor.open_view(@editor.buffers.create("pager0", "", read_only: true, undo_enabled: false))
         add_commands
-      end
-
-      def init : TUI::Cmd?
-        nil
       end
 
       # Replaces the content with raw *text*. A cursor on the last line moves to the new last line, so the view
@@ -520,10 +480,7 @@ module Conchula::Commands
         list = @view.selections
         text = copied
         @message = "copied #{list.size} selection#{list.size == 1 ? "" : "s"}"
-        -> do
-          Widgets::Clipboard.copy(text)
-          nil.as(TUI::Msg?)
-        end
+        Widgets::Clipboard.copy_cmd(text)
       end
 
       # Runs *action* on the buffer, showing what goes wrong in the footer, and brings the cursor into view.
@@ -560,8 +517,7 @@ module Conchula::Commands
 
       # Returns the screen row at terminal row *y*.
       private def row_at(y : Int32) : ScreenRow?
-        style = @viewport.style
-        top = y - style.margin_top - style.border_top_size - style.padding_top
+        top = y - @viewport.style.frame_top
         return nil if top < 0 || top >= page
         @screen[@top + top]?
       end
@@ -570,8 +526,7 @@ module Conchula::Commands
       private def coord_at(x : Int32, y : Int32) : Calamus::Coord?
         row = row_at(y) || @screen.last? || return nil
         return nil if row.line < 0
-        style = @viewport.style
-        col = Math.max(x - style.margin_left - style.border_left_size - style.padding_left - gutter, 0)
+        col = Math.max(x - @viewport.style.frame_left - gutter, 0)
         col = wide? ? col + @x : row.buffer_column(col)
         Calamus::Coord.new(row.line, Pager.byte_at(@plain[row.line], col))
       end
@@ -689,39 +644,32 @@ module Conchula::Commands
               # Only as far as the cursor needs, clear of the `…` at the right edge.
               shift = c + width > code.room - 1 ? c + width - code.room + 1 : 0
             else
-              shift = @shifts[block]
-              shift = c if c < shift
-              shift = c + width - code.room if c + width > shift + code.room
+              shift = into_view(@shifts[block], c, width, code.room)
             end
             @shifts[block] = shift.clamp(0, @blocks[block].max_x + 1)
           end
           if @code_mode.box?
             first = @blocks[block].lines.first.row
-            index = line - first
-            top = @tops[block]
-            top = index if index < top
-            top = index - box_height + 1 if index >= top + box_height
-            @tops[block] = top
+            @tops[block] = into_view(@tops[block], line - first, 1, box_height)
           end
         end
         if (fold = @line_fold[line]? || -1) >= 0
           first, last = @fold_rows[fold]
           height = fold_box
-          index = line - first
           top = @fold_tops[fold].clamp(0, Math.max(last - first + 1 - height, 0))
-          top = index if index < top
-          top = index - height + 1 if index >= top + height
-          @fold_tops[fold] = top
+          @fold_tops[fold] = into_view(top, line - first, 1, height)
         end
         build_screen
-        row = @screen_of_line[line]
-        @top = row if row < @top
-        @top = row - page + 1 if row >= @top + page
-        @top = @top.clamp(0, max_top)
+        @top = into_view(@top, @screen_of_line[line], 1, page).clamp(0, max_top)
         return unless wide?
-        @x = col if col < @x
-        @x = col + width - cols if col + width > @x + cols
-        @x = @x.clamp(0, Math.max(@longest + 1 - cols, 0))
+        @x = into_view(@x, col, width, cols).clamp(0, Math.max(@longest + 1 - cols, 0))
+      end
+
+      # Returns *offset* moved as little as shows the *size* cells at *at* in *room* cells.
+      private def into_view(offset : Int32, at : Int32, size : Int32, room : Int32) : Int32
+        offset = at if at < offset
+        offset = at + size - room if at + size > offset + room
+        offset
       end
 
       # The most code rows a box shows.

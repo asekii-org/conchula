@@ -33,10 +33,10 @@ describe "Conchula::Commands::Pager.file" do
   end
 end
 
-describe "Conchula::Commands::Pager.overlay" do
+describe "Conchula.overlay" do
   it "draws the box over the middle of the screen" do
     base = (1..5).map { |i| "row#{i}-----" }.join('\n')
-    out = Conchula::Commands::Pager.overlay(base, "AB\nCD", 10, 5)
+    out = Conchula.overlay(base, "AB\nCD", 10, 5)
     lines = out.split('\n').map { |l| Conchula::Ansi.strip(l) }
     lines[1].should eq("row2AB---")
     lines[2].should eq("row3CD---")
@@ -44,7 +44,7 @@ describe "Conchula::Commands::Pager.overlay" do
   end
 
   it "cuts a box taller than the screen" do
-    out = Conchula::Commands::Pager.overlay("a\nb", "1\n2\n3\n4", 4, 2)
+    out = Conchula.overlay("a\nb", "1\n2\n3\n4", 4, 2)
     out.split('\n').size.should eq(2)
   end
 end
