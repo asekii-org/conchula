@@ -16,6 +16,7 @@ they run in turn with the conchula from `bin/` first on `PATH`. [`run.sh`](run.s
 | [`pick-files.sh`](pick-files.sh) | `filter --no-limit` over the files below the current directory, then `pager` |
 | [`notes.sh`](notes.sh) | `write` a Markdown note, preview it with `format` and `pager`, save it after `confirm` |
 | [`session-run.sh`](session-run.sh) | `session run` around [`deploy.sh`](deploy.sh): its output in the log pane, its conchula commands in side panes |
+| [`deploy-panes.sh`](deploy-panes.sh) | the same with titled boxes, padding, a gap and size limits in the layout |
 | [`session-start.sh`](session-start.sh) | `session start` and `stop` inside a bash script |
 | [`terminal.sh`](terminal.sh) | a session with a shell in a `term` pane, and `conchula term` opening `less` in the log pane |
 | [`session.fish`](session.fish) | the same in fish: `conchula session start \| source`, and `conchula session stop` on every way out |

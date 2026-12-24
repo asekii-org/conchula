@@ -168,11 +168,11 @@ module Conchula
     session = app.group("session", "Show the conchula commands of a script in panes")
     session.command("run", "Run a command with its conchula commands in panes") { |v| Commands::Session.run(v) }
       .arg("command", :strings, "Command to run")
-      .flag("layout", :string, "Panes, such as row(log, column(menu, preview):40%)", default: "log", env: "CONCHULA_SESSION_LAYOUT")
+      .flag("layout", :string, "Panes, such as row(log, box(menu, title=Menu):40%)", default: "log", env: "CONCHULA_SESSION_LAYOUT")
       .flag("scrollback", :int, "Log lines to keep", default: "10000", env: "CONCHULA_SESSION_SCROLLBACK")
       .styles("border.", "CONCHULA_SESSION_BORDER_", {"foreground" => "240"})
     session.command("start", "Start a session and print the lines that point conchula at it") { |v| Commands::Session.start(v) }
-      .flag("layout", :string, "Panes, such as row(log, column(menu, preview):40%)", default: "log", env: "CONCHULA_SESSION_LAYOUT")
+      .flag("layout", :string, "Panes, such as row(log, box(menu, title=Menu):40%)", default: "log", env: "CONCHULA_SESSION_LAYOUT")
       .flag("scrollback", :int, "Log lines to keep", default: "10000", env: "CONCHULA_SESSION_SCROLLBACK")
       .flag("owner", :int, "Process whose end ends the session (default the parent)", default: "0")
       .styles("border.", "CONCHULA_SESSION_BORDER_", {"foreground" => "240"})

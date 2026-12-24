@@ -75,7 +75,7 @@ NAME=$(CONCHULA_PANE=side conchula input --placeholder name)
 conchula session stop
 ```
 
-- A layout nests `row(…)`, `column(…)` and `stack(…)` (tabs) around pane names. A size after `:` is a cell count, a percentage, or `Nfr` for a weighted share of the rest. A pane named by `CONCHULA_PANE` but missing from the layout opens beside the focused pane and closes when its command ends; two commands for one pane take turns.
+- A layout nests `row(…)`, `column(…)`, `stack(…)` (tabs) and `box(…)` (a border) around pane names, with options such as `gap=1`, `padding=1` and `title="Deploy"` after them. A size after `:` is a cell count, a percentage, or `Nfr` for a weighted share of the rest; `:20..60` after it limits the size in cells. A pane named by `CONCHULA_PANE` but missing from the layout opens beside the focused pane and closes when its command ends; two commands for one pane take turns.
 - `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` or arrows move focus, `o` cycles, `z` zooms, `x` closes, `n`/`p` switch tabs. A click focuses a pane.
 - ctrl+c aborts the conchula command of the focused pane (status 130), or interrupts the script when the pane runs none. A session started with `start` ends with `stop` or with the shell that started it.
 - A command that only draws, such as `spin`, leaves the focus where it is. The log terminal takes the log pane's size.

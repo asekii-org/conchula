@@ -193,14 +193,14 @@ complete -c conchula -f -n '__fish_use_subcommand' -a session -d 'Show the conch
 
 # session run
 complete -c conchula -f -n '__fish_use_subcommand' -a run -d 'Run a command with its conchula commands in panes'
-complete -c conchula -f -n '__fish_seen_subcommand_from run' -x -l layout -d "Panes, such as row(log, column(menu, preview):40%)"
+complete -c conchula -f -n '__fish_seen_subcommand_from run' -x -l layout -d "Panes, such as row(log, box(menu, title=Menu):40%)"
 complete -c conchula -f -n '__fish_seen_subcommand_from run' -x -l scrollback -d "Log lines to keep"
 complete -c conchula -f -n '__fish_seen_subcommand_from run' -x -l border.foreground -d "Foreground Color"
 complete -c conchula -f -n '__fish_seen_subcommand_from run' -x -l border.background -d "Background Color"
 
 # session start
 complete -c conchula -f -n '__fish_use_subcommand' -a start -d 'Start a session and print the lines that point conchula at it'
-complete -c conchula -f -n '__fish_seen_subcommand_from start' -x -l layout -d "Panes, such as row(log, column(menu, preview):40%)"
+complete -c conchula -f -n '__fish_seen_subcommand_from start' -x -l layout -d "Panes, such as row(log, box(menu, title=Menu):40%)"
 complete -c conchula -f -n '__fish_seen_subcommand_from start' -x -l scrollback -d "Log lines to keep"
 complete -c conchula -f -n '__fish_seen_subcommand_from start' -x -l owner -d "Process whose end ends the session (default the parent)"
 complete -c conchula -f -n '__fish_seen_subcommand_from start' -x -l border.foreground -d "Foreground Color"
