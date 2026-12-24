@@ -48,8 +48,7 @@ conchula session run --layout 'row(log, box(menu, title="Deploy", padding="0 1")
 
 When the smallest sizes do not all fit, the panes listed first get theirs.
 
-`--border.foreground` and the other `--border.` flags style the borders and the lines between panes, as does
-`CONCHULA_SESSION_BORDER_FOREGROUND`. `CONCHULA_SESSION_LAYOUT` sets the default layout.
+`--border.foreground`, `--border.background` and text styles such as `--border.bold` style the borders and the lines between panes, as does `CONCHULA_SESSION_BORDER_FOREGROUND`. `CONCHULA_SESSION_LAYOUT` sets the default layout.
 
 ## Start a session inside a script
 
