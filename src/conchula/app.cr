@@ -242,6 +242,19 @@ module Conchula
       .flag("timeout", :duration, "Timeout until spin command aborts", default: "0s", env: true)
       .padding
 
+    app.command("status", "Print the directory, branch, exit code and duration for a prompt") { |v| Commands::StatusCommand.run(v) }
+      .flag("directory", :string, "Directory to show instead of the current one", default: "")
+      .flag("exit-code", :int, "Exit code of the last command, shown unless it is 0", default: "0")
+      .flag("duration", :duration, "How long the last command took", default: "0s")
+      .flag("min-duration", :duration, "Shortest duration to show", default: "1s", env: true)
+      .flag("width", :int, "Width to fill, 0 for as short as possible", default: "0", env: true)
+      .flag("shell", :string, "Shell whose prompt shows the line", default: "none", env: true,
+        choices: %w(none zsh bash fish))
+      .styles("directory.", {"foreground" => "6"})
+      .styles("branch.", {"foreground" => "5"})
+      .styles("exit-code.", {"foreground" => "1"})
+      .styles("duration.", {"foreground" => "241"})
+
     app.command("style", "Apply coloring, borders, spacing to text") { |v| Commands::StyleCommand.run(v) }
       .arg("text", :strings, "Text to which to apply the style", optional: true)
       .flag("trim", :bool, "Trim whitespaces on every input line", default: "false")

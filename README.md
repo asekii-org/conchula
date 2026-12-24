@@ -38,6 +38,7 @@ Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard a
 | `session run\|start\|stop` | Show the conchula commands of a script in panes, beside its output |
 | `shell` | Run commands from a prompt line with their output in a pager |
 | `spin` | Display spinner while running a command |
+| `status` | Print the directory, branch, exit code and duration for a prompt |
 | `term` | Run a program on a terminal in conchula's screen or a session pane (`conchula term -- htop`) |
 | `style` | Apply coloring, borders, spacing to text |
 | `table` | Render a table of data |
@@ -86,7 +87,7 @@ conchula session stop
 
 ### Shell
 
-`conchula shell` runs each command line from a prompt in `$SHELL` on a pseudo-terminal and shows it as a block in a pager above the prompt, in one box (`--border`, `rounded` by default; `none` drops it) whose top edge shows the working directory and whose bottom edge the keys.
+`conchula shell` runs each command line from a prompt in `$SHELL` on a pseudo-terminal and shows it as a block in a pager above the prompt, in one box (`--border`, `rounded` by default; `none` drops it) whose top edge shows the working directory, the git branch and how the last command went, and whose bottom edge the keys.
 
 - **Blocks.** A header shows ✓, ✗ or ⋯ (running), `#n`, the exit code or signal, how long it took and the command; the output follows, colours kept. Output longer than `--block-height` lines (15, `0` for no box) sits in a box that shows its end and scrolls. `--fold auto` (the default) boxes output but shows a failed command's whole, `all` boxes every block and `none` none.
 - **Prompt.** It grows to `--max-lines` lines (10). Enter runs the text, or goes on to a new line while it reads as unfinished (a trailing `\`, `|` or `&&`, an open quote, bracket, `if`, loop, `case`, `{` or heredoc); enter on an empty last line runs it as it is. shift+enter, alt+enter or ctrl+j adds a line, alt+shift+w toggles wrapping, shift with the arrows, home or end (and alt+shift for words) selects, as do a drag, a double click and a triple click, `up`/`down` on the first or last line walk the history in `$XDG_STATE_HOME/conchula/shell_history`, and ctrl+r brings back the latest entry holding the text typed so far (again for older ones, esc for the text). alt+up/alt+down and shift+pgup/shift+pgdown move through the output, ctrl+o folds the last block, ctrl+c interrupts the running command, and ctrl+d on an empty prompt quits.

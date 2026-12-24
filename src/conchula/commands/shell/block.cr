@@ -39,7 +39,8 @@ module Conchula::Commands::Shell
     getter started = Time.instant
     getter elapsed : Time::Span? = nil
     getter note : String? = nil
-    getter? failed = false
+    # The exit code, 128 and the signal's number for a command that a signal ended, or nil while it runs.
+    getter code : Int32? = nil
 
     def initialize(@id : Int32, @command : String, @fold : Fold, limit : Int32, @kind : Kind = Kind::Shell)
       @output = Scrollback.new(limit)
@@ -51,8 +52,13 @@ module Conchula::Commands::Shell
       @elapsed.nil?
     end
 
-    # Ends the block, *failed* or not, with *note* shown beside the command.
-    def finish(@failed : Bool, @note : String? = nil) : Nil
+    # Returns whether the command ended with an exit code other than 0.
+    def failed? : Bool
+      !@code.in?(nil, 0)
+    end
+
+    # Ends the block with the exit code *code* and *note* shown beside the command.
+    def finish(@code : Int32, @note : String? = nil) : Nil
       @elapsed = Time.instant - @started
     end
 

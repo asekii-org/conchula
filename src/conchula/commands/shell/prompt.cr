@@ -4,6 +4,8 @@ module Conchula::Commands::Shell
     getter area : Widgets::TextArea
     property hint = ""
     property? hint_line = true
+    # Shown at the right of the line of hints, as far as there is room.
+    property status = [] of Widgets::StatusLine::Segment
     @width = 0
 
     def initialize(@area : Widgets::TextArea, @hint_style : Style)
@@ -21,7 +23,8 @@ module Conchula::Commands::Shell
 
     def view : String
       return @area.view unless @hint_line
-      @area.view + "\n" + Ansi.truncate(@hint_style.render(@hint), @width)
+      hint = Widgets::StatusLine::Segment.new(@hint, @hint_style, Int32::MAX)
+      @area.view + "\n" + Widgets::StatusLine.new(left: [hint], right: @status).view(@width)
     end
 
     def focused=(value : Bool) : Nil

@@ -38,6 +38,12 @@ module Conchula::Commands
       end
     end
 
+    # Returns the exit code of *status* as shells count it: 128 and the signal's number after a signal.
+    def self.code(status : Process::Status) : Int32
+      return 128 + (status.exit_signal?.try(&.value) || 0) if status.signal_exit?
+      status.exit_code? || 1
+    end
+
     # Returns *dir* with the home directory as `~`.
     def self.place(dir : String) : String
       home = Path.home.to_s

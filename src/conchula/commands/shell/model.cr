@@ -75,6 +75,9 @@ module Conchula::Commands::Shell
     OK_STYLE   = Style.new.foreground("2")
     FAIL_STYLE = Style.new.foreground("1")
 
+    # The exit code of a command that didn't start, as in other shells.
+    NOT_STARTED = 127
+
     # The longest a double click takes.
     DOUBLE_CLICK = 400.milliseconds
 
@@ -112,12 +115,16 @@ module Conchula::Commands::Shell
     # The prompt pane's size as set last, and the least rows that the user gave it.
     @fitted = TUI::Size.cells(1)
     @least_rows = 1
+    # The exit code and the time of the command that ended last.
+    @last = {0, Time::Span.zero}
+    # The branch checked out in a directory, or nil when it has to be looked up again.
+    @branch : {String, String?}? = nil
 
     def initialize(*, @shell : String, prompt : String, prompt_style : Style, @placeholder : String,
                    @command_style : Style, @status_style : Style, @history_path : String?, scrollback : Int32,
                    match_style : Style, match_highlight_style : Style, @max_lines : Int32 = 10,
                    @block_height : Int32 = 15, @fold : FoldPolicy = FoldPolicy::Auto,
-                   border : Border = Border::NONE, border_style : Style = Style.new)
+                   @border : Border = Border::NONE, @border_style : Style = Style.new)
       @interpreter = Interpreter.new(@shell, Conchula.context.dir || Dir.current,
         Conchula.context.vars.try(&.dup) || ENV.to_h)
       @limit = Math.max(scrollback, 1)
@@ -133,13 +140,13 @@ module Conchula::Commands::Shell
         prompt: prompt_style)
       area.insert_newline = Widgets::Binding.new(%w(shift+enter alt+enter ctrl+j))
       @prompt = Prompt.new(area, @status_style)
-      @prompt.hint_line = border.none?
+      @prompt.hint_line = @border.none?
       @box = TUI.column(
         TUI.pane("output", @output, TUI::Size.fill(min: 1), closable: false, foldable: false),
-        TUI.pane("prompt", @prompt, TUI::Size.cells(prompt_rows(1)), closable: false, foldable: false), frame: border)
-      @box.frame_style = border_style
+        TUI.pane("prompt", @prompt, TUI::Size.cells(prompt_rows(1)), closable: false, foldable: false), frame: @border)
+      @box.frame_style = @border_style
       @panes = TUI::Panes.new(@box)
-      @panes.divider_style = border_style unless border.none?
+      @panes.divider_style = @border_style unless @border.none?
       @panes.focus(@panes["prompt"])
       @fitted = @panes["prompt"].size
       @panes.on_quit { |leaf, interrupted| pane_quit(leaf, interrupted) }
@@ -419,10 +426,10 @@ module Conchula::Commands::Shell
     private def pane_quit(leaf : TUI::Leaf, interrupted : Bool) : TUI::Cmd?
       if (term = leaf.model.as?(Widgets::Terminal)) && (id = @terminals.delete(term.id))
         if block = @blocks.find { |b| b.id == id }
-          note = term.status.try { |s| Shell.note(s) }
+          status = term.status
           text = term.text
           block.output << text + "\n" unless text.empty?
-          block.finish(!note.nil?, note)
+          block.finish(status ? Shell.code(status) : 0, status.try { |s| Shell.note(s) })
           settle(block)
         end
         term.close
@@ -465,7 +472,7 @@ module Conchula::Commands::Shell
         end
       rescue e : Error
         @interpreter.finish(block.id)
-        block.finish(true, e.message)
+        block.finish(NOT_STARTED, e.message)
         settle(block)
         refresh
         return tail
@@ -670,7 +677,7 @@ module Conchula::Commands::Shell
         first, _, rest = h.partition('\n')
         block.output.line("#{(i + 1).to_s.rjust(5)}  #{first}#{rest.empty? ? "" : " …"}")
       end
-      block.finish(false)
+      block.finish(0)
       settle(block)
       refresh
       tail
@@ -712,9 +719,25 @@ module Conchula::Commands::Shell
                "enter run • tab complete • / commands • esc output • ctrl+d exit"
              end
       @prompt.hint = hint
-      return unless @box.framed?
+      status = status_line
+      unless @box.framed?
+        @prompt.status = status.left + status.right
+        return
+      end
       @box.caption = @status_style.render(hint)
-      @box.heading = Shell.place(@interpreter.dir)
+      status.fill = @border.top
+      status.fill_style = @border_style
+      # The corners, a cell of the border and a space are on each side of the heading.
+      width = @box.rect.width - 6
+      @box.heading = status.view(width > 0 ? width : nil)
+    end
+
+    private def status_line : Widgets::StatusLine
+      dir = @interpreter.dir
+      known = @branch
+      known = @branch = {dir, StatusCommand.branch(dir)} unless known && known[0] == dir
+      code, time = @last
+      StatusCommand.line(dir, known[1], code, time)
     end
 
     # A path typed as a line starts with the `/` that opened the commands.
@@ -750,7 +773,7 @@ module Conchula::Commands::Shell
         args.each { |k| vars.delete(k) }
       end
       block.output.line(failure) if failure
-      block.finish(!failure.nil?, failure ? "failed" : nil)
+      block.finish(failure ? 1 : 0, failure ? "failed" : nil)
       settle(block)
       refresh
       tail
@@ -778,7 +801,7 @@ module Conchula::Commands::Shell
       rescue e : Error
         @interpreter.finish(block.id)
         block.output.line(e.message || "cannot start")
-        block.finish(true, "failed")
+        block.finish(NOT_STARTED, "failed")
         settle(block)
         refresh
         return nil
@@ -868,9 +891,8 @@ module Conchula::Commands::Shell
       end
       @job = nil
       @interpreter.finish(msg.job)
-      note = Shell.note(msg.status)
       if block = running
-        block.finish(!note.nil?, note)
+        block.finish(Shell.code(msg.status), Shell.note(msg.status))
         settle(block)
       end
       refresh
@@ -889,8 +911,10 @@ module Conchula::Commands::Shell
       block
     end
 
-    # Gives an ended block the fold `--fold` asks for, unless the user chose one.
+    # Takes note of how an ended block went, and gives it the fold `--fold` asks for unless the user chose one.
     private def settle(block : Block) : Nil
+      @last = {block.code || 0, block.elapsed || Time::Span.zero} unless block.slash?
+      @branch = nil
       return if block.folded_by_hand?
       block.fold = case @fold
                    in .auto? then block.failed? ? Fold::Full : boxed

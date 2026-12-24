@@ -1008,6 +1008,48 @@ _conchula_spin()
     noun_aliases=()
 }
 
+_conchula_status()
+{
+    last_command="conchula_status"
+
+    command_aliases=()
+
+    commands=()
+
+    flags=()
+    two_word_flags=()
+    local_nonpersistent_flags=()
+    flags_with_completion=()
+    flags_completion=()
+
+    flags+=("--directory=")
+    two_word_flags+=("--directory")
+    flags+=("--exit-code")
+    flags+=("--duration")
+    flags+=("--min-duration")
+    flags+=("--width")
+    flags+=("--shell=")
+    two_word_flags+=("--shell")
+    flags+=("--directory.foreground=")
+    two_word_flags+=("--directory.foreground")
+    flags+=("--directory.background=")
+    two_word_flags+=("--directory.background")
+    flags+=("--branch.foreground=")
+    two_word_flags+=("--branch.foreground")
+    flags+=("--branch.background=")
+    two_word_flags+=("--branch.background")
+    flags+=("--exit-code.foreground=")
+    two_word_flags+=("--exit-code.foreground")
+    flags+=("--exit-code.background=")
+    two_word_flags+=("--exit-code.background")
+    flags+=("--duration.foreground=")
+    two_word_flags+=("--duration.foreground")
+    flags+=("--duration.background=")
+    two_word_flags+=("--duration.background")
+
+    noun_aliases=()
+}
+
 _conchula_style()
 {
     last_command="conchula_style"
@@ -1292,6 +1334,7 @@ _conchula_root_command()
     commands+=("shell")
     commands+=("term")
     commands+=("spin")
+    commands+=("status")
     commands+=("style")
     commands+=("table")
     commands+=("write")

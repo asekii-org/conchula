@@ -2793,6 +2793,212 @@ Text width
 Text to display to user while spinning
 .RE
 .TP
+\fBstatus [flags]\fP
+.RS 4
+Print the directory, branch, exit code and duration for a prompt
+.RE
+.TP
+\fBOPTIONS\fP
+.RS 4
+\fB--branch\&.align="left"\fP
+Text Alignment
+.TP
+\fB--branch\&.background=""\fP
+Background Color
+.TP
+\fB--branch\&.bold\fP
+Bold text
+.TP
+\fB--branch\&.border-background=""\fP
+Border Background Color
+.TP
+\fB--branch\&.border-foreground=""\fP
+Border Foreground Color
+.TP
+\fB--branch\&.border="none"\fP
+Border Style
+.TP
+\fB--branch\&.faint\fP
+Faint text
+.TP
+\fB--branch\&.foreground="5"\fP
+Foreground Color
+.TP
+\fB--branch\&.height=0\fP
+Text height
+.TP
+\fB--branch\&.italic\fP
+Italicize text
+.TP
+\fB--branch\&.margin="0 0"\fP
+Text margin
+.TP
+\fB--branch\&.padding="0 0"\fP
+Text padding
+.TP
+\fB--branch\&.strikethrough\fP
+Strikethrough text
+.TP
+\fB--branch\&.underline\fP
+Underline text
+.TP
+\fB--branch\&.width=0\fP
+Text width
+.TP
+\fB--directory\&.align="left"\fP
+Text Alignment
+.TP
+\fB--directory\&.background=""\fP
+Background Color
+.TP
+\fB--directory\&.bold\fP
+Bold text
+.TP
+\fB--directory\&.border-background=""\fP
+Border Background Color
+.TP
+\fB--directory\&.border-foreground=""\fP
+Border Foreground Color
+.TP
+\fB--directory\&.border="none"\fP
+Border Style
+.TP
+\fB--directory\&.faint\fP
+Faint text
+.TP
+\fB--directory\&.foreground="6"\fP
+Foreground Color
+.TP
+\fB--directory\&.height=0\fP
+Text height
+.TP
+\fB--directory\&.italic\fP
+Italicize text
+.TP
+\fB--directory\&.margin="0 0"\fP
+Text margin
+.TP
+\fB--directory\&.padding="0 0"\fP
+Text padding
+.TP
+\fB--directory\&.strikethrough\fP
+Strikethrough text
+.TP
+\fB--directory\&.underline\fP
+Underline text
+.TP
+\fB--directory\&.width=0\fP
+Text width
+.TP
+\fB--directory=""\fP
+Directory to show instead of the current one
+.TP
+\fB--duration\&.align="left"\fP
+Text Alignment
+.TP
+\fB--duration\&.background=""\fP
+Background Color
+.TP
+\fB--duration\&.bold\fP
+Bold text
+.TP
+\fB--duration\&.border-background=""\fP
+Border Background Color
+.TP
+\fB--duration\&.border-foreground=""\fP
+Border Foreground Color
+.TP
+\fB--duration\&.border="none"\fP
+Border Style
+.TP
+\fB--duration\&.faint\fP
+Faint text
+.TP
+\fB--duration\&.foreground="241"\fP
+Foreground Color
+.TP
+\fB--duration\&.height=0\fP
+Text height
+.TP
+\fB--duration\&.italic\fP
+Italicize text
+.TP
+\fB--duration\&.margin="0 0"\fP
+Text margin
+.TP
+\fB--duration\&.padding="0 0"\fP
+Text padding
+.TP
+\fB--duration\&.strikethrough\fP
+Strikethrough text
+.TP
+\fB--duration\&.underline\fP
+Underline text
+.TP
+\fB--duration\&.width=0\fP
+Text width
+.TP
+\fB--duration=0s\fP
+How long the last command took
+.TP
+\fB--exit-code\&.align="left"\fP
+Text Alignment
+.TP
+\fB--exit-code\&.background=""\fP
+Background Color
+.TP
+\fB--exit-code\&.bold\fP
+Bold text
+.TP
+\fB--exit-code\&.border-background=""\fP
+Border Background Color
+.TP
+\fB--exit-code\&.border-foreground=""\fP
+Border Foreground Color
+.TP
+\fB--exit-code\&.border="none"\fP
+Border Style
+.TP
+\fB--exit-code\&.faint\fP
+Faint text
+.TP
+\fB--exit-code\&.foreground="1"\fP
+Foreground Color
+.TP
+\fB--exit-code\&.height=0\fP
+Text height
+.TP
+\fB--exit-code\&.italic\fP
+Italicize text
+.TP
+\fB--exit-code\&.margin="0 0"\fP
+Text margin
+.TP
+\fB--exit-code\&.padding="0 0"\fP
+Text padding
+.TP
+\fB--exit-code\&.strikethrough\fP
+Strikethrough text
+.TP
+\fB--exit-code\&.underline\fP
+Underline text
+.TP
+\fB--exit-code\&.width=0\fP
+Text width
+.TP
+\fB--exit-code=0\fP
+Exit code of the last command, shown unless it is 0
+.TP
+\fB--min-duration=1s\fP
+Shortest duration to show
+.TP
+\fB--shell="none"\fP
+Shell whose prompt shows the line
+.TP
+\fB--width=0\fP
+Width to fill, 0 for as short as possible
+.RE
+.TP
 \fBstyle [<text> \&.\&.\&.] [flags]\fP
 .RS 4
 Apply coloring, borders, spacing to text

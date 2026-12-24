@@ -10,6 +10,6 @@ How to use conchula from the command line and from shell scripts. `conchula <com
 | [Output](output.md) | `style`, `join`, `format`, `table --print`, `log`, `spin` |
 | [Colors and defaults](styling.md) | style flags and `CONCHULA_*` variables |
 | [Sessions](sessions.md) | panes for scripts, terminal panes, a small multiplexer |
-| [Shell, pager and editor](shell-and-pager.md) | `conchula shell`, `conchula pager` and `conchula edit` |
+| [Shell, pager and editor](shell-and-pager.md) | `conchula shell`, `conchula status`, `conchula pager` and `conchula edit` |
 
 Scripts to run and copy from are in [`examples/`](https://github.com/asekii-org/conchula/tree/main/examples).
