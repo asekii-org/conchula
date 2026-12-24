@@ -10,7 +10,8 @@ module Conchula::TUI
     # Returns the key *name* stands for, such as `"ctrl+j"`, `"G"`, `"alt+<"` or `"shift+tab"`, or nil when it
     # names no key.
     #
-    # The key's `#to_s` is *name* written the way key bindings match it: `"shift+g"` gives `"G"`.
+    # The key's `#to_s` is *name* written the way key bindings match it: `"shift+g"` gives `"G"`, and `"ctrl+i"`,
+    # `"ctrl+m"` and `"ctrl+["` give `"tab"`, `"enter"` and `"esc"`, the keys terminals report them as.
     def self.parse(name : String) : Key?
       return nil if name.empty?
       cut = name.ends_with?('+') ? name.size - 1 : (name.rindex('+').try(&.+(1)) || 0)
@@ -22,6 +23,9 @@ module Conchula::TUI
       if base.size == 1
         c = base[0]
         return char(shift ? c.upcase : c) unless ctrl || alt || sup
+        if ctrl && !alt && !sup && !shift && (alias_name = InputParser::CTRL_ALIASES[c]?)
+          return new(alias_name)
+        end
         return new(c.downcase.to_s, ctrl: ctrl, alt: alt, shift: shift || c.uppercase?, super: sup)
       end
       return nil unless NAMES.includes?(base)
