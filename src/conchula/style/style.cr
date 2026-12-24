@@ -645,7 +645,7 @@ module Conchula
       left = Ansi.truncate(line, x)
       left += " " * (x - Ansi.width(left))
       right = Ansi.width(line) > x + box_width ? Ansi.truncate_left(line, x + box_width) : ""
-      lines[n] = left + "\e[m" + row + " " * (box_width - Ansi.width(row)) + "\e[m" + right
+      lines[n] = "#{left}\e[m#{row}#{" " * (box_width - Ansi.width(row))}\e[m#{right}"
     end
     lines.join('\n')
   end

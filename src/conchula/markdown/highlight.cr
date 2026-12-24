@@ -309,7 +309,7 @@ module Conchula::Markdown
     private def self.colour(s : String) : Int32?
       return nil unless s.starts_with?('#')
       hex = s[1..]
-      hex = hex.each_char.map { |c| "#{c}#{c}" }.join if hex.size == 3
+      hex = hex.each_char.join { |c| "#{c}#{c}" } if hex.size == 3
       value = hex.to_i?(16, prefix: false) || return nil
       value <= 0xffffff ? value : nil
     end

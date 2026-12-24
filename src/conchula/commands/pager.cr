@@ -219,7 +219,7 @@ module Conchula::Commands
       # Returns the text `y` copies: each selection's content lines, without the breaks wrapping added or the
       # indent of code blocks, joined by newlines.
       def copied : String
-        @view.selections.map { |sel| content_of(sel) }.join('\n')
+        @view.selections.join('\n') { |sel| content_of(sel) }
       end
 
       private def content_of(sel : Calamus::Selection) : String

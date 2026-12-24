@@ -148,7 +148,7 @@ module Conchula::Commands
       end
 
       def to_s(io : IO) : Nil
-        io << @io.to_s
+        io << @io
       end
 
       private def escape_text(s : String) : String
