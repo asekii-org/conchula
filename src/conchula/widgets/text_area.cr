@@ -151,7 +151,7 @@ module Conchula::Widgets
 
     # Returns the text, lines joined with newlines.
     def value : String
-      @value.map(&.join).join('\n')
+      @value.join('\n', &.join)
     end
 
     # Replaces the text with *text*, moves the cursor to its end and forgets the undo steps.

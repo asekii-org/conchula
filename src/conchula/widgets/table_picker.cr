@@ -129,7 +129,7 @@ module Conchula::Widgets
       h = @viewport.height
       @start = @cursor >= 0 ? (@cursor - h).clamp(0, @cursor) : 0
       @end = clamp(@cursor + h, @cursor, @rows.size)
-      @viewport.content = (@start...@end).map { |i| render_row(i) }.join('\n')
+      @viewport.content = (@start...@end).join('\n') { |i| render_row(i) }
     end
 
     private def move_up(n : Int32) : Nil

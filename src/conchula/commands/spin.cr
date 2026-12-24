@@ -151,8 +151,8 @@ module Conchula::Commands
         return "" if @quitting
         return @title unless @tty
         output = String.build do |io|
-          io << @result.stderr.to_s if @show_stderr
-          io << @result.stdout.to_s if @show_stdout
+          io << @result.stderr if @show_stderr
+          io << @result.stdout if @show_stdout
         end
         header = @align == "left" ? "#{@spinner.view} #{@title}" : "#{@title} #{@spinner.view}"
         Style.new.padding(*@padding).render(header, "", output)

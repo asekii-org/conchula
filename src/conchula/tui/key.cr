@@ -45,14 +45,12 @@ module Conchula::TUI
 
     # Returns whether this key's name is one of *names*.
     def matches?(*names : String) : Bool
-      s = to_s
-      names.any? { |n| n == s }
+      names.includes?(to_s)
     end
 
     # :ditto:
     def matches?(names : Enumerable(String)) : Bool
-      s = to_s
-      names.any? { |n| n == s }
+      names.includes?(to_s)
     end
 
     # Returns the typed character when the key types exactly one, else nil.
