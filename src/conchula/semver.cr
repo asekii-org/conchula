@@ -89,7 +89,7 @@ module Conchula
       def self.parse(str : String) : Constraint
         alternatives = [] of Array(Term)
         rewrite_range(str).split("||").each do |alt|
-          raise ArgumentError.new("improper constraint: #{CLI.go_quote(alt)}") unless VALID.matches?(alt)
+          raise ArgumentError.new("improper constraint: #{GoFmt.quote(alt)}") unless VALID.matches?(alt)
           parts = alt.scan(FIND).map(&.[0])
           parts = [alt] if parts.empty?
           alternatives << parts.map { |p| parse_term(p) }
@@ -106,7 +106,7 @@ module Conchula
       end
 
       private def self.parse_term(str : String) : Term
-        m = SINGLE.match(str) || raise ArgumentError.new("improper constraint: #{CLI.go_quote(str)}")
+        m = SINGLE.match(str) || raise ArgumentError.new("improper constraint: #{GoFmt.quote(str)}")
         op = m[1]
         orig = m[2]
         major = m[3]

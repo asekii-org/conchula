@@ -152,7 +152,7 @@ module Conchula::CLI
   private def self.placeholder(flag : Flag) : String
     tail = flag.kind.slice? && flag.type_name.nil? ? ",..." : ""
     if default = flag.default
-      return (flag.kind.string? ? go_quote(default) : default) + tail
+      return (flag.kind.string? ? GoFmt.quote(default) : default) + tail
     end
     if (type_name = flag.type_name) || !flag.kind.slice?
       return (type_name || flag.kind.type_name).upcase + tail

@@ -172,6 +172,11 @@ module Conchula::CLI
       self
     end
 
+    # Adds the `padding` style flag.
+    def padding : self
+      flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: true)
+    end
+
     # Adds a style flag group named `<prefix>foreground` and so on, read back with `Values#style`.
     #
     # *set* overrides defaults by field name; *visible* shows every field in help, as `conchula style` does.
@@ -284,10 +289,5 @@ module Conchula::CLI
     when 4 then {v[0], v[1], v[2], v[3]}
     else        {0, 0, 0, 0}
     end
-  end
-
-  # Returns *s* quoted the way Go's `strconv.Quote` does.
-  def self.go_quote(s : String) : String
-    GoFmt.quote(s)
   end
 end

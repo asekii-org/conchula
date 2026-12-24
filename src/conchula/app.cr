@@ -36,7 +36,7 @@ module Conchula
       .flag("output-delimiter", :string, "Option delimiter when writing to STDOUT", default: "\n", env: true)
       .flag("label-delimiter", :string, "Allows to set a delimiter, so options can be set as label:value", default: "", env: true)
       .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: true)
-      .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: true)
+      .padding
       .flag("quiet-empty", :bool, "Do not print diagnostics if no options are selected", default: "false", negatable: true, env: true)
       .styles("cursor.", {"foreground" => "212"})
       .styles("header.", {"foreground" => "99"})
@@ -55,7 +55,7 @@ module Conchula
       .flag("show-help", :bool, "Show help key binds", default: "true", negatable: true, env: true)
       .flag("timeout", :duration, "Timeout until confirm returns selected value or default if provided", default: "0s", env: true)
       .flag("mouse", :bool, "Answer with a click on a button", default: "false", env: true)
-      .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: true)
+      .padding
 
     app.command("edit", "Edit a file") { |v| Commands::Edit.run(v) }
       .arg("file", :string, "File to edit, created on save when missing")
@@ -84,7 +84,7 @@ module Conchula
       .styles("selected.", {"bold" => "true", "foreground" => "212"})
       .styles("file-size.", {"width" => "8", "align" => "right", "foreground" => "240"})
       .styles("header.", {"foreground" => "99"})
-      .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: true)
+      .padding
 
     app.command("filter", "Filter items from a list") { |v| Commands::Filter.run(v) }
       .arg("options", :strings, "Options to filter.", optional: true)
@@ -120,7 +120,7 @@ module Conchula
       .flag("input-delimiter", :string, "Option delimiter when reading from STDIN", default: "\n", env: true)
       .flag("output-delimiter", :string, "Option delimiter when writing to STDOUT", default: "\n", env: true)
       .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: true)
-      .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: true)
+      .padding
       .flag("quiet-empty", :bool, "Do not print diagnostics if no options are selected", default: "false", negatable: true, env: true)
       .flag("sort", :bool, "Sort fuzzy results by their scores", default: "true", negatable: true, env: "CONCHULA_FILTER_FUZZY_SORT", hidden: true)
 
@@ -149,7 +149,7 @@ module Conchula
       .flag("timeout", :duration, "Timeout until input aborts", default: "0s", env: true)
       .flag("mouse", :bool, "Place the cursor with a click", default: "false", env: true)
       .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: true)
-      .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: true)
+      .padding
 
     app.command("join", "Join text vertically or horizontally") { |v| Commands::Join.run(v) }
       .arg("text", :strings, "Text to join.")
@@ -227,7 +227,7 @@ module Conchula
       .flag("align", :string, "Alignment of spinner with regard to the title", short: 'a', default: "left", env: true, type_name: "align",
         choices: %w(left right))
       .flag("timeout", :duration, "Timeout until spin command aborts", default: "0s", env: true)
-      .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: true)
+      .padding
 
     app.command("style", "Apply coloring, borders, spacing to text") { |v| Commands::StyleCommand.run(v) }
       .arg("text", :strings, "Text to which to apply the style", optional: true)
@@ -254,7 +254,7 @@ module Conchula
       .flag("return-column", :int, "Which column number should be returned instead of whole row as string. Default=0 returns whole Row", short: 'r', default: "0")
       .flag("timeout", :duration, "Timeout until table returns selected row", default: "0s", env: true)
       .flag("mouse", :bool, "Pick a row with a click and scroll with the wheel", default: "false", env: true)
-      .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: true)
+      .padding
 
     app.command("write", "Prompt for long-form text") { |v| Commands::Write.run(v) }
       .flag("width", :int, "Text area width (0 for terminal width)", default: "0", env: true)
@@ -281,7 +281,7 @@ module Conchula
       .styles("header.", {"foreground" => "240"})
       .styles("placeholder.", {"foreground" => "240"})
       .styles("prompt.", {"foreground" => "7"})
-      .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: true)
+      .padding
 
     app.command("log", "Log messages to output") { |v| Commands::Log.run(v) }
       .arg("text", :strings, "Text to log")

@@ -25,7 +25,7 @@ module Conchula::Commands
       level = v.string("level")
       min = v.string("min-level")
       unless min.empty?
-        min_level = LEVELS[min.downcase]? || raise Error.new("invalid level: #{CLI.go_quote(min)}")
+        min_level = LEVELS[min.downcase]? || raise Error.new("invalid level: #{GoFmt.quote(min)}")
         return if (LEVELS[level]? || Int32::MAX) < min_level
       end
 

@@ -24,7 +24,7 @@ module Conchula::Commands
       begin
         TUI::Program.new(model, alt_screen: true, mouse: true, drag: true, self_ending: true).run
       ensure
-        model.try(&.stopped)
+        model.stopped
         listener.close
         File.delete?(path)
         Term.signal_group(script, Signal::HUP) unless model.status
@@ -93,7 +93,7 @@ module Conchula::Commands
       begin
         TUI::Program.new(model, output: tty, alt_screen: true, mouse: true, drag: true).run
       ensure
-        model.try(&.stopped)
+        model.stopped
         listener.close
         File.delete?(path)
         pty.close

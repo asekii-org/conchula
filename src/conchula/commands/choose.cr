@@ -30,7 +30,7 @@ module Conchula::Commands
       else
         options = options.map do |opt|
           label, sep, value = opt.partition(label_delimiter)
-          raise Error.new("invalid option format: #{CLI.go_quote(opt)}") if sep.empty?
+          raise Error.new("invalid option format: #{GoFmt.quote(opt)}") if sep.empty?
           values[label] = value
           label
         end
