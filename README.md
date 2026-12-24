@@ -20,7 +20,7 @@ make install        # bin/conchula and bin/conchula-service into ~/.local/bin, w
 the docs under `share/doc/conchula`. `./conchula-VERSION.run --prefix ~/.local` installs it; `--verify` and `--list` check it
 first. `conchula-service` links `libcrypto`, `libgc`, `libpcre2-8` and `libz` dynamically, so the target needs those.
 
-Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard and highlights code with tree-sitter grammars through the `treesitter` shard; `pager` and `shell` move through text with the `calamus` shard.
+Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard and highlights code with tree-sitter grammars through the `treesitter` shard; `edit`, `pager` and `shell` move through text with the `calamus` shard.
 
 ## Commands
 
@@ -28,6 +28,7 @@ Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard a
 |---|---|
 | `choose` | Choose an option from a list of choices |
 | `confirm` | Ask a user to confirm an action |
+| `edit` | Edit a file (`conchula edit notes.md`) |
 | `file` | Pick a file from a folder |
 | `filter` | Filter items from a list |
 | `format` | Format markdown (or reStructuredText, man pages, AsciiDoc), code, emoji shortcodes or a Go template |
@@ -102,7 +103,7 @@ some from a list and runs them with the conchula you just built.
 ### Guides
 
 [`guides/`](guides/README.md) explains conchula by topic: first steps, scripting, prompts, output, styling, sessions, and the
-shell and pager.
+shell, pager and editor.
 
 ## Behavior notes
 
@@ -117,6 +118,8 @@ shell and pager.
 - `pager` reads the mouse: a click places the cursor, a drag selects, the wheel scrolls three lines, shift+wheel or a tilting wheel scrolls sideways (the code block under the pointer, or the text with wrapping off). Hold shift to select text with the terminal instead. The `match.` styles draw selections and the `match-highlight.` styles their cursors.
 - `pager` opens the file its argument names, gunzipping `.gz` files such as man pages; an argument naming no file is shown as text.
 - `pager` renders content that reads as a document (Markdown, reStructuredText, a man page or AsciiDoc) in the theme `CONCHULA_FORMAT_THEME` names, `pink` by default, wrapped to its width and reflowed on resize; search runs over the rendered text. Markdown counts when it shows a closed code fence, a table, or two kinds of other construct (headings, lists, links, emphasis, code spans). Text with escape sequences (such as `conchula format` output), HTML, scripts, JSON, diffs, source code, configuration and logs is shown as is.
+- `edit` edits a file full screen with Kakoune's keys, in normal and insert mode. `ctrl+s` saves, `ctrl+q` quits, `ctrl+c` aborts and `f1` lists every key. A file that does not exist is created by the first save.
+- `edit` asks before quitting with unsaved changes, and before saving over a file another program changed: `o` overwrites it, `r` takes the text on disk, which `u` undoes, and esc goes back. It has no `--timeout`, since that would drop unsaved text.
 - `choose` and `filter` take `--quiet-empty` (`CONCHULA_CHOOSE_QUIET_EMPTY`, `CONCHULA_FILTER_QUIET_EMPTY`): leaving without a choice exits 1 without the "nothing selected" message.
 - `write` and the shell prompt select text: shift with an arrow, home or end extends the selection (alt+shift or ctrl+shift by words, ctrl+shift+home/end to either end), alt+w copies it, ctrl+x cuts it, and typing, a paste, backspace or delete replace it. In the shell prompt the mouse selects too and letting go copies; `write` does not read the mouse.
 - `write` and the shell prompt undo with ctrl+z (or ctrl+_) and redo with ctrl+y (or alt+z). Typing undoes a word at a time, and in `write` so does what the external editor changed, as one step.

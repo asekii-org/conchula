@@ -462,6 +462,27 @@ _conchula_confirm()
     noun_aliases=()
 }
 
+_conchula_edit()
+{
+    last_command="conchula_edit"
+
+    command_aliases=()
+
+    commands=()
+
+    flags=()
+    two_word_flags=()
+    local_nonpersistent_flags=()
+    flags_with_completion=()
+    flags_completion=()
+
+    flags+=("--show-line-numbers")
+    flags+=("--soft-wrap")
+    flags+=("--show-help")
+
+    noun_aliases=()
+}
+
 _conchula_file()
 {
     last_command="conchula_file"
@@ -1231,6 +1252,7 @@ _conchula_root_command()
     commands=()
     commands+=("choose")
     commands+=("confirm")
+    commands+=("edit")
     commands+=("file")
     commands+=("filter")
     commands+=("format")

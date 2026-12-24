@@ -1,0 +1,15 @@
+Usage: conchula edit <file> [flags]
+
+Edit a file
+
+Arguments:
+  <file>    File to edit, created on save when missing
+
+Flags:
+  -h, --help                      Show context-sensitive help.
+  -v, --version                   Print the version number
+
+      --[no-]show-line-numbers    Show line numbers
+                                  ($CONCHULA_EDIT_SHOW_LINE_NUMBERS)
+      --[no-]soft-wrap            Soft wrap lines ($CONCHULA_EDIT_SOFT_WRAP)
+      --[no-]show-help            Show help key binds ($CONCHULA_EDIT_SHOW_HELP)

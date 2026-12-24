@@ -55,6 +55,12 @@ module Conchula
       .flag("timeout", :duration, "Timeout until confirm returns selected value or default if provided", default: "0s", env: "CONCHULA_CONFIRM_TIMEOUT")
       .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: "CONCHULA_CONFIRM_PADDING")
 
+    app.command("edit", "Edit a file") { |v| Commands::Edit.run(v) }
+      .arg("file", :string, "File to edit, created on save when missing")
+      .flag("show-line-numbers", :bool, "Show line numbers", default: "true", negatable: true, env: "CONCHULA_EDIT_SHOW_LINE_NUMBERS")
+      .flag("soft-wrap", :bool, "Soft wrap lines", default: "true", negatable: true, env: "CONCHULA_EDIT_SOFT_WRAP")
+      .flag("show-help", :bool, "Show help key binds", default: "true", negatable: true, env: "CONCHULA_EDIT_SHOW_HELP")
+
     app.command("file", "Pick a file from a folder") { |v| Commands::FilePicker.run(v) }
       .arg("path", :string, "The path to the folder to begin traversing", optional: true, env: "CONCHULA_FILE_PATH")
       .flag("cursor", :string, "The cursor character", short: 'c', default: ">", env: "CONCHULA_FILE_CURSOR")

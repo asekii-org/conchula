@@ -54,6 +54,12 @@ complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -l show-help -d
 complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -x -l timeout -d "Timeout until confirm returns selected value or default if provided"
 complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -x -l padding -d "Padding"
 
+# edit
+complete -c conchula -f -n '__fish_use_subcommand' -a edit -d 'Edit a file'
+complete -c conchula -f -n '__fish_seen_subcommand_from edit' -l show-line-numbers -d "Show line numbers"
+complete -c conchula -f -n '__fish_seen_subcommand_from edit' -l soft-wrap -d "Soft wrap lines"
+complete -c conchula -f -n '__fish_seen_subcommand_from edit' -l show-help -d "Show help key binds"
+
 # file
 complete -c conchula -f -n '__fish_use_subcommand' -a file -d 'Pick a file from a folder'
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -x -s c -l cursor -d "The cursor character"

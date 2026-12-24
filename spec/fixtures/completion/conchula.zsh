@@ -51,6 +51,13 @@ _conchula_confirm() {
         "--padding=[Padding]:padding:"
 }
 
+_conchula_edit() {
+    _arguments -C \
+        "--show-line-numbers[Show line numbers]" \
+        "--soft-wrap[Soft wrap lines]" \
+        "--show-help[Show help key binds]"
+}
+
 _conchula_file() {
     _arguments -C \
         '(-c --cursor=)'{-c,--cursor=}"[The cursor character]:the cursor character:" \
@@ -412,6 +419,7 @@ _conchula() {
             _values "conchula command" \
                 "choose[Choose an option from a list of choices]" \
                 "confirm[Ask a user to confirm an action]" \
+                "edit[Edit a file]" \
                 "file[Pick a file from a folder]" \
                 "filter[Filter items from a list]" \
                 "format[Format a string using a template]" \
@@ -435,6 +443,9 @@ _conchula() {
                     ;;
                 confirm)
                     _conchula_confirm
+                    ;;
+                edit)
+                    _conchula_edit
                     ;;
                 file)
                     _conchula_file
