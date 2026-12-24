@@ -24,6 +24,10 @@
         "destination": "share/doc/gum/README.md"
       },
       {
+        "source": "guides",
+        "destination": "share/doc/gum/guides"
+      },
+      {
         "source": "LICENSE",
         "destination": "share/doc/gum/LICENSE"
       },
