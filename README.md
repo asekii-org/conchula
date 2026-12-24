@@ -1,21 +1,8 @@
 # conchula (Crystal)
 
-A tool for glamorous shell scripts, in Crystal. It began as a port of [charmbracelet/gum](https://github.com/charmbracelet/gum) v2.0.2 and adds sessions of panes, a shell, terminal panes and more document formats. The name is Latin for "little shell".
+A tool for glamorous shell scripts, in Crystal. It prompts, picks, styles and formats from the command line, shows scripts in sessions of panes, and has a shell and a pager of its own. The name is Latin for "little shell".
 
-The binary is `conchula`; `gum` is installed as an alias. Commands, flags, `CONCHULA_*` environment variables, output, key bindings and exit codes follow gum v2.0.2. The port's output is compared byte for byte with the Go binary, except Markdown, which matches per styled character: the escape sequences may split runs of text differently.
-
-### Coming from gum
-
-Scripts written for gum keep working:
-
-- `gum` runs `conchula`, and has completions and a man page.
-- A `GUM_*` variable is read when the `CONCHULA_*` one is not set.
-- A session sets `GUM_SESSION` and `GUM_SESSION_LOG` beside `CONCHULA_SESSION` and `CONCHULA_SESSION_LOG`. To run a command outside the session, clear both `CONCHULA_SESSION` and `GUM_SESSION`.
-- `conchula shell` goes on with the history in `gum/shell_history` until there is one in `conchula/shell_history`.
-
-Crystal code that requires the shard has to change `require "gum"` to `require "conchula"` and `Gum` to `Conchula`.
-
-`make install` replaces a `gum` already in the same `PREFIX`.
+The binary is `conchula`. Most flags can also be set with a `CONCHULA_*` environment variable, which `--help` names.
 
 ## Build
 
@@ -55,7 +42,7 @@ Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard a
 | `table` | Render a table of data |
 | `write` | Prompt for long-form text |
 | `log` | Log messages to output |
-| `version-check` | Semver check current gum version |
+| `version-check` | Semver check the compatibility version |
 | `completion bash\|zsh\|fish` | Print a shell completion script (hidden) |
 | `man` | Print the roff man page (hidden) |
 
@@ -117,23 +104,23 @@ some from a list and runs them with the conchula you just built.
 [`guides/`](guides/README.md) explains conchula by topic: first steps, scripting, prompts, output, styling, sessions, and the
 shell and pager.
 
-## Differences from gum
+## Behavior notes
 
-- `conchula --version` prints the port's version; `version-check` compares against gum 2.0.2, the version the port follows.
-- `format -t template` runs a port of Go's `text/template` without data, so field access on `.` yields `<no value>` as in gum; complex number constants are not supported.
-- The interactive `table` shows its rows, where gum 2.0.2 renders an empty viewport.
+- `conchula --version` prints the release version; `version-check` compares against the compatibility version, 2.0.2, which stands for the set of commands and flags.
+- `format -t template` runs a port of Go's `text/template` without data, so field access on `.` yields `<no value>`; complex number constants are not supported.
+- `table` lets you pick a row; `--print` prints the table instead.
 - `format` also renders reStructuredText, man and mdoc pages and AsciiDoc in glamour's themes. It tells them from Markdown by content: roff requests with a `.TH` or `.Dd` make a man page; a `= Title` or attribute line at the start, or AsciiDoc block attributes, make AsciiDoc; directives, `..` comments, roles, `::` literal blocks or section underlines Markdown cannot write make reStructuredText. Anything else stays Markdown, and a Markdown heading or backtick fence keeps the weaker signals from switching. Links in reStructuredText and AsciiDoc show their text without the URL.
-- `pager` moves with Kakoune's normal-mode keys on a buffer that cannot change: `hjkl`, words, `f`/`t`, `g` and `G` goto, `x`, `%`, text objects (`alt+i`, `alt+a`, `[`, `]`), counts, multiple selections, `s`/`S`/`alt+k` and `/`, `?`, `n`, `alt+n`, `N`, `*` search in Kakoune's regex dialect. `y` copies the selections, without the breaks wrapping adds or the indent of code blocks, to the clipboard (`wl-copy`, `xclip`, `xsel` or `pbcopy`, else OSC 52). The view follows the main cursor; `ctrl+f`/`ctrl+b`, `ctrl+d`/`ctrl+u`, `ctrl+e`/`ctrl+y` and `v` scroll it. `:` takes `wrap`, `raw`, `code ‹mode›`, `help`, `quit` or a line number; `tab` completes and the footer lists what fits. gum 2.0.2 only scrolls and searches.
-- `pager` toggles soft wrapping with `ctrl+w` (`--no-soft-wrap` sets the start). Unwrapped lines stay whole, with line numbers pinned, and scroll sideways to the cursor. gum 2.0.2 has no toggle and re-wraps lines in its no-wrap mode.
-- `pager` shows code lines wider than a rendered document's code block as `--code-blocks` says, and `alt+c` cycles: `wrap` cuts them into rows that keep the block's indent, `cut` ends them with `…`, `scroll` keeps them whole and scrolls the block sideways to the cursor, `box` does that in a box at most half the view tall. Search finds text in hidden parts. gum 2.0.2 wraps code with the prose around it, losing the indent.
-- `pager` switches a rendered document to its source and back with `alt+r`, and shows every key and `:` command in a floating pane on `f1` (`f1`, `q` or esc closes it, `j`/`k` scroll it). Its footer stays in place after toggling and searching, where gum 2.0.2 pushes it off screen.
+- `pager` moves with Kakoune's normal-mode keys on a buffer that cannot change: `hjkl`, words, `f`/`t`, `g` and `G` goto, `x`, `%`, text objects (`alt+i`, `alt+a`, `[`, `]`), counts, multiple selections, `s`/`S`/`alt+k` and `/`, `?`, `n`, `alt+n`, `N`, `*` search in Kakoune's regex dialect. `y` copies the selections, without the breaks wrapping adds or the indent of code blocks, to the clipboard (`wl-copy`, `xclip`, `xsel` or `pbcopy`, else OSC 52). The view follows the main cursor; `ctrl+f`/`ctrl+b`, `ctrl+d`/`ctrl+u`, `ctrl+e`/`ctrl+y` and `v` scroll it. `:` takes `wrap`, `raw`, `code ‹mode›`, `help`, `quit` or a line number; `tab` completes and the footer lists what fits.
+- `pager` toggles soft wrapping with `ctrl+w` (`--no-soft-wrap` sets the start). Unwrapped lines stay whole, with line numbers pinned, and scroll sideways to the cursor.
+- `pager` shows code lines wider than a rendered document's code block as `--code-blocks` says, and `alt+c` cycles: `wrap` cuts them into rows that keep the block's indent, `cut` ends them with `…`, `scroll` keeps them whole and scrolls the block sideways to the cursor, `box` does that in a box at most half the view tall. Search finds text in hidden parts.
+- `pager` switches a rendered document to its source and back with `alt+r`, and shows every key and `:` command in a floating pane on `f1` (`f1`, `q` or esc closes it, `j`/`k` scroll it).
 - `pager` reads the mouse: a click places the cursor, a drag selects, the wheel scrolls three lines, shift+wheel or a tilting wheel scrolls sideways (the code block under the pointer, or the text with wrapping off). Hold shift to select text with the terminal instead. The `match.` styles draw selections and the `match-highlight.` styles their cursors.
-- `pager` opens the file its argument names, gunzipping `.gz` files such as man pages; an argument naming no file is shown as text, as in gum.
+- `pager` opens the file its argument names, gunzipping `.gz` files such as man pages; an argument naming no file is shown as text.
 - `pager` renders content that reads as a document (Markdown, reStructuredText, a man page or AsciiDoc) in the theme `CONCHULA_FORMAT_THEME` names, `pink` by default, wrapped to its width and reflowed on resize; search runs over the rendered text. Markdown counts when it shows a closed code fence, a table, or two kinds of other construct (headings, lists, links, emphasis, code spans). Text with escape sequences (such as `conchula format` output), HTML, scripts, JSON, diffs, source code, configuration and logs is shown as is.
-- `choose` and `filter` take `--quiet-empty` (`CONCHULA_CHOOSE_QUIET_EMPTY`, `CONCHULA_FILTER_QUIET_EMPTY`): leaving without a choice exits 1 without the "nothing selected" message. It comes from gum's main branch, after 2.0.2.
-- `write` and the shell prompt select text: shift with an arrow, home or end extends the selection (alt+shift or ctrl+shift by words, ctrl+shift+home/end to either end), alt+w copies it, ctrl+x cuts it, and typing, a paste, backspace or delete replace it. In the shell prompt the mouse selects too and letting go copies; `write` draws inline, where gum does not read the mouse. gum 2.0.2 has no selection.
-- `write` and the shell prompt undo with ctrl+z (or ctrl+_) and redo with ctrl+y (or alt+z). Typing undoes a word at a time, and in `write` so does what the external editor changed, as one step. gum 2.0.2 has no undo.
-- `shell`, `session` and `term` are new; gum 2.0.2 runs one command on the whole terminal at a time. The terminals run on [tesserula](https://github.com/asekii-org/tesserula)'s emulator and [xpty](https://github.com/shpeckman/xpty)'s pseudo-terminals.
+- `choose` and `filter` take `--quiet-empty` (`CONCHULA_CHOOSE_QUIET_EMPTY`, `CONCHULA_FILTER_QUIET_EMPTY`): leaving without a choice exits 1 without the "nothing selected" message.
+- `write` and the shell prompt select text: shift with an arrow, home or end extends the selection (alt+shift or ctrl+shift by words, ctrl+shift+home/end to either end), alt+w copies it, ctrl+x cuts it, and typing, a paste, backspace or delete replace it. In the shell prompt the mouse selects too and letting go copies; `write` does not read the mouse.
+- `write` and the shell prompt undo with ctrl+z (or ctrl+_) and redo with ctrl+y (or alt+z). Typing undoes a word at a time, and in `write` so does what the external editor changed, as one step.
+- The terminals of `shell`, `session` and `term` run on [tesserula](https://github.com/asekii-org/tesserula)'s emulator and [xpty](https://github.com/shpeckman/xpty)'s pseudo-terminals.
 - `format` renders Markdown in glamour's themes but reads it with docutil: HTML blocks and inline HTML, link reference definitions, definition lists and footnotes show as plain text.
 - Code is highlighted by tree-sitter grammars mapped onto chroma's token types, so some tokens get other colors than chroma's lexers give them; a language without an installed grammar is plain text.
 
@@ -143,8 +130,8 @@ shell and pager.
 make spec
 ```
 
-Help pages, completion scripts, the man page, template results and Markdown in every bundled theme are checked against fixtures captured from gum 2.0.2. reStructuredText, man and AsciiDoc rendering, which gum lacks, are checked against the port's own output in `spec/fixtures/formats`.
+Help pages, completion scripts, the man page, template results and Markdown in every bundled theme are checked against recorded fixtures in `spec/fixtures`, and so is the rendering of reStructuredText, man pages and AsciiDoc.
 
 ## License
 
-MIT. The port follows gum's design and text; gum's copyright notice is in `LICENSE.gum`.
+MIT, see `LICENSE`. Portions are copyright Charmbracelet, Inc.; their notice is in `LICENSE.charmbracelet`.

@@ -1,5 +1,5 @@
 module Conchula::Commands
-  # `conchula version-check`: fails unless the reproduced gum release (`UPSTREAM_VERSION`) satisfies a semver constraint.
+  # `conchula version-check`: fails unless the compatibility version (`UPSTREAM_VERSION`) satisfies a semver constraint.
   module VersionCheck
     def self.run(v : CLI::Values) : Nil
       raw = v.string("constraint")

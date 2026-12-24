@@ -8,7 +8,7 @@ module Conchula::CLI
     end
   end
 
-  # A command-line application with subcommands, parsed the way kong parses gum's.
+  # A command-line application with subcommands, parsed the way Go's kong does.
   class App
     EXIT_PARSE_ERROR = 80
 

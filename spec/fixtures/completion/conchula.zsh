@@ -426,7 +426,7 @@ _conchula() {
                 "table[Render a table of data]" \
                 "write[Prompt for long-form text]" \
                 "log[Log messages to output]" \
-                "version-check[Semver check current gum version]"
+                "version-check[Semver check the compatibility version]"
             ;;
         args)
             case "$line[1]" in

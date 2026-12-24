@@ -2,7 +2,7 @@ name: conchula
 version: 0.14.0
 
 description: |
-  A tool for glamorous shell scripts: a Crystal port of charmbracelet/gum.
+  A tool for glamorous shell scripts, with prompts, styling, panes and sessions.
 
 authors:
   - shpeckman

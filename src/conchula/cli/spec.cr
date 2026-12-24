@@ -104,7 +104,7 @@ module Conchula::CLI
     {"underline", Kind::Bool, "Underline text", "UNDERLINE", true},
   ]
 
-  # Defaults of the style flags before a group's overrides (gum's `kong.Vars`).
+  # Defaults of the style flags before a group's overrides.
   STYLE_DEFAULTS = {
     "foreground" => "", "background" => "", "border" => "none", "border-background" => "",
     "border-foreground" => "", "align" => "left", "height" => "0", "width" => "0",

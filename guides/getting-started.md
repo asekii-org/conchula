@@ -16,7 +16,7 @@ make install PREFIX=~/.local
 ```
 
 Either way two programs are installed, `conchula` and `conchula-service`. Keep them in the same folder: `conchula` runs the other.
-`gum` is installed as an alias of `conchula`, so scripts written for gum run unchanged. Check that `conchula` is on your `PATH`:
+Check that `conchula` is on your `PATH`:
 
 ```sh
 conchula --version

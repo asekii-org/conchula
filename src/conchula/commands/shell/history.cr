@@ -1,6 +1,6 @@
 module Conchula::Commands::Shell
   # Returns the history file *path* names: the default under `$XDG_STATE_HOME` when empty, none for `-`.
-  # The default is the history gum left there when only that exists.
+  # The default is the history under the legacy name when only that exists.
   def self.history_path(path : String) : String?
     return nil if path == "-"
     return path unless path.empty?

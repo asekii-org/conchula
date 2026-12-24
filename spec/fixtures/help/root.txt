@@ -24,6 +24,6 @@ Commands:
   table            Render a table of data
   write            Prompt for long-form text
   log              Log messages to output
-  version-check    Semver check current gum version
+  version-check    Semver check the compatibility version
 
 Run "conchula <command> --help" for more information on a command.
