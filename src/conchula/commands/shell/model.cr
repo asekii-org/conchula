@@ -454,6 +454,7 @@ module Conchula::Commands::Shell
       rect = @panes["output"].rect
       term = begin
         argv = @interpreter.argv(block.id, command)
+        notice(block)
         Conchula.with_context(@interpreter.context(Conchula.context)) do
           Widgets::Terminal.new(argv, rect.width, rect.height)
         end
@@ -751,11 +752,16 @@ module Conchula::Commands::Shell
       !line.matches?(/[;&|<>`$()\n]/)
     end
 
+    private def notice(block : Block) : Nil
+      @interpreter.take_notice.try { |text| block.output.line(@status_style.render(text)) }
+    end
+
     private def start(line : String) : TUI::Cmd?
       rect = @panes["output"].rect
       block = add_block(line)
       job = begin
         argv = @interpreter.argv(block.id, line)
+        notice(block)
         Conchula.with_context(@interpreter.context(Conchula.context)) do
           Job.new(block.id, argv, rect.width, Math.max(rect.height - 1, 1))
         end

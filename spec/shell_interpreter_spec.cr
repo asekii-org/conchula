@@ -102,6 +102,36 @@ describe Interpreter do
     end
   end
 
+  it "keeps what a newer line left when an older one ends after it" do
+    with_shell("/bin/sh") do |shell, home|
+      older = shell.argv(1, "A=old; export A")
+      Process.run(older.first, older[1..], env: shell.vars, clear_env: true, chdir: shell.dir).success?.should be_true
+      run(shell, 2, "cd 'sub dir'; export A=new")
+      shell.finish(1)
+      shell.dir.should eq("#{home}/sub dir")
+      run(shell, 3, "echo $A").should eq({"new\n", 0})
+    end
+  end
+
+  it "tells once that startup files did not finish, and still runs lines" do
+    pending!("needs bash") unless program = Process.find_executable("bash")
+    with_shell(program, {".bashrc" => "exec true\n"}) do |shell, _|
+      shell.load
+      run(shell, 1, "echo ran").should eq({"ran\n", 0})
+      shell.take_notice.should_not be_nil
+      shell.take_notice.should be_nil
+    end
+  end
+
+  it "has nothing to tell when startup files finished" do
+    pending!("needs bash") unless program = Process.find_executable("bash")
+    with_shell(program, {".bashrc" => POSIX_RC}) do |shell, _|
+      shell.load
+      run(shell, 1, "hey")
+      shell.take_notice.should be_nil
+    end
+  end
+
   it "keeps its state private and deletes it when closed" do
     with_shell("/bin/sh") do |shell, _|
       argv = shell.argv(1, "true")

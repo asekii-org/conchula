@@ -20,6 +20,9 @@ module Conchula
         @state : String? = nil
         @runs = {} of Int32 => String
         @states = 0
+        # The newest run whose state was taken over.
+        @latest = 0
+        @notice : String? = nil
         @ready : Channel(Nil)? = nil
         @startup : Process? = nil
         @closed = false
@@ -42,11 +45,13 @@ module Conchula
           ready = @ready = Channel(Nil).new
           outer = Conchula.context
           spawn do
+            loaded = false
             Conchula.with_context(context(outer)) { start_up(argv) }
-            adopt(state, dir: false) unless @closed
+            loaded = adopt(state, dir: false) unless @closed
           rescue Error | IO::Error | File::Error
             # The shell still runs lines, without the user's aliases.
           ensure
+            @notice = "startup files of #{File.basename(@program)} did not finish: no aliases or functions from them" unless loaded
             ready.close
           end
         end
@@ -61,10 +66,18 @@ module Conchula
           @dialect.line(@program, home, prior, state, line)
         end
 
-        # Takes over the state that the line run as *id* left.
+        # Returns once, after `#argv`, what went wrong with the startup files.
+        def take_notice : String?
+          notice = @notice
+          @notice = nil
+          notice
+        end
+
+        # Takes over the state that the line run as *id* left, unless a line
+        # started after it already left its own.
         def finish(id : Int32) : Nil
           return unless state = @runs.delete(id)
-          adopt(state)
+          @latest = id if id > @latest && adopt(state)
           prune if @runs.empty?
         end
 
@@ -128,12 +141,13 @@ module Conchula
         end
 
         # The environment is written last, so an empty file means that the line
-        # replaced or killed its shell: the state before it stays.
-        private def adopt(state : String, *, dir : Bool = true) : Nil
+        # replaced or killed its shell: the state before it stays. Returns
+        # whether there was a state to take over.
+        private def adopt(state : String, *, dir : Bool = true) : Bool
           env = File.join(state, "env")
-          return unless File.exists?(env)
+          return false unless File.exists?(env)
           entries = File.read(env)
-          return if entries.empty?
+          return false if entries.empty?
           vars = {} of String => String
           entries.split('\0', remove_empty: true) do |entry|
             name, equals, value = entry.partition('=')
@@ -144,6 +158,7 @@ module Conchula
           @state = state
           adopt_words(state)
           dir ? adopt_dir(state) : (vars["PWD"] = @dir)
+          true
         end
 
         private def adopt_words(state : String) : Nil
