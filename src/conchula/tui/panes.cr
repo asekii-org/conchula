@@ -86,7 +86,7 @@ module Conchula::TUI
   # A node of a `Panes` layout.
   abstract class Node
     property size : Size
-    getter parent : Node?
+    getter parent : Branch?
     # :nodoc:
     property rect = Rect.new(0, 0, 0, 0)
 
@@ -110,7 +110,7 @@ module Conchula::TUI
     abstract def collect(into : Array(Leaf)) : Nil
 
     # :nodoc:
-    def parent=(@parent : Node?) : Nil
+    def parent=(@parent : Branch?) : Nil
     end
 
     # :nodoc:
@@ -150,10 +150,31 @@ module Conchula::TUI
     end
   end
 
-  # Children laid out along an `Axis`, with a divider line or a `#gap` between each two, optionally inside a box.
-  class Split < Node
-    getter axis : Axis
+  # A node holding other nodes.
+  abstract class Branch < Node
     getter children : Array(Node)
+
+    def initialize(@children : Array(Node), size : Size)
+      super(size)
+      @children.each(&.parent = self)
+    end
+
+    def collect(into : Array(Leaf)) : Nil
+      @children.each(&.collect(into))
+    end
+
+    # :nodoc:
+    #
+    # Adds *node* as the child at *index*, by default the last one.
+    def adopt(node : Node, index : Int32 = @children.size) : Nil
+      @children.insert(index, node)
+      node.parent = self
+    end
+  end
+
+  # Children laid out along an `Axis`, with a divider line or a `#gap` between each two, optionally inside a box.
+  class Split < Branch
+    getter axis : Axis
     # The box drawn around the children; with one, the dividers join its edges.
     property frame : Border
     # The text set into the top edge of the `#frame`.
@@ -167,10 +188,9 @@ module Conchula::TUI
     # The blank cells around the children, inside the `#frame`: top, right, bottom, left.
     property padding : {Int32, Int32, Int32, Int32}
 
-    def initialize(@axis : Axis, @children : Array(Node), size : Size = Size.fill, *, @frame : Border = Border::NONE,
+    def initialize(@axis : Axis, children : Array(Node), size : Size = Size.fill, *, @frame : Border = Border::NONE,
                    @gap : Int32? = nil, @padding : {Int32, Int32, Int32, Int32} = {0, 0, 0, 0})
-      super(size)
-      @children.each(&.parent = self)
+      super(children, size)
     end
 
     def framed? : Bool
@@ -199,15 +219,10 @@ module Conchula::TUI
       return @heading unless @heading.empty?
       @children.first?.try(&.title) || ""
     end
-
-    def collect(into : Array(Leaf)) : Nil
-      @children.each(&.collect(into))
-    end
   end
 
   # Children sharing one rectangle, the `#active` one shown, with the `#titles` of all when there are several.
-  class Stack < Node
-    getter children : Array(Node)
+  class Stack < Branch
     property active = 0
     # Where a stack shows the titles of its children.
     enum Titles
@@ -223,17 +238,12 @@ module Conchula::TUI
 
     property titles : Titles
 
-    def initialize(@children : Array(Node), size : Size = Size.fill, *, @titles : Titles = Titles::Tabs)
-      super(size)
-      @children.each(&.parent = self)
+    def initialize(children : Array(Node), size : Size = Size.fill, *, @titles : Titles = Titles::Tabs)
+      super(children, size)
     end
 
     def title : String
       @children[@active]?.try(&.title) || ""
-    end
-
-    def collect(into : Array(Leaf)) : Nil
-      @children.each(&.collect(into))
     end
 
     # :nodoc:
@@ -441,18 +451,15 @@ module Conchula::TUI
         @root = node
         node.parent = nil
       elsif (parent = target.parent).is_a?(Split) && parent.axis == axis
-        parent.children.insert(parent.children.index!(target) + 1, node)
-        node.parent = parent
+        parent.adopt(node, parent.children.index!(target) + 1)
       elsif target.is_a?(Split) && target.axis == axis && beside.nil?
-        target.children << node
-        node.parent = target
+        target.adopt(node)
       else
         split = Split.new(axis, [] of Node, target.size)
         replace(target, split)
         target.size = Size.fill
-        split.children << target << node
-        target.parent = split
-        node.parent = split
+        split.adopt(target)
+        split.adopt(node)
       end
       if @focused.nil?
         leaf = first_shown(node)
@@ -476,11 +483,9 @@ module Conchula::TUI
         stack = Stack.new([] of Node, over.size, titles: Stack::Titles::None)
         replace(over, stack)
         over.size = Size.fill
-        stack.children << over
-        over.parent = stack
+        stack.adopt(over)
       end
-      stack.children << node
-      node.parent = stack
+      stack.adopt(node)
       stack.active = stack.children.size - 1
       cmds << relayout
       first_shown(node).try { |l| cmds << focus(l) }
@@ -781,19 +786,17 @@ module Conchula::TUI
     private def detach(node : Node) : Nil
       parent = node.parent
       node.parent = nil
-      case parent
-      when Nil
+      unless parent
         @root = nil if @root == node
-      when Split, Stack
-        i = parent.children.index(node) || return
-        parent.children.delete_at(i)
-        if parent.is_a?(Stack)
-          parent.active -= 1 if parent.active > i || parent.active >= parent.children.size
-          parent.active = 0 if parent.active < 0
-        elsif !parent.children.empty? && parent.children.all?(&.folded?)
-          parent.children[Math.min(i, parent.children.size - 1)].folded = false
-        end
-        detach(parent) if parent.children.empty?
+        return
+      end
+      i = parent.children.index(node) || return
+      parent.children.delete_at(i)
+      return detach(parent) if parent.children.empty?
+      if parent.is_a?(Stack)
+        parent.active -= 1 if parent.active > i || parent.active >= parent.children.size
+      elsif parent.children.all?(&.folded?)
+        parent.children[Math.min(i, parent.children.size - 1)].folded = false
       end
     end
 
@@ -801,9 +804,10 @@ module Conchula::TUI
       parent = old.parent
       old.folded = false
       node.parent = parent
-      case parent
-      when Nil          then @root = node
-      when Split, Stack then parent.children[parent.children.index!(old)] = node
+      if parent
+        parent.children[parent.children.index!(old)] = node
+      else
+        @root = node
       end
     end
 

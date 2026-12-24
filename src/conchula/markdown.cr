@@ -80,11 +80,12 @@ module Conchula
       language = detect(text)
       return true if language.man?
       prose = text.gsub(MD_FENCED, "")
-      lines = prose.lines.reject(&.blank?)
-      return false if lines.empty? || lines.any? { |l| l.size > 5000 } || code?(prose, lines, language.markdown?)
+      raw = prose.lines
+      lines = raw.reject(&.blank?)
+      return false if lines.empty? || lines.any? { |l| l.size > 5000 } || code?(prose, raw, lines, language.markdown?)
       return true unless language.markdown?
       score = {MD_FENCED, MD_TABLE}.count { |r| text.matches?(r) } * 2
-      score += {'=', '-'}.count { |c| setext?(prose.lines, c) }
+      score += {'=', '-'}.count { |c| setext?(raw, c) }
       score + {MD_LINK, MD_SECTION, MD_LIST, MD_INLINE}.count { |r| text.matches?(r) } >= 2
     end
 
@@ -111,14 +112,13 @@ module Conchula
       end
     end
 
-    # Returns whether the non-blank *lines* of *prose* read as source code, configuration or a log: code lines,
+    # Returns whether the non-blank *lines* of *prose*, whose lines are *raw*, read as source code, configuration or a log: code lines,
     # comment lines (runs of `#` lines among them), indented lines (when *indentation* counts; reStructuredText
     # and AsciiDoc indent by design), lines repeating a log's leading word or `key: value` lines make up too
     # large a share.
-    private def self.code?(prose : String, lines : Array(String), indentation : Bool) : Bool
+    private def self.code?(prose : String, raw : Array(String), lines : Array(String), indentation : Bool) : Bool
       return true if prose.scan(CODE_LINE).size * 5 > lines.size
       comments = 0
-      raw = prose.lines
       raw.each_with_index do |line, i|
         next comments += 1 if line.matches?(COMMENT_LINE)
         next unless line.matches?(HASH_LINE)
