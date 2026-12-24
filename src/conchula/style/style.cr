@@ -627,6 +627,48 @@ module Conchula
     join_horizontal(pos, strs.to_a)
   end
 
+  # Returns *base* with *box* drawn over its middle, in a screen *width* by *height* cells; rows of *box*
+  # past *height* are cut.
+  def self.overlay(base : String, box : String, width : Int32, height : Int32) : String
+    lines = base.split('\n')
+    pane = box.split('\n')
+    pane = pane.first(height) if height > 0
+    box_width = pane.max_of? { |l| Ansi.width(l) } || 0
+    x = Math.max(0, (width - box_width) // 2)
+    y = Math.max(0, (Math.max(height, lines.size) - pane.size) // 2)
+    pane.each_with_index do |row, i|
+      n = y + i
+      while lines.size <= n
+        lines << ""
+      end
+      line = lines[n]
+      left = Ansi.truncate(line, x)
+      left += " " * (x - Ansi.width(left))
+      right = Ansi.width(line) > x + box_width ? Ansi.truncate_left(line, x + box_width) : ""
+      lines[n] = left + "\e[m" + row + " " * (box_width - Ansi.width(row)) + "\e[m" + right
+    end
+    lines.join('\n')
+  end
+
+  # Returns *columns* of rows side by side, *gap* columns apart.
+  def self.side_by_side(columns : Array(Array(String)), gap : Int32 = 3) : String
+    widths = columns.map { |rows| rows.max_of? { |r| Ansi.width(r) } || 0 }
+    height = columns.max_of?(&.size) || 0
+    String.build do |io|
+      height.times do |i|
+        io << '\n' if i > 0
+        row = String.build do |line|
+          columns.each_with_index do |rows, c|
+            cell = rows[i]? || ""
+            line << " " * gap if c > 0
+            line << cell << " " * (widths[c] - Ansi.width(cell))
+          end
+        end
+        io << row.rstrip
+      end
+    end
+  end
+
   # Returns the blocks *strs* stacked, aligned horizontally at *pos*.
   def self.join_vertical(pos : Position, strs : Array(String)) : String
     return "" if strs.empty?

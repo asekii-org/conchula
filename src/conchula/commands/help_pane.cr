@@ -36,7 +36,7 @@ module Conchula::Commands
     # Returns *base* with the pane over it. *wide* sections go below the
     # columns, over the full width.
     def view(base : String, sections : Array(Section), wide : Array(Section), width : Int32, height : Int32) : String
-      Pager.overlay(base, render(sections, wide, width, height), width, height)
+      Conchula.overlay(base, render(sections, wide, width, height), width, height)
     end
 
     private def render(sections : Array(Section), wide : Array(Section), width : Int32, height : Int32) : String
@@ -69,7 +69,7 @@ module Conchula::Commands
         column << "" unless column.empty?
         column.concat(rows)
       end
-      Pager.side_by_side(columns).split('\n')
+      Conchula.side_by_side(columns).split('\n')
     end
 
     private def rows(section : Section) : Array(String)

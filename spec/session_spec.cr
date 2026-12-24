@@ -74,10 +74,6 @@ private def pump(model : Conchula::TUI::Model, cmd : Conchula::TUI::Cmd?, depth 
   end
 end
 
-private def key(name : String) : Conchula::TUI::KeyMsg
-  Conchula::TUI::KeyMsg.new(Conchula::TUI::Key.new(name, name.size == 1 ? name : ""))
-end
-
 private def outcome(guest : Session::Guest) : Session::Outcome?
   select
   when o = guest.done.receive
@@ -265,7 +261,7 @@ describe Session::Server do
     fake.size.should eq({10, 6})
     model.view.lines.first.should end_with("MENU      ")
     model.panes.focused.try(&.name).should eq("menu")
-    model.update(key("j"))
+    model.update(Drive.key("j"))
     fake.keys.should eq(%w(j))
   ensure
     listener.try &.close
@@ -288,7 +284,7 @@ describe Session::Server do
     model, listener, path = server
     g = guest("menu")
     pump(model, model.update(Session::StartMsg.new(g)))
-    pump(model, model.update(key("enter")))
+    pump(model, model.update(Drive.key("enter")))
     outcome(g).should eq(Session::Outcome::Quit)
     model.panes.focused.try(&.name).should eq("log")
     model.view.lines.first.should_not contain("GUEST")
@@ -332,7 +328,7 @@ describe Session::Server do
       model, listener, path = server
       g = guest("menu")
       pump(model, model.update(Session::StartMsg.new(g)))
-      pump(model, model.update(key(name)))
+      pump(model, model.update(Drive.key(name)))
       outcome(g).should eq(Session::Outcome::Crash)
       g.error.should eq(error)
       model.panes.focused.try(&.name).should eq("log")
@@ -347,7 +343,7 @@ describe Session::Server do
     model, listener, path = server
     g = guest("menu")
     pump(model, model.update(Session::StartMsg.new(g)))
-    pump(model, model.update(key("e")))
+    pump(model, model.update(Drive.key("e")))
     model.view.should contain("EXEC true")
   ensure
     listener.try &.close
@@ -359,7 +355,7 @@ describe Session::Server do
     g = guest("menu")
     pump(model, model.update(Session::StartMsg.new(g)))
     slot = model.panes["menu"].model.as(Session::Slot)
-    cmd = model.update(key("s"))
+    cmd = model.update(Drive.key("s"))
     pump(model, cmd, 10) # runs the exec request without waiting on the terminal's reads
     term = slot.overlay.not_nil![0]
     leaf = model.panes["menu"]
