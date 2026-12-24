@@ -8,11 +8,11 @@ private def leaf_names(node : Conchula::TUI::Node) : Array(String)
   names
 end
 
-private def server(layout = "row(log, menu:10)") : {Session::Server, UNIXServer, String}
+private def server(layout = "row(log, menu:10)", border = Conchula::Style.new.foreground("240")) : {Session::Server, UNIXServer, String}
   path = File.join(Dir.tempdir, "conchula-spec-#{Process.pid}-#{Random.rand(1_000_000)}.sock")
   listener = UNIXServer.new(path)
   pty = Conchula::Term::Pty.new(80, 24)
-  model = Session::Server.new(Session::Layout.parse(layout), listener, pty, "/dev/null")
+  model = Session::Server.new(Session::Layout.parse(layout), listener, pty, "/dev/null", border: border)
   model.update(Conchula::TUI::ResizeMsg.new(40, 6))
   {model, listener, path}
 end
@@ -220,7 +220,33 @@ describe Conchula::Context do
   end
 end
 
+describe Session do
+  it "rejects a bad layout before starting a server" do
+    values = Conchula.app.parse(["session", "start", "--layout", "row(log, box(a, b))"], {} of String => String)
+    expect_raises(Conchula::Error, /^layout: /) { Session.start(values.as(Conchula::CLI::Values)) }
+  end
+
+  it "reads the border flags from the environment" do
+    values = Conchula.app.parse(["session", "run", "true"], {"CONCHULA_SESSION_BORDER_FOREGROUND" => "99"})
+    values.as(Conchula::CLI::Values).string("border.foreground").should eq "99"
+  end
+end
+
 describe Session::Server do
+  it "draws dividers and boxes in the border style" do
+    border = Conchula::Style.new.foreground("99")
+    model, listener, path = server("row(log, box(menu):10)", border)
+    begin
+      view = model.view
+      view.should contain(border.render("│"))
+      view.should contain("38;5;99m╭")
+      view.should_not contain("38;5;240m")
+    ensure
+      listener.close
+      File.delete?(path)
+    end
+  end
+
   it "gives a named pane to a guest, sends it the size and keys, and shows its view" do
     model, listener, path = server
     fake = Fake.new("MENU")

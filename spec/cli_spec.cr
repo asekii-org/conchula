@@ -29,4 +29,15 @@ describe Conchula::CLI do
       app.parse(%w(completion nope), {} of String => String)
     end
   end
+
+  it "hands a style group to another command" do
+    args = ["--border.foreground=", "--border.background=-1", "--border.bold=true", "--border.padding=1 2"]
+    given = Conchula.app.parse(["session", "start"] + args, {} of String => String).as(Conchula::CLI::Values)
+    env = {"CONCHULA_SESSION_BORDER_FOREGROUND" => "99"}
+    passed = Conchula.app.parse(["session", "serve"] + given.style_args("border."), env).as(Conchula::CLI::Values)
+    passed.style_args("border.").should eq given.style_args("border.")
+    passed.string("border.foreground").should eq ""
+    passed.string("border.background").should eq "-1"
+    passed.bool("border.bold").should be_true
+  end
 end

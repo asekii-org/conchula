@@ -21,7 +21,8 @@ module Conchula::Commands
         raise e
       end
       pty.release
-      model = Server.new(layout, listener, pty, log, script: script, scrollback: v.int("scrollback"))
+      model = Server.new(layout, listener, pty, log, script: script, scrollback: v.int("scrollback"),
+        border: v.style("border."))
       begin
         TUI::Program.new(model, alt_screen: true, mouse: true, drag: true).run
       ensure
@@ -41,12 +42,14 @@ module Conchula::Commands
     # `conchula session start`: starts a session server in the background and prints the shell lines that point later
     # conchula commands at it.
     def self.start(v : CLI::Values) : Nil
+      # The server has no stderr, so a bad layout must be reported here.
+      Layout.parse(v.string("layout"))
       path = socket_path
       owner = v.int("owner")
       owner = Process.ppid.to_i32 if owner <= 0
       exe = Process.executable_path || raise Error.new("cannot find the conchula executable")
       Process.new(exe, ["session", "serve", "--socket", path, "--layout", v.string("layout"), "--owner", owner.to_s,
-                        "--scrollback", v.int("scrollback").to_s],
+                        "--scrollback", v.int("scrollback").to_s] + v.style_args("border."),
         input: Process::Redirect::Close, output: Process::Redirect::Close, error: Process::Redirect::Close)
       log = nil
       deadline = Time.instant + 3.seconds
@@ -87,7 +90,8 @@ module Conchula::Commands
       listener = UNIXServer.new(path)
       pty = Term::Pty.like(tty) || Term::Pty.new(80, 24)
       log = pty.name
-      model = Server.new(layout, listener, pty, log, owner: v.int("owner").to_i64, scrollback: v.int("scrollback"))
+      model = Server.new(layout, listener, pty, log, owner: v.int("owner").to_i64, scrollback: v.int("scrollback"),
+        border: v.style("border."))
       begin
         TUI::Program.new(model, output: tty, alt_screen: true, mouse: true, drag: true).run
       ensure
@@ -804,12 +808,14 @@ module Conchula::Commands
       @stoppers = [] of Run
 
       def initialize(layout : TUI::Node, @listener : UNIXServer, @pty : Term::Pty, @log_path : String, *,
-                     @script : Process? = nil, @owner : Int64 = 0, scrollback : Int32 = 10_000)
+                     @script : Process? = nil, @owner : Int64 = 0, scrollback : Int32 = 10_000,
+                     border : Style = Style.new.foreground("240"))
         @scrollback = Shell::Scrollback.new(Math.max(scrollback, 1))
         @log = Pager::Model.new(Widgets::Viewport.new(0), "", Pager.renderer(""), rendered: false,
           show_line_numbers: false, line_number_style: Style.new, soft_wrap: true,
           match_style: Style.new.foreground("212").bold, match_highlight_style: Style.new.foreground("235").background("225"))
         @panes = TUI::Panes.new(layout)
+        @panes.divider_style = border
         @panes.leaves.each do |leaf|
           slot = leaf.model.as(Slot)
           @slots[slot.name] = slot
