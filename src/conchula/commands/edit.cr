@@ -182,7 +182,7 @@ module Conchula::Commands
       private def attempt(action : String, & : -> TUI::Cmd?) : TUI::Cmd?
         yield
       rescue e : IO::Error | Calamus::ReadOnlyError
-        @error = "unable to #{action} #{@name}: #{Edit.reason(e)}"
+        @error = "unable to #{action} #{@name}: #{Conchula.reason(e)}"
         stay
       end
 
@@ -193,7 +193,7 @@ module Conchula::Commands
       private def open(path : String) : Widgets::Editor
         Widgets::Editor.open(Conchula.context.path(path))
       rescue e : IO::Error | Calamus::BufferError
-        raise Error.new("unable to read #{path}: #{Edit.reason(e)}")
+        raise Error.new("unable to read #{path}: #{Conchula.reason(e)}")
       end
 
       # Questions and errors always show; the keys give way to the text on a
@@ -237,13 +237,6 @@ module Conchula::Commands
       private def taken?(keys : Array(String)) : Bool
         keys.all? { |key| COMMANDS.any?(&.keys.includes?(key)) }
       end
-    end
-
-    # Returns why *error* happened, without the path when the system says it.
-    # :nodoc:
-    def self.reason(error : Exception) : String
-      system = error.os_error.try(&.message.try(&.downcase)) if error.is_a?(IO::Error)
-      system || error.message || error.class.name
     end
   end
 end

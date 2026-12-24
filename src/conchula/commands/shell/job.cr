@@ -36,13 +36,7 @@ module Conchula::Commands::Shell
     # Raises `Conchula::Error` when it cannot start.
     def initialize(@id : Int32, argv : Array(String), cols : Int32, rows : Int32)
       @pty = Term::Pty.new(cols, rows)
-      @process = begin
-        @pty.spawn(argv)
-      rescue e
-        @pty.close
-        raise e
-      end
-      @pty.release
+      @process = @pty.spawn(argv)
     end
 
     # Returns the output that arrives within a moment of the next, or nil once the terminal closes.
@@ -57,7 +51,7 @@ module Conchula::Commands::Shell
 
     # Sends *signal* to the job in the command's foreground, as ctrl+c does on a terminal.
     def signal(signal : Signal) : Nil
-      @pty.signal(signal) || Term.signal_group(@process, signal)
+      @pty.signal(signal, @process)
     end
 
     def close : Nil

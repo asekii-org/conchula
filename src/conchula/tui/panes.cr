@@ -758,8 +758,6 @@ module Conchula::TUI
     private def wrap(leaf : Leaf, cmd : Cmd?) : Cmd?
       return nil unless cmd
       id = leaf.id
-      return -> { PaneMsg.new(id, QuitMsg.new).as(Msg?) } if cmd == QUIT
-      return -> { PaneMsg.new(id, InterruptMsg.new).as(Msg?) } if cmd == INTERRUPT
       -> { address(id, cmd.call) }
     end
 

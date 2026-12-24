@@ -240,6 +240,16 @@ module Conchula
       margin_top + margin_bottom
     end
 
+    # Returns the cells margin, border and padding take left of the content.
+    def frame_left : Int32
+      margin_left + border_left_size + padding_left
+    end
+
+    # Returns the rows margin, border and padding take above the content.
+    def frame_top : Int32
+      margin_top + border_top_size + padding_top
+    end
+
     # Returns the cells padding, border and margin add to the width.
     def horizontal_frame_size : Int32
       horizontal_margins + horizontal_padding + horizontal_border_size

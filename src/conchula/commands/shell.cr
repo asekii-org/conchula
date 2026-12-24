@@ -10,7 +10,7 @@ module Conchula::Commands
   # `conchula shell`: runs commands typed on a prompt and shows each with its output as a block in a pager above it.
   module Shell
     def self.run(v : CLI::Values) : Nil
-      model = Model.new(shell: v.string("shell").presence || Conchula.context["SHELL"]?.presence || "/bin/sh",
+      model = Model.new(shell: v.string("shell").presence || Conchula.context.shell,
         prompt: v.string("prompt"), prompt_style: v.style("prompt."), placeholder: v.string("placeholder"),
         command_style: v.style("command."), status_style: v.style("status."),
         history_path: history_path(v.string("history")), scrollback: v.int("scrollback"),

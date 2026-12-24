@@ -29,6 +29,11 @@ module Conchula
       Env.fetch(@vars || ENV, key)
     end
 
+    # Returns the user's shell from `SHELL`, or `/bin/sh` when it is not set.
+    def shell : String
+      self["SHELL"]?.presence || "/bin/sh"
+    end
+
     # Returns *path* made absolute against the working directory.
     def path(path : String) : String
       File.expand_path(path, @dir || Dir.current)

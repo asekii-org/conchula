@@ -1,3 +1,5 @@
+require "levenshtein"
+
 module Conchula::CLI
   # A command-line error kong reports with usage and exit status 80.
   class ParseError < Exception
@@ -358,28 +360,11 @@ module Conchula::CLI
 
   # Returns *message* with kong's "did you mean" suffix for the *haystack* entries close to *needle*.
   def self.candidates(needle : String, haystack : Array(String), message : String) : String
-    close = haystack.select { |c| c.starts_with?(needle) || levenshtein(c, needle) <= 2 }.map(&.inspect)
+    close = haystack.select { |c| c.starts_with?(needle) || Levenshtein.distance(c, needle) <= 2 }.map(&.inspect)
     case close.size
     when 0 then message
     when 1 then "#{message}, did you mean #{close[0]}?"
     else        "#{message}, did you mean one of #{close.join(", ")}?"
     end
-  end
-
-  # Returns the edit distance between *a* and *b* in code points.
-  def self.levenshtein(a : String, b : String) : Int32
-    bc = b.chars
-    f = Array(Int32).new(bc.size + 1) { |j| j }
-    a.each_char do |ca|
-      fj1 = f[0]
-      f[0] += 1
-      bc.each_with_index do |cb, idx|
-        j = idx + 1
-        mn = Math.min(f[j] + 1, f[j - 1] + 1)
-        mn = cb != ca ? Math.min(mn, fj1 + 1) : Math.min(mn, fj1)
-        fj1, f[j] = f[j], mn
-      end
-    end
-    f[-1]
   end
 end

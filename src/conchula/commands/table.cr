@@ -57,7 +57,7 @@ module Conchula::Commands
                begin
                  File.read(Conchula.context.path(file))
                rescue ex : File::Error
-                 raise Error.new("could not render file: open #{file}: #{ex.os_error.try(&.message.try(&.downcase)) || ex.message}")
+                 raise Error.new("could not render file: open #{file}: #{Conchula.reason(ex)}")
                end
              end
 

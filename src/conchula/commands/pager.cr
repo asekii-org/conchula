@@ -45,7 +45,7 @@ module Conchula::Commands
       end
       text.valid_encoding? ? text : text.scrub
     rescue e : File::Error
-      raise Error.new("unable to read #{path}: #{e.os_error.try(&.message.try(&.downcase)) || e.message}")
+      raise Error.new("unable to read #{path}: #{Conchula.reason(e)}")
     rescue e : IO::Error | Compress::Gzip::Error
       raise Error.new("unable to read #{path}: #{path.ends_with?(".gz") ? "invalid gzip data" : e.message}")
     end
@@ -198,10 +198,6 @@ module Conchula::Commands
                      @match_highlight_style : Style, @code_mode : CodeMode = CodeMode::Wrap)
         @view = @editor.open_view(@editor.buffers.create("pager0", "", read_only: true, undo_enabled: false))
         add_commands
-      end
-
-      def init : TUI::Cmd?
-        nil
       end
 
       # Replaces the content with raw *text*. A cursor on the last line moves to the new last line, so the view
@@ -520,10 +516,7 @@ module Conchula::Commands
         list = @view.selections
         text = copied
         @message = "copied #{list.size} selection#{list.size == 1 ? "" : "s"}"
-        -> do
-          Widgets::Clipboard.copy(text)
-          nil.as(TUI::Msg?)
-        end
+        Widgets::Clipboard.copy_cmd(text)
       end
 
       # Runs *action* on the buffer, showing what goes wrong in the footer, and brings the cursor into view.
@@ -560,8 +553,7 @@ module Conchula::Commands
 
       # Returns the screen row at terminal row *y*.
       private def row_at(y : Int32) : ScreenRow?
-        style = @viewport.style
-        top = y - style.margin_top - style.border_top_size - style.padding_top
+        top = y - @viewport.style.frame_top
         return nil if top < 0 || top >= page
         @screen[@top + top]?
       end
@@ -570,8 +562,7 @@ module Conchula::Commands
       private def coord_at(x : Int32, y : Int32) : Calamus::Coord?
         row = row_at(y) || @screen.last? || return nil
         return nil if row.line < 0
-        style = @viewport.style
-        col = Math.max(x - style.margin_left - style.border_left_size - style.padding_left - gutter, 0)
+        col = Math.max(x - @viewport.style.frame_left - gutter, 0)
         col = wide? ? col + @x : row.buffer_column(col)
         Calamus::Coord.new(row.line, Pager.byte_at(@plain[row.line], col))
       end

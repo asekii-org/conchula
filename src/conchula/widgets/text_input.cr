@@ -129,7 +129,7 @@ module Conchula::Widgets
         when LINE_END             then self.pos = @value.size
         when DELETE_AFTER_CURSOR  then delete_after_cursor
         when DELETE_BEFORE_CURSOR then delete_before_cursor
-        when PASTE                then return -> { Clipboard.read.try { |t| ClipboardMsg.new(t).as(TUI::Msg?) } }
+        when PASTE                then return Clipboard.paste_cmd
         when DELETE_WORD_FORWARD  then delete_word_forward
         when SUGGESTION_KEYS
         else
@@ -388,6 +388,16 @@ module Conchula::Widgets
       return if write(text)
       # The terminal itself, which is not stderr when conchula runs in a session's pane.
       File.open("/dev/tty", "w", &.print(osc52(text))) rescue nil
+    end
+
+    # Returns a command that puts *text* on the clipboard; see `.copy`.
+    def self.copy_cmd(text : String) : TUI::Cmd
+      -> { copy(text); nil.as(TUI::Msg?) }
+    end
+
+    # Returns a command that sends the clipboard's text as a `TextInput::ClipboardMsg`; see `.read`.
+    def self.paste_cmd : TUI::Cmd
+      -> { read.try { |text| TextInput::ClipboardMsg.new(text).as(TUI::Msg?) } }
     end
 
     # Returns the OSC 52 sequence that asks the terminal to put *text* on the clipboard, for when no clipboard

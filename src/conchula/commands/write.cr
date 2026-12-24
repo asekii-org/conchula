@@ -8,9 +8,7 @@ module Conchula::Commands
       input = Stdin.read(strip_ansi: v.bool("strip-ansi"))
       value = input.delete('\r') if input && !input.empty? && value.empty?
 
-      cursor_mode = v.string("cursor.mode")
-      cursor = Widgets::Cursor.new(cursor_mode == "blink" ? Widgets::Cursor::Mode::Blink : Widgets::Cursor::Mode::Static)
-      cursor.mode = Widgets::Cursor::Mode::Hide if cursor_mode == "hide"
+      cursor = Widgets::Cursor.new(Widgets::Cursor::Mode.named(v.string("cursor.mode")))
       v.style("cursor.").foreground.try { |c| cursor.style = Style.new.foreground(c) }
 
       area = Widgets::TextArea.new(cursor)

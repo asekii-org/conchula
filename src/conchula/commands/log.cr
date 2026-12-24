@@ -44,7 +44,7 @@ module Conchula::Commands
         begin
           File.open(Conchula.context.path(path), "a", perm: 0o777) { |f| f.print(line) }
         rescue ex : File::Error
-          raise Error.new("error opening file: open #{path}: #{ex.os_error.try(&.message.try(&.downcase)) || ex.message}")
+          raise Error.new("error opening file: open #{path}: #{Conchula.reason(ex)}")
         end
       else
         Conchula.stderr.print(line)

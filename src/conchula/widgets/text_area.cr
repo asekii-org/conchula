@@ -56,8 +56,6 @@ module Conchula::Widgets
       "ctrl+shift+home" => Move::InputBegin, "ctrl+shift+end" => Move::InputEnd,
     }
 
-    # How close in time presses must come to count as a double or triple click.
-    CLICK_TIME = 400.milliseconds
     WHEEL_ROWS = 3
 
     # Styles of the parts of the editor; the `computed_*` styles inherit `base`.
@@ -125,9 +123,7 @@ module Conchula::Widgets
     # The end of the selection the cursor moved away from, as a line and a character; the cursor is the other.
     @anchor : {Int32, Int32}? = nil
     @dragging = false
-    # The place and time of the last press, and how many came in a row there.
-    @last_press : {Int32, Int32, Time::Instant}? = nil
-    @clicks = 0
+    @presses = TUI::ClickCounter.new
 
     # Lines are shared with the states in `@history`: an edit puts a new line in place, never writes into one.
     @value : Array(Array(Char)) = [[] of Char]
@@ -445,7 +441,7 @@ module Conchula::Widgets
       when CHARACTER_FORWARD  then character_right
       when LINE_NEXT          then cursor_line_relative(1)
       when WORD_FORWARD       then word_right { }
-      when PASTE              then return -> { Clipboard.read.try { |t| TextInput::ClipboardMsg.new(t).as(TUI::Msg?) } }
+      when PASTE              then return Clipboard.paste_cmd
       when CHARACTER_BACKWARD then character_left(false)
       when LINE_PREVIOUS      then cursor_line_relative(-1)
       when WORD_BACKWARD      then word_left
@@ -493,7 +489,7 @@ module Conchula::Widgets
     # Returns the command that puts the selected text on the clipboard.
     private def copy : TUI::Cmd?
       text = selected || return nil
-      -> { Clipboard.copy(text); nil.as(TUI::Msg?) }
+      Clipboard.copy_cmd(text)
     end
 
     # A press places the cursor and starts a selection, a second selects the word there and a third the line; a
@@ -518,14 +514,11 @@ module Conchula::Widgets
       end
       return nil unless msg.button.left?
       row, col = position_at(msg.x, msg.y)
-      now = Time.instant
-      last = @last_press
-      @clicks = last && last[0] == row && last[1] == col && now - last[2] < CLICK_TIME ? @clicks % 3 + 1 : 1
-      @last_press = {row, col, now}
+      clicks = @presses.press(col, row)
       @dragging = true
       @row = row
       self.cursor_column = col
-      case @clicks
+      case clicks
       when 2
         line = @value[row]
         from = col
@@ -559,9 +552,9 @@ module Conchula::Widgets
     # Returns the line and character under cell *x*, *y* of the view, the nearest one off the text.
     private def position_at(x : Int32, y : Int32) : {Int32, Int32}
       base = @styles.base
-      x -= base.margin_left + base.border_left_size + base.padding_left + UnicodeWidth.of(@prompt)
+      x -= base.frame_left + UnicodeWidth.of(@prompt)
       x -= digits(@max_height) + 2 if @show_line_numbers
-      y -= base.margin_top + base.border_top_size + base.padding_top
+      y -= base.frame_top
       target = Math.max(x, 0) + @x_offset
       visual = Math.max(y, 0) + @y_offset
       @value.each_with_index do |line, r|
