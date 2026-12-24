@@ -470,3 +470,128 @@ describe "Conchula::TUI::Panes#cover" do
     Conchula::Ansi.strip(panes.view).split('\n')[0].should eq "a 6x2 "
   end
 end
+
+private def left(x : Int32, y : Int32, *, release = false, motion = false) : Conchula::TUI::MouseMsg
+  Conchula::TUI::MouseMsg.new(Conchula::TUI::MouseMsg::Button::Left, x, y, release: release, motion: motion)
+end
+
+private def press(panes : Conchula::TUI::Panes, name : String) : Nil
+  settle(panes, panes.update(prefix))
+  settle(panes, panes.update(key(name)))
+end
+
+private def drag(panes : Conchula::TUI::Panes, from : {Int32, Int32}, to : {Int32, Int32}) : Nil
+  settle(panes, panes.update(left(*from)))
+  settle(panes, panes.update(left(*to, motion: true)))
+  settle(panes, panes.update(left(*to, release: true)))
+end
+
+private def row(sizes : Array(Conchula::TUI::Size), width : Int32) : Conchula::TUI::Panes
+  leaves = sizes.map_with_index { |size, i| Conchula::TUI.pane(i.to_s, Fake.new(i.to_s), size).as(Conchula::TUI::Node) }
+  panes = Conchula::TUI::Panes.new(Conchula::TUI::Split.new(Conchula::TUI::Axis::Row, leaves))
+  settle(panes, panes.update(Conchula::TUI::ResizeMsg.new(width, 5)))
+  panes
+end
+
+private def widths(panes : Conchula::TUI::Panes, count : Int32) : Array(Int32)
+  Array.new(count) { |i| panes[i.to_s].rect.width }
+end
+
+describe "Conchula::TUI::Panes dividers" do
+  it "moves the divider beside the focused pane by key" do
+    panes, a, b, c = layout
+    panes.focus(panes["a"])
+    press(panes, "L")
+    panes["a"].rect.width.should eq 14
+    a.view.lines.first.should eq "a 14x12"
+    press(panes, "H")
+    panes["a"].rect.width.should eq 10
+    press(panes, "J")
+    panes["a"].rect.width.should eq 10
+
+    panes.focus(panes["c"])
+    press(panes, "K")
+    panes["c"].rect.height.should eq 5
+    c.view.lines.first.should eq "c 29x5"
+    press(panes, "J")
+    panes["c"].rect.height.should eq 3
+    # The column has no divider to the side: the row around it has.
+    press(panes, "L")
+    panes["a"].rect.width.should eq 14
+    b.view.lines.first.should eq "b 25x8"
+  end
+
+  it "leaves dividers alone while a pane is zoomed" do
+    panes, _, _, _ = layout
+    panes.focus(panes["a"])
+    panes.zoomed = true
+    press(panes, "L")
+    panes.zoomed = false
+    panes["a"].rect.width.should eq 10
+  end
+
+  it "drags a divider with the left button" do
+    panes, a, _, _ = layout
+    drag(panes, {10, 3}, {20, 9})
+    panes["a"].rect.width.should eq 20
+    a.mice.should be_empty
+    drag(panes, {25, 8}, {0, 5})
+    panes["b"].rect.height.should eq 5
+    panes["c"].rect.height.should eq 6
+    # Released: the pointer moves nothing.
+    settle(panes, panes.update(left(30, 3, motion: true)))
+    panes["a"].rect.width.should eq 20
+  end
+
+  it "keeps a cell of both panes, and their limits" do
+    panes, _, _, _ = layout
+    drag(panes, {10, 3}, {0, 3})
+    panes["a"].rect.width.should eq 1
+    drag(panes, {1, 3}, {39, 3})
+    panes["a"].rect.width.should eq 38
+
+    size = Conchula::TUI::Size
+    panes = row([size.cells(10, min: 5, max: 12), size.fill], 40)
+    drag(panes, {10, 1}, {30, 1})
+    widths(panes, 2).should eq [12, 27]
+    drag(panes, {12, 1}, {0, 1})
+    widths(panes, 2).should eq [5, 34]
+  end
+
+  it "follows the pointer exactly between shares and weights" do
+    size = Conchula::TUI::Size
+    [size.ratio(0.3), size.fill].each do |kind|
+      panes = row([kind, kind, size.fill], 62)
+      total = widths(panes, 2).sum
+      at = panes["0"].rect.width
+      last = panes["2"].rect.width
+      (1...total).each do |length|
+        drag(panes, {at, 1}, {length, 1})
+        widths(panes, 3).should eq [length, total - length, last]
+        at = length
+      end
+    end
+  end
+
+  it "keeps the share of a folded pane" do
+    panes = Conchula::TUI::Panes.new(Conchula::TUI.column(
+      Conchula::TUI.pane("a", Fake.new("a")), Conchula::TUI.pane("b", Fake.new("b")), Conchula::TUI.pane("c", Fake.new("c"))))
+    settle(panes, panes.update(Conchula::TUI::ResizeMsg.new(20, 32)))
+    panes.fold(panes["b"])
+    panes.focus(panes["a"])
+    press(panes, "J")
+    settle(panes, panes.unfold_all)
+    panes["b"].rect.height.should eq 10
+    panes["a"].rect.height.should be > panes["c"].rect.height
+  end
+
+  it "keeps dividers fixed that are not resizable" do
+    split = Conchula::TUI.row(Conchula::TUI.pane("a", Fake.new("a"), Conchula::TUI::Size.cells(10)), Conchula::TUI.pane("b", Fake.new("b")))
+    split.resizable = false
+    panes = Conchula::TUI::Panes.new(split)
+    settle(panes, panes.update(Conchula::TUI::ResizeMsg.new(40, 12)))
+    drag(panes, {10, 3}, {20, 3})
+    press(panes, "L")
+    panes["a"].rect.width.should eq 10
+  end
+end

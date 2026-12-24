@@ -112,6 +112,8 @@ module Conchula::Widgets
       column_offset : Int32 = 0, row_offset : Int32 = 0, char_offset : Int32 = 0
 
     property prompt : String = "┃ "
+    # Whether rows past the end of the text show the prompt too.
+    property? prompt_past_end : Bool = true
     property placeholder : String = ""
     property? show_line_numbers : Bool = true
     property end_of_buffer_character : Char = ' '
@@ -853,6 +855,11 @@ module Conchula::Widgets
       @styles.computed_prompt.render(@prompt)
     end
 
+    # The prompt's place on a row past the end of the text.
+    private def past_end_view : String
+      @prompt_past_end ? prompt_view : " " * UnicodeWidth.of(@prompt)
+    end
+
     private def line_number_view(n : Int32, cursor_line : Bool) : String
       return "" unless @show_line_numbers
       str = n <= 0 ? " " : n.to_s
@@ -899,7 +906,7 @@ module Conchula::Widgets
           end
         end
         @height.times do
-          s << prompt_view
+          s << past_end_view
           gutter = @end_of_buffer_character.to_s
           s << @styles.computed_end_of_buffer.render(gutter + " " * Math.max(0, @width - UnicodeWidth.of(gutter)))
           s << '\n'
@@ -936,7 +943,7 @@ module Conchula::Widgets
         @height.times do |i|
           has_line = plines.size > i
           line_style = has_line ? @styles.computed_cursor_line : @styles.computed_placeholder
-          s << line_style.render(prompt_view)
+          s << line_style.render(has_line ? prompt_view : past_end_view)
           if @show_line_numbers
             if i == 0
               s << line_number_view(1, has_line)

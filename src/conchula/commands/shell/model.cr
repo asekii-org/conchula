@@ -109,6 +109,9 @@ module Conchula::Commands::Shell
     @handoffs = {} of Int32 => {TUI::Leaf, Int32, Term::Pty}
     # The ways to complete the prompt's text that the last tab found, or nil after any other key.
     @offers : Array(String)? = nil
+    # The prompt pane's size as set last, and the least rows that the user gave it.
+    @fitted = TUI::Size.cells(1)
+    @least_rows = 1
 
     def initialize(*, @shell : String, prompt : String, prompt_style : Style, @placeholder : String,
                    @command_style : Style, @status_style : Style, @history_path : String?, scrollback : Int32,
@@ -123,6 +126,7 @@ module Conchula::Commands::Shell
         match_style: match_style, match_highlight_style: match_highlight_style)
       area = Widgets::TextArea.new
       area.prompt = prompt
+      area.prompt_past_end = false
       area.show_line_numbers = false
       area.placeholder = @placeholder
       area.styles = Widgets::TextArea::Styles.new(cursor_line: Style.new, end_of_buffer: Style.new,
@@ -131,12 +135,13 @@ module Conchula::Commands::Shell
       @prompt = Prompt.new(area, @status_style)
       @prompt.hint_line = border.none?
       @box = TUI.column(
-        TUI.pane("output", @output, closable: false, foldable: false),
+        TUI.pane("output", @output, TUI::Size.fill(min: 1), closable: false, foldable: false),
         TUI.pane("prompt", @prompt, TUI::Size.cells(prompt_rows(1)), closable: false, foldable: false), frame: border)
       @box.frame_style = border_style
       @panes = TUI::Panes.new(@box)
       @panes.divider_style = border_style unless border.none?
       @panes.focus(@panes["prompt"])
+      @fitted = @panes["prompt"].size
       @panes.on_quit { |leaf, interrupted| pane_quit(leaf, interrupted) }
       @output.footer_keys = FOOTER
       @output.fold_height = Math.max(@block_height, 0)
@@ -194,7 +199,7 @@ module Conchula::Commands::Shell
       when TUI::KeyMsg
         key(msg) || TUI.batch(@panes.update(msg), fit_prompt)
       when TUI::MouseMsg
-        click(msg) || @panes.update(msg)
+        click(msg) || TUI.batch(@panes.update(msg), fit_prompt)
       else
         TUI.batch(@panes.update(msg), fit_prompt)
       end
@@ -671,11 +676,16 @@ module Conchula::Commands::Shell
       tail
     end
 
-    # Sizes the prompt pane to its text, up to `--max-lines` lines, and the hint line.
+    # Sizes the prompt pane to its text, up to `--max-lines` lines, and the hint
+    # line. A height that the user gave it by moving the divider is the least.
     private def fit_prompt : TUI::Cmd?
       rows = area.rows.clamp(1, Math.max(@max_lines, 1))
-      cmd = @panes.resize_pane(@panes["prompt"], TUI::Size.cells(prompt_rows(rows)))
-      resize_job if cmd
+      pane = @panes["prompt"]
+      moved = pane.size != @fitted
+      @least_rows = pane.size.value.to_i if moved
+      @fitted = TUI::Size.cells(Math.max(prompt_rows(rows), @least_rows))
+      cmd = @panes.resize_pane(pane, @fitted)
+      resize_job if cmd || moved
       cmd
     end
 

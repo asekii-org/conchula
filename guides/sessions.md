@@ -87,7 +87,10 @@ Press `ctrl+space`, then:
 | `z` | zoom |
 | `f` | fold to a title row |
 | `F` | unfold every pane |
+| `H` `J` `K` `L` | move the divider beside the pane left, down, up or right |
 | `x` | close |
+
+Dragging a divider with the mouse moves it too.
 
 `--map KEY=KEYS` on `session run` and `session start`, or `CONCHULA_SESSION_MAP`, maps keys for the whole screen, as
 [prompts](prompts.md#mapping-keys) describes: `--map ctrl+a=ctrl+space` makes ctrl+a the prefix. The commands in the

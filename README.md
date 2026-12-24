@@ -76,7 +76,7 @@ conchula session stop
 ```
 
 - A layout nests `row(…)`, `column(…)`, `stack(…)` (tabs, or title rows with `titles=rows`) and `box(…)` (a border) around pane names, with options such as `gap=1`, `padding=1` and `title="Deploy"` after them. A size after `:` is a cell count, a percentage, or `Nfr` for a weighted share of the rest; `:20..60` after it limits the size in cells. A pane named by `CONCHULA_PANE` but missing from the layout opens beside the focused pane and closes when its command ends; two commands for one pane take turns.
-- `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` or arrows move focus, `o` cycles, `z` zooms, `f` folds a pane of a column to its title and `F` unfolds all, `x` closes, `n`/`p` switch tabs. A click on a title opens its pane; a click focuses a pane and reaches the prompt in it, which needs no `--mouse` there.
+- `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` or arrows move focus, `o` cycles, `z` zooms, `f` folds a pane of a column to its title and `F` unfolds all, `x` closes, `n`/`p` switch tabs, `H`/`J`/`K`/`L` move the divider beside the pane. A drag moves a divider too. A click on a title opens its pane; a click focuses a pane and reaches the prompt in it, which needs no `--mouse` there.
 - ctrl+c aborts the conchula command of the focused pane (status 130), or interrupts the script when the pane runs none. A session started with `start` ends with `stop` or with the shell that started it.
 - A command that only draws, such as `spin`, leaves the focus where it is. The log terminal takes the log pane's size.
 - Inside a session, `conchula` sends its arguments, pane, working directory, environment and its stdin, stdout and stderr over the session socket, and the server runs the command in a pane; `conchula` exits with its status. Calling `conchula-service` directly skips the session.
@@ -95,6 +95,7 @@ conchula session stop
 - **State.** sh, bash, zsh and fish read their startup files once, when the prompt opens, and the directory, variables, aliases and functions a line sets are there for the next. Other shells keep only what `cd`, `export` and `unset` change on a line of their own. `clear` empties the output, and `exit` on its own leaves.
 - **Completion.** `tab` completes commands, files and variables as the shell would write them, and the hint line lists the candidates when there are several.
 - **Full screen.** A program that takes over the terminal, such as an editor, `top` or the pager of `git log`, moves to a terminal in place of the output by itself and comes back when it ends. A line starting with `!` starts there; its block keeps the text the terminal showed last. `ctrl+space j` moves to the prompt while it runs and `ctrl+space k` back.
+- **Size.** Drag the line above the prompt, or press `ctrl+space` then `K` or `J`, to make the prompt taller or smaller.
 - **Limits.** A block keeps colours, `\r` progress lines and backspaces; output that moves the cursor needs a `!` line.
 
 ### Examples
