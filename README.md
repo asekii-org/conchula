@@ -31,7 +31,7 @@ Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard a
 | `edit` | Edit a file (`conchula edit notes.md`) |
 | `file` | Pick a file from a folder |
 | `filter` | Filter items from a list |
-| `format` | Format markdown (or reStructuredText, man pages, AsciiDoc), code, emoji shortcodes or a Go template |
+| `format` | Format markdown (or reStructuredText, man pages, AsciiDoc), code, emoji shortcodes or a style template |
 | `input` | Prompt for some input |
 | `join` | Join text vertically or horizontally |
 | `pager` | Scroll through a file (`conchula pager README.md`, `.gz` too); documents are rendered |
@@ -53,7 +53,7 @@ Results go to stdout, the interface to stderr, and keys are read from `/dev/tty`
 TYPE=$(conchula choose fix feat docs)
 SCOPE=$(conchula input --placeholder scope)
 conchula confirm "Commit?" && git commit -m "$TYPE($SCOPE): $(conchula write)"
-conchula format -t template '{{ Bold "done" }} in {{ printf "%.1fs" 1.25 }}'
+conchula format -t template "{--bold done} in $(printf %.1fs 1.25)"
 ```
 
 ### Sessions
@@ -108,7 +108,7 @@ shell, pager and editor.
 ## Behavior notes
 
 - `conchula --version` prints the release version; `version-check` compares against the compatibility version, 2.0.2, which stands for the set of commands and flags.
-- `format -t template` runs a port of Go's `text/template` without data, so field access on `.` yields `<no value>`; complex number constants are not supported.
+- `format -t template` replaces each `{…}` segment with its words in the style its `conchula style` flags give, quoted as in a shell: `{--foreground 212 --bold "all good"}`. `\{` and `\}` are literal braces; an unclosed or nested brace is an error. Variables, loops and `printf` stay with the shell.
 - `table` lets you pick a row; `--print` prints the table instead.
 - `format` also renders reStructuredText, man and mdoc pages and AsciiDoc in glamour's themes. It tells them from Markdown by content: roff requests with a `.TH` or `.Dd` make a man page; a `= Title` or attribute line at the start, or AsciiDoc block attributes, make AsciiDoc; directives, `..` comments, roles, `::` literal blocks or section underlines Markdown cannot write make reStructuredText. Anything else stays Markdown, and a Markdown heading or backtick fence keeps the weaker signals from switching. Links in reStructuredText and AsciiDoc show their text without the URL.
 - `pager` moves with Kakoune's normal-mode keys on a buffer that cannot change: `hjkl`, words, `f`/`t`, `g` and `G` goto, `x`, `%`, text objects (`alt+i`, `alt+a`, `[`, `]`), counts, multiple selections, `s`/`S`/`alt+k` and `/`, `?`, `n`, `alt+n`, `N`, `*` search in Kakoune's regex dialect. `y` copies the selections, without the breaks wrapping adds or the indent of code blocks, to the clipboard (`wl-copy`, `xclip`, `xsel` or `pbcopy`, else OSC 52). The view follows the main cursor; `ctrl+f`/`ctrl+b`, `ctrl+d`/`ctrl+u`, `ctrl+e`/`ctrl+y` and `v` scroll it. `:` takes `wrap`, `raw`, `code ‹mode›`, `help`, `quit` or a line number; `tab` completes and the footer lists what fits.

@@ -26,11 +26,12 @@ conchula format -- "# Changes" "- faster start" "- new pager"
 conchula format < README.md
 conchula format --type code --language ruby < tool.rb
 conchula format --type emoji "done :tada:"
-conchula format --type template '{{ Bold "done" }} in {{ printf "%.1fs" 1.25 }}'
+conchula format --type template "{--bold done} in $(printf %.1fs 1.25), {--foreground 212 \"all good\"}"
 ```
 
-The default type renders Markdown, and also reStructuredText, man pages and AsciiDoc. Templates get no data, only the
-functions. `CONCHULA_FORMAT_THEME` sets the theme.
+The default type renders Markdown, and also reStructuredText, man pages and AsciiDoc. A template styles each `{…}`
+segment with the `style` flags in it and keeps the rest as text; write `\{` for a literal brace.
+`CONCHULA_FORMAT_THEME` sets the theme.
 
 ## table --print
 
