@@ -138,6 +138,12 @@ describe Conchula::Widgets::Editor do
       Drive.lines(e).last.should contain "no matches found"
     end
 
+    it "keeps a long message apart from the position" do
+      e = editor("one", width: 30)
+      Drive.press(e, "/", "(", "[", "enter")
+      Drive.lines(e).last.should match(/… 1:1 ?$/)
+    end
+
     it "ignores keys without focus" do
       e = editor("one")
       e.blur

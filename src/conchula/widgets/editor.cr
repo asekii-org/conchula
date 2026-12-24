@@ -919,7 +919,7 @@ module Conchula::Widgets
 
     private def draw_status(io : IO) : Nil
       width = inner_width
-      right = "#{selections_label}#{main.cursor.line.to_i + 1}:#{cursor_column} "
+      right = " #{selections_label}#{main.cursor.line.to_i + 1}:#{cursor_column} "
       right = "" if Ansi.width(right) + 10 > width
       room = width - Ansi.width(right)
 
