@@ -295,6 +295,43 @@ describe Conchula::TUI::Panes do
     panes.focused.try(&.folded?).should be_false
   end
 
+  it "shows the titles of a stack on rows around the open pane" do
+    a, b, c = Fake.new("a"), Fake.new("b"), Fake.new("c")
+    stack = Conchula::TUI.stack(Conchula::TUI.pane("a", a), Conchula::TUI.pane("b", b), Conchula::TUI.pane("c", c),
+      titles: Conchula::TUI::Stack::Titles::Rows)
+    panes = Conchula::TUI::Panes.new(stack)
+    settle(panes, panes.update(Conchula::TUI::ResizeMsg.new(10, 6)))
+    lines = -> { Conchula::Ansi.strip(panes.view).lines.map(&.rstrip) }
+    lines.call.should eq(["▾ a", "a 10x3", "a", "a", "▸ b", "▸ c"])
+    panes.update(prefix)
+    settle(panes, panes.update(key("n")))
+    panes.focused.should eq(panes["b"])
+    lines.call.should eq(["▸ a", "▾ b", "b 10x3", "b", "b", "▸ c"])
+    settle(panes, panes.update(Conchula::TUI::MouseMsg.new(Conchula::TUI::MouseMsg::Button::Left, 2, 5)))
+    panes.focused.should eq(panes["c"])
+    settle(panes, panes.update(Conchula::TUI::MouseMsg.new(Conchula::TUI::MouseMsg::Button::Left, 2, 0)))
+    panes.focused.should eq(panes["a"])
+    settle(panes, panes.update(Conchula::TUI::ResizeMsg.new(10, 3)))
+    lines.call.first.should eq(" a  b  c")
+  end
+
+  it "fills its rectangle with folded and stacked panes however small it is" do
+    (1..9).each do |width|
+      (1..9).each do |height|
+        rows = Conchula::TUI.stack(Conchula::TUI.pane("a", Fake.new("a")), Conchula::TUI.pane("b", Fake.new("b")),
+          Conchula::TUI.pane("c", Fake.new("c")), titles: Conchula::TUI::Stack::Titles::Rows)
+        panes = Conchula::TUI::Panes.new(Conchula::TUI.column(rows, Conchula::TUI.pane("d", Fake.new("d"))))
+        settle(panes, panes.update(Conchula::TUI::ResizeMsg.new(width, height)))
+        2.times do |i|
+          settle(panes, panes.fold(panes["d"])) if i == 1
+          lines = panes.view.lines
+          lines.size.should eq(height)
+          lines.each { |l| Conchula::Ansi.width(l).should eq(width) }
+        end
+      end
+    end
+  end
+
   it "adds a pane beside another" do
     panes, a, _, _ = layout
     d = Fake.new("d")

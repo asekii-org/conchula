@@ -205,13 +205,25 @@ module Conchula::TUI
     end
   end
 
-  # Children sharing one rectangle, the `#active` one shown, under a tab bar when there are several.
+  # Children sharing one rectangle, the `#active` one shown, with the `#titles` of all when there are several.
   class Stack < Node
     getter children : Array(Node)
     property active = 0
-    property? tabs : Bool
+    # Where a stack shows the titles of its children.
+    enum Titles
+      # Side by side in one tab bar.
+      Tabs
 
-    def initialize(@children : Array(Node), size : Size = Size.fill, *, @tabs : Bool = true)
+      # Each on its own row, the active child open below its title. A stack too low for that shows tabs.
+      Rows
+
+      # Nowhere.
+      None
+    end
+
+    property titles : Titles
+
+    def initialize(@children : Array(Node), size : Size = Size.fill, *, @titles : Titles = Titles::Tabs)
       super(size)
       @children.each(&.parent = self)
     end
@@ -225,8 +237,31 @@ module Conchula::TUI
     end
 
     # :nodoc:
-    def bar? : Bool
-      @tabs && @children.size > 1
+    #
+    # The titles its rectangle has room for.
+    def shown_titles : Titles
+      return Titles::None if @children.size < 2
+      @titles.rows? && @rect.height <= @children.size ? Titles::Tabs : @titles
+    end
+
+    # :nodoc:
+    #
+    # The rectangle its children share, inside the titles.
+    def body : Rect
+      case shown_titles
+      in .tabs? then @rect.inset(1, 0, 0, 0)
+      in .rows? then @rect.inset(@active + 1, 0, @children.size - @active - 1, 0)
+      in .none? then @rect
+      end
+    end
+
+    # :nodoc:
+    #
+    # The child whose title row is at *y*.
+    def row_at(y : Int32) : Node?
+      inner = body
+      return if y >= inner.y && y < inner.bottom
+      @children[y < inner.y ? y - @rect.y : y - @rect.y - inner.height]?
     end
   end
 
@@ -259,8 +294,8 @@ module Conchula::TUI
   end
 
   # Returns a `Stack` of *nodes*.
-  def self.stack(*nodes : Node, size : Size = Size.fill, tabs : Bool = true) : Stack
-    Stack.new(nodes.to_a.map(&.as(Node)), size, tabs: tabs)
+  def self.stack(*nodes : Node, size : Size = Size.fill, titles : Stack::Titles = Stack::Titles::Tabs) : Stack
+    Stack.new(nodes.to_a.map(&.as(Node)), size, titles: titles)
   end
 
   # A message for, or from a command of, one pane of a `Panes`.
@@ -438,7 +473,7 @@ module Conchula::TUI
       end
       stack = over.parent.as?(Stack)
       unless stack
-        stack = Stack.new([] of Node, over.size, tabs: false)
+        stack = Stack.new([] of Node, over.size, titles: Stack::Titles::None)
         replace(over, stack)
         over.size = Size.fill
         stack.children << over
@@ -683,7 +718,9 @@ module Conchula::TUI
       return node if node.folded?
       case node
       when Stack
-        return tab_at(node, x) if node.bar? && y == node.rect.y
+        unless node.body.contains?(x, y)
+          return node.shown_titles.rows? ? node.row_at(y) : tab_at(node, x)
+        end
         titled(node.children[node.active]?, x, y)
       when Split
         node.children.each { |c| (n = titled(c, x, y)) && return n }
@@ -827,8 +864,7 @@ module Conchula::TUI
           offset += len + node.separator
         end
       when Stack
-        bar = node.bar? ? 1 : 0
-        inner = Rect.new(rect.x, rect.y + bar, rect.width, Math.max(0, rect.height - bar))
+        inner = node.body
         hidden = [] of Leaf
         node.children.each_with_index { |c, i| place(c, inner, i == node.active ? shown : hidden) }
       end
@@ -903,7 +939,11 @@ module Conchula::TUI
       else
         stack = node.as(Stack)
         body = stack.children[stack.active]?.try { |c| draw(c) } || Panes.fit("", r.width, r.height)
-        stack.bar? ? ([tab_bar(stack)] + body).first(r.height) : body
+        case stack.shown_titles
+        in .tabs? then ([tab_bar(stack)] + body).first(r.height)
+        in .rows? then title_rows(stack, 0..stack.active) + body + title_rows(stack, stack.active + 1..)
+        in .none? then body
+        end
       end
     end
 
@@ -1016,6 +1056,14 @@ module Conchula::TUI
         end
       end
       Panes.fit(text, stack.rect.width, 1).first
+    end
+
+    private def title_rows(stack : Stack, range : Range) : Array(String)
+      stack.children[range].map do |c|
+        open = c.same?(stack.children[stack.active])
+        text = open ? @active_tab_style.render("▾ #{c.title}") : @tab_style.render("▸ #{c.title}")
+        Panes.fit(text, stack.rect.width, 1).first
+      end
     end
 
     private def tab_label(node : Node) : String

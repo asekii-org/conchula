@@ -123,6 +123,13 @@ describe Session::Layout do
     node.as(Conchula::TUI::Stack).children[1].size.should eq(Conchula::TUI::Size.fill(2.0))
   end
 
+  it "reads where a stack shows its titles" do
+    titles = ->(text : String) { Session::Layout.parse(text).as(Conchula::TUI::Stack).titles }
+    titles.call("stack(a, b)").tabs?.should be_true
+    titles.call("stack(a, b, titles=tabs)").tabs?.should be_true
+    titles.call("stack(a, b, titles=rows)").rows?.should be_true
+  end
+
   it "defaults to a log pane" do
     leaf_names(Session::Layout.parse("")).should eq(%w(log))
   end
@@ -182,7 +189,8 @@ describe Session::Layout do
     "row(a, b, gap=99999999999)"   => "gap takes a number of cells up to 9999 at 15",
     "row(a, b, gap=)"              => "expected a value for gap at 15",
     "row(a, b, color=1)"           => "unknown option color, as row takes border, title, padding, gap at 11",
-    "stack(a, b, gap=1)"           => "unknown option gap, as stack takes no options at 13",
+    "stack(a, b, gap=1)"           => "unknown option gap, as stack takes titles at 13",
+    "stack(a, b, titles=x)"        => "titles takes tabs, rows at 20",
     "box(a, gap=1)"                => "unknown option gap, as box takes border, title, padding at 8",
     "box(a, b)"                    => "box holds a single pane or layout at 8",
     "box()"                        => "expected a pane name or row, column, stack, box at 5",
