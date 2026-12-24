@@ -1,5 +1,5 @@
 name: conchula
-version: 0.17.1
+version: 0.18.0
 
 description: |
   A tool for glamorous shell scripts, with prompts, styling, panes and sessions.

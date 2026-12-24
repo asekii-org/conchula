@@ -135,6 +135,7 @@ module Conchula::Commands
     #
     # Options follow the panes: `border=NAME`, `title="TEXT"` and `padding="TOP RIGHT BOTTOM LEFT"` on `box`, `row` and
     # `column`, and `gap=CELLS` on `row` and `column`, which replaces the divider line with blank cells.
+    # `titles=rows` on `stack` gives each title its own row instead of a tab.
     module Layout
       # Returns the layout *text* describes, with a `Slot` for each pane.
       #
@@ -158,7 +159,7 @@ module Conchula::Commands
         OPTIONS = {
           "row"    => %w(border title padding gap),
           "column" => %w(border title padding gap),
-          "stack"  => [] of String,
+          "stack"  => %w(titles),
           "box"    => %w(border title padding),
         }
 
@@ -199,6 +200,7 @@ module Conchula::Commands
           title_at = 0
           padding = {0, 0, 0, 0}
           gap = nil.as(Int32?)
+          titles = TUI::Stack::Titles::Tabs
           loop do
             skip
             start = @pos
@@ -221,6 +223,7 @@ module Conchula::Commands
               when "border"  then border = named_border(text, at)
               when "title"   then title, title_at = title_text(text, at), start
               when "padding" then padding = sides(text, at)
+              when "titles"  then titles = titles_named(text, at)
               when "gap"     then gap = cells(text) || raise error("gap takes a number of cells up to #{MAX_CELLS}", at)
               end
             end
@@ -229,7 +232,7 @@ module Conchula::Commands
             @pos += 1
           end
           expect(')')
-          return TUI::Stack.new(children) if name == "stack"
+          return TUI::Stack.new(children, titles: titles) if name == "stack"
           raise error("title needs a border", title_at) if border.none? && seen.includes?("title")
 
           axis = name == "column" ? TUI::Axis::Column : TUI::Axis::Row
@@ -241,8 +244,7 @@ module Conchula::Commands
         private def check_option(name : String, key : String, seen : Array(String), at : Int32) : Nil
           known = OPTIONS[name]
           unless known.includes?(key)
-            takes = known.empty? ? "no options" : known.join(", ")
-            raise error("unknown option #{key}, as #{name} takes #{takes}", at)
+            raise error("unknown option #{key}, as #{name} takes #{known.join(", ")}", at)
           end
           raise error("#{key} is given twice", at) if seen.includes?(key)
         end
@@ -260,6 +262,14 @@ module Conchula::Commands
           end
           raise error("expected a value for #{key}", start) if @pos == start
           @text[start...@pos]
+        end
+
+        private def titles_named(text : String, at : Int32) : TUI::Stack::Titles
+          case text
+          when "tabs" then TUI::Stack::Titles::Tabs
+          when "rows" then TUI::Stack::Titles::Rows
+          else             raise error("titles takes tabs, rows", at)
+          end
         end
 
         private def named_border(text : String, at : Int32) : Border

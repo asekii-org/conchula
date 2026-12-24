@@ -93,7 +93,10 @@ module Conchula::TUI
     def initialize(@size : Size)
     end
 
-    # Returns the name shown in a `Stack`'s tab bar.
+    # Whether the node is folded to its title row; only children of a column fold.
+    getter? folded = false
+
+    # Returns the name shown in a `Stack`'s tab bar and on the title row of a folded node.
     abstract def title : String
 
     # Yields each `Leaf` below the node, in order.
@@ -109,6 +112,10 @@ module Conchula::TUI
     # :nodoc:
     def parent=(@parent : Node?) : Nil
     end
+
+    # :nodoc:
+    def folded=(@folded : Bool) : Nil
+    end
   end
 
   # A pane: a named `Model` drawn in its own rectangle.
@@ -117,11 +124,14 @@ module Conchula::TUI
     getter model : Model
     # Whether `ctrl+space x` may close the pane.
     property? closable : Bool
+    # Whether the pane may be folded, alone or with the panes around it.
+    property? foldable : Bool
     getter? focused = false
     # :nodoc:
     property id = -1
 
-    def initialize(@name : String, @model : Model, size : Size = Size.fill, *, @closable : Bool = true)
+    def initialize(@name : String, @model : Model, size : Size = Size.fill, *, @closable : Bool = true,
+                   @foldable : Bool = true)
       super(size)
     end
 
@@ -184,7 +194,9 @@ module Conchula::TUI
       inside.inset(*@padding)
     end
 
+    # Returns the `#heading`, or the title of the first child when it is empty.
     def title : String
+      return @heading unless @heading.empty?
       @children.first?.try(&.title) || ""
     end
 
@@ -193,13 +205,25 @@ module Conchula::TUI
     end
   end
 
-  # Children sharing one rectangle, the `#active` one shown, under a tab bar when there are several.
+  # Children sharing one rectangle, the `#active` one shown, with the `#titles` of all when there are several.
   class Stack < Node
     getter children : Array(Node)
     property active = 0
-    property? tabs : Bool
+    # Where a stack shows the titles of its children.
+    enum Titles
+      # Side by side in one tab bar.
+      Tabs
 
-    def initialize(@children : Array(Node), size : Size = Size.fill, *, @tabs : Bool = true)
+      # Each on its own row, the active child open below its title. A stack too low for that shows tabs.
+      Rows
+
+      # Nowhere.
+      None
+    end
+
+    property titles : Titles
+
+    def initialize(@children : Array(Node), size : Size = Size.fill, *, @titles : Titles = Titles::Tabs)
       super(size)
       @children.each(&.parent = self)
     end
@@ -213,14 +237,38 @@ module Conchula::TUI
     end
 
     # :nodoc:
-    def bar? : Bool
-      @tabs && @children.size > 1
+    #
+    # The titles its rectangle has room for.
+    def shown_titles : Titles
+      return Titles::None if @children.size < 2
+      @titles.rows? && @rect.height <= @children.size ? Titles::Tabs : @titles
+    end
+
+    # :nodoc:
+    #
+    # The rectangle its children share, inside the titles.
+    def body : Rect
+      case shown_titles
+      in .tabs? then @rect.inset(1, 0, 0, 0)
+      in .rows? then @rect.inset(@active + 1, 0, @children.size - @active - 1, 0)
+      in .none? then @rect
+      end
+    end
+
+    # :nodoc:
+    #
+    # The child whose title row is at *y*.
+    def row_at(y : Int32) : Node?
+      inner = body
+      return if y >= inner.y && y < inner.bottom
+      @children[y < inner.y ? y - @rect.y : y - @rect.y - inner.height]?
     end
   end
 
   # Returns a `Leaf` showing *model* under *name*.
-  def self.pane(name : String, model : Model, size : Size = Size.fill, *, closable : Bool = true) : Leaf
-    Leaf.new(name, model, size, closable: closable)
+  def self.pane(name : String, model : Model, size : Size = Size.fill, *, closable : Bool = true,
+                foldable : Bool = true) : Leaf
+    Leaf.new(name, model, size, closable: closable, foldable: foldable)
   end
 
   # Returns a `Split` laying *nodes* out side by side, inside *frame* titled *heading*.
@@ -246,8 +294,8 @@ module Conchula::TUI
   end
 
   # Returns a `Stack` of *nodes*.
-  def self.stack(*nodes : Node, size : Size = Size.fill, tabs : Bool = true) : Stack
-    Stack.new(nodes.to_a.map(&.as(Node)), size, tabs: tabs)
+  def self.stack(*nodes : Node, size : Size = Size.fill, titles : Stack::Titles = Stack::Titles::Tabs) : Stack
+    Stack.new(nodes.to_a.map(&.as(Node)), size, titles: titles)
   end
 
   # A message for, or from a command of, one pane of a `Panes`.
@@ -269,12 +317,16 @@ module Conchula::TUI
   # h j k l, arrows   focus the pane in that direction
   # o tab / O         focus the next / previous pane
   # n p               show the next / previous tab of a stack
+  # f / F             fold the focused pane to its title row / unfold every pane
   # z                 zoom the focused pane to the whole screen and back
   # x                 close the focused pane
   # ctrl+space        send ctrl+space to the focused pane
   # ```
   class Panes < Model
     PREFIX = "ctrl+@"
+
+    # The room a folded node takes in its column.
+    private TITLE_ROW = Size.cells(1, min: 1, max: 1)
 
     enum Command
       Left
@@ -285,6 +337,8 @@ module Conchula::TUI
       Previous
       NextTab
       PreviousTab
+      Fold
+      UnfoldAll
       Zoom
       Close
       SendPrefix
@@ -294,7 +348,8 @@ module Conchula::TUI
       "h" => Command::Left, "left" => Command::Left, "j" => Command::Down, "down" => Command::Down,
       "k" => Command::Up, "up" => Command::Up, "l" => Command::Right, "right" => Command::Right,
       "o" => Command::Next, "tab" => Command::Next, "O" => Command::Previous, "shift+tab" => Command::Previous,
-      "n" => Command::NextTab, "p" => Command::PreviousTab, "z" => Command::Zoom, "x" => Command::Close,
+      "n" => Command::NextTab, "p" => Command::PreviousTab, "f" => Command::Fold, "F" => Command::UnfoldAll,
+      "z" => Command::Zoom, "x" => Command::Close,
       PREFIX => Command::SendPrefix,
     }
 
@@ -351,7 +406,7 @@ module Conchula::TUI
       self[name]? || raise KeyError.new("no pane #{name.inspect}")
     end
 
-    # Gives *leaf* the keys, showing the tab it is in, and returns the commands its resize needs.
+    # Gives *leaf* the keys, showing the tab it is in and unfolding it, and returns the commands its resize needs.
     def focus(leaf : Leaf) : Cmd?
       old = @focused
       return nil if old == leaf
@@ -363,6 +418,10 @@ module Conchula::TUI
       while parent = child.parent
         if parent.is_a?(Stack) && (i = parent.children.index(child)) && parent.active != i
           parent.active = i
+          revealed = true
+        end
+        if child.folded?
+          child.folded = false
           revealed = true
         end
         child = parent
@@ -414,7 +473,7 @@ module Conchula::TUI
       end
       stack = over.parent.as?(Stack)
       unless stack
-        stack = Stack.new([] of Node, over.size, tabs: false)
+        stack = Stack.new([] of Node, over.size, titles: Stack::Titles::None)
         replace(over, stack)
         over.size = Size.fill
         stack.children << over
@@ -455,6 +514,44 @@ module Conchula::TUI
       return nil if value == @zoomed || (value && @focused.nil?)
       @zoomed = value
       relayout
+    end
+
+    # Folds *leaf* to its title row and returns the commands the new layout needs.
+    #
+    # Panes fold in columns: a pane in a row, box or stack folds together with it. Nothing happens while zoomed, when
+    # a pane that would fold is not `Leaf#foldable?`, or when nothing else in the column is open. The focus moves
+    # out of the folded panes.
+    def fold(leaf : Leaf) : Cmd?
+      return nil if @zoomed
+      node, column = fold_target(leaf) || return nil
+      return nil if node.folded?
+      inside = [] of Leaf
+      node.collect(inside)
+      return nil unless inside.all?(&.foldable?)
+      at = column.children.index!(node)
+      open = (0...column.children.size).reject { |i| i == at || column.children[i].folded? }
+      return nil if open.empty?
+      node.folded = true
+      cmd = nil
+      if (focused = @focused) && inside.includes?(focused)
+        nearest = column.children[open.min_by { |i| (i - at).abs }]
+        cmd = first_shown(nearest).try { |l| focus(l) }
+      end
+      TUI.batch(cmd, relayout)
+    end
+
+    # Unfolds every pane and returns the commands the new layout needs.
+    def unfold_all : Cmd?
+      changed = false
+      @leaves.each_value do |l|
+        node = l.as(Node?)
+        while node
+          changed ||= node.folded?
+          node.folded = false
+          node = node.parent
+        end
+      end
+      changed ? relayout : nil
     end
 
     def init : Cmd?
@@ -525,6 +622,10 @@ module Conchula::TUI
         focus(list[(i + (command.next? ? 1 : -1)) % list.size])
       in .next_tab?, .previous_tab?
         flip(focused, command.next_tab? ? 1 : -1)
+      in .fold?
+        fold(focused)
+      in .unfold_all?
+        unfold_all
       in .zoom?
         self.zoomed = !@zoomed
       in .close?
@@ -571,6 +672,16 @@ module Conchula::TUI
       nil
     end
 
+    # Returns the nearest node around *leaf* with siblings in a column, and that column.
+    private def fold_target(leaf : Leaf) : {Node, Split}?
+      node = leaf.as(Node)
+      while parent = node.parent
+        return {node, parent} if parent.is_a?(Split) && parent.axis.column? && parent.children.size > 1
+        node = parent
+      end
+      nil
+    end
+
     private def mouse(msg : MouseMsg) : Cmd?
       if leaf = @capture
         @capture = nil if msg.release?
@@ -578,7 +689,7 @@ module Conchula::TUI
       end
       leaf = @visible.find(&.rect.contains?(msg.x, msg.y))
       unless leaf
-        return tab_click(msg) if !msg.release? && !msg.motion? && !msg.wheel?
+        return title_click(msg) if !msg.release? && !msg.motion? && !msg.wheel?
         return nil
       end
       return nil if msg.motion?
@@ -595,30 +706,33 @@ module Conchula::TUI
       msg.at(msg.x - leaf.rect.x, msg.y - leaf.rect.y)
     end
 
-    # Switches to the tab clicked in a stack's tab bar.
-    private def tab_click(msg : MouseMsg) : Cmd?
+    # Shows the pane whose tab or title row was clicked.
+    private def title_click(msg : MouseMsg) : Cmd?
       return nil if @zoomed
-      stack = find_stack(@root, msg.x, msg.y) || return nil
-      x = stack.rect.x
-      stack.children.each_with_index do |child, i|
-        w = tab_label(child).size
-        if msg.x < x + w
-          shown = first_shown(child) || return nil
-          return focus(shown)
-        end
-        x += w
-      end
-      nil
+      titled(@root, msg.x, msg.y).try { |n| first_shown(n) }.try { |l| focus(l) }
     end
 
-    private def find_stack(node : Node?, x : Int32, y : Int32) : Stack?
+    # Returns the node whose title is on screen at *x*, *y*.
+    private def titled(node : Node?, x : Int32, y : Int32) : Node?
+      return nil unless node && node.rect.contains?(x, y)
+      return node if node.folded?
       case node
       when Stack
-        return node if node.bar? && y == node.rect.y && node.rect.contains?(x, y)
-        find_stack(node.children[node.active]?, x, y)
+        unless node.body.contains?(x, y)
+          return node.shown_titles.rows? ? node.row_at(y) : tab_at(node, x)
+        end
+        titled(node.children[node.active]?, x, y)
       when Split
-        node.children.each { |c| (s = find_stack(c, x, y)) && return s }
+        node.children.each { |c| (n = titled(c, x, y)) && return n }
         nil
+      end
+    end
+
+    private def tab_at(stack : Stack, x : Int32) : Node?
+      right = stack.rect.x
+      stack.children.find do |child|
+        right += Ansi.width(tab_label(child))
+        x < right
       end
     end
 
@@ -678,6 +792,8 @@ module Conchula::TUI
         if parent.is_a?(Stack)
           parent.active -= 1 if parent.active > i || parent.active >= parent.children.size
           parent.active = 0 if parent.active < 0
+        elsif !parent.children.empty? && parent.children.all?(&.folded?)
+          parent.children[Math.min(i, parent.children.size - 1)].folded = false
         end
         detach(parent) if parent.children.empty?
       end
@@ -685,6 +801,7 @@ module Conchula::TUI
 
     private def replace(old : Node, node : Node) : Nil
       parent = old.parent
+      old.folded = false
       node.parent = parent
       case parent
       when Nil          then @root = node
@@ -696,7 +813,11 @@ module Conchula::TUI
       case node
       when Leaf  then node
       when Stack then node.children[node.active]?.try { |c| first_shown(c) }
-      when Split then node.children.each { |c| (l = first_shown(c)) && return l }; nil
+      when Split
+        {false, true}.each do |folded|
+          node.children.each { |c| c.folded? == folded && (l = first_shown(c)) && return l }
+        end
+        nil
       end
     end
 
@@ -711,7 +832,8 @@ module Conchula::TUI
       end
       cmds = [] of Cmd?
       @leaves.each_value do |l|
-        next if l.rect.empty?
+        # A folded pane keeps its size, so that its program sees no change.
+        next if l.rect.empty? || l.folded?
         size = {l.rect.width, l.rect.height}
         next if @sizes[l.id]? == size
         @sizes[l.id] = size
@@ -721,6 +843,11 @@ module Conchula::TUI
     end
 
     private def place(node : Node, rect : Rect, shown : Array(Leaf)) : Nil
+      if node.folded?
+        node.each_leaf(&.rect = Rect.new(rect.x, rect.y, 0, 0))
+        node.rect = rect
+        return
+      end
       node.rect = rect
       case node
       when Leaf
@@ -728,7 +855,7 @@ module Conchula::TUI
       when Split
         rect = node.content
         row = node.axis.row?
-        lengths = Panes.lengths(node.children.map(&.size), row ? rect.width : rect.height, node.separator)
+        lengths = Panes.lengths(node.children.map { |c| c.folded? ? TITLE_ROW : c.size }, row ? rect.width : rect.height, node.separator)
         offset = 0
         node.children.each_with_index do |child, i|
           len = lengths[i]
@@ -737,8 +864,7 @@ module Conchula::TUI
           offset += len + node.separator
         end
       when Stack
-        bar = node.bar? ? 1 : 0
-        inner = Rect.new(rect.x, rect.y + bar, rect.width, Math.max(0, rect.height - bar))
+        inner = node.body
         hidden = [] of Leaf
         node.children.each_with_index { |c, i| place(c, inner, i == node.active ? shown : hidden) }
       end
@@ -804,6 +930,7 @@ module Conchula::TUI
 
     private def draw(node : Node) : Array(String)
       r = node.rect
+      return Panes.fit(@tab_style.render("▸ #{node.title}"), r.width, r.height) if node.folded?
       case node
       when Leaf
         Panes.fit(node.model.view, r.width, r.height)
@@ -812,7 +939,11 @@ module Conchula::TUI
       else
         stack = node.as(Stack)
         body = stack.children[stack.active]?.try { |c| draw(c) } || Panes.fit("", r.width, r.height)
-        stack.bar? ? ([tab_bar(stack)] + body).first(r.height) : body
+        case stack.shown_titles
+        in .tabs? then ([tab_bar(stack)] + body).first(r.height)
+        in .rows? then title_rows(stack, 0..stack.active) + body + title_rows(stack, stack.active + 1..)
+        in .none? then body
+        end
       end
     end
 
@@ -925,6 +1056,14 @@ module Conchula::TUI
         end
       end
       Panes.fit(text, stack.rect.width, 1).first
+    end
+
+    private def title_rows(stack : Stack, range : Range) : Array(String)
+      stack.children[range].map do |c|
+        open = c.same?(stack.children[stack.active])
+        text = open ? @active_tab_style.render("▾ #{c.title}") : @tab_style.render("▸ #{c.title}")
+        Panes.fit(text, stack.rect.width, 1).first
+      end
     end
 
     private def tab_label(node : Node) : String

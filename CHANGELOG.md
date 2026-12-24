@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.18.0] - 2026-12-24
+
+### Breaking
+
+- fold panes and stack them under title rows
+
 ## [0.17.1] - 2026-12-24
 
 ### Fixed
