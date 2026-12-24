@@ -119,7 +119,7 @@ module Conchula::Widgets
       new("", keymap: keymap)
     end
 
-    # Returns an editor of the file at *path*. Raises when it cannot be read.
+    # Returns an editor of the file at *path*, empty when there is no such file yet. Raises when it cannot be read.
     def self.open(path : String | Path, *, keymap : Keymap = Keymap.modal) : self
       editor = Calamus::Editor.new
       new(editor.open_view(editor.buffers.open(path.to_s)), keymap: keymap)
