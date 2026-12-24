@@ -99,6 +99,11 @@ gum session stop
 [`examples/`](examples/) holds small scripts for each command and for sessions, in bash and fish. `make examples` lets you pick
 some from a list and runs them with the gum you just built.
 
+### Guides
+
+[`guides/`](guides/README.md) explains gum by topic: first steps, scripting, prompts, output, styling, sessions, and the
+shell and pager.
+
 ## Differences from gum
 
 - `gum --version` prints the port's version; `version-check` compares against gum 2.0.2, the version the port follows.

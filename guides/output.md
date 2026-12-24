@@ -1,0 +1,85 @@
+# Output
+
+## style
+
+```sh
+gum style --bold --foreground 212 "Release 1.4"
+gum style --border rounded --padding "0 2" --margin 1 --align center --width 40 "Release 1.4" "ready"
+```
+
+Colors are numbers from the 256-color palette or hex values like `"#ff5f87"`.
+
+## join
+
+Puts blocks of text next to or below each other. Quote the variables to keep their lines:
+
+```bash
+left=$(gum style --border rounded --padding "1 2" "one")
+right=$(gum style --border rounded "two")
+gum join --horizontal --align bottom "$left" "$right"
+```
+
+## format
+
+```sh
+gum format -- "# Changes" "- faster start" "- new pager"
+gum format < README.md
+gum format --type code --language ruby < tool.rb
+gum format --type emoji "done :tada:"
+gum format --type template '{{ Bold "done" }} in {{ printf "%.1fs" 1.25 }}'
+```
+
+The default type renders Markdown, and also reStructuredText, man pages and AsciiDoc. Templates get no data, only the
+functions. `GUM_FORMAT_THEME` sets the theme.
+
+## table --print
+
+```sh
+gum table --print --border rounded < servers.csv
+```
+
+Draws the table and exits, without asking for a row.
+
+## log
+
+```sh
+gum log --level info "Starting"
+gum log --time kitchen --level warn "Disk almost full"
+gum log --structured --level error "upload failed" host backup.local code 503
+```
+
+The last one prints `ERROR upload failed host=backup.local code=503`.
+
+- `--structured` turns the words after the message into key and value pairs. Without it they are part of the message,
+  also with `--formatter json`.
+- `--format` takes a `printf` pattern as message. Arguments are text, so use `%s`: `gum log --format "%s files" 3`.
+- `--min-level warn` or `GUM_LOG_LEVEL=warn` drops lower levels. `--file run.log` writes to a file.
+
+## spin
+
+```sh
+gum spin --title "Building" -- make
+```
+
+The command's output is hidden unless a flag asks for it:
+
+| Flag | Shows |
+| --- | --- |
+| `--show-output` | stdout and stderr |
+| `--show-stdout`, `--show-stderr` | one of them |
+| `--show-error` | the output, only when the command fails |
+
+`spin` exits with the command's status, so a failure can be handled:
+
+```bash
+if ! gum spin --title "Testing" --show-error -- make test; then
+    gum log --level error "tests failed"
+    exit 1
+fi
+```
+
+It runs a program, not shell code. For pipes and `&&`, use `sh -c`:
+
+```sh
+gum spin --title "Packing" -- sh -c 'tar c src | gzip > src.tar.gz'
+```
