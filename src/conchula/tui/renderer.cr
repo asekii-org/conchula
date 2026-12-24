@@ -11,6 +11,12 @@ module Conchula::TUI
     CLEAR_BELOW = "\e[J"
     CURSOR_HOME = "\e[H"
     CURSOR_ASK  = "\e[6n"
+    # The kitty keyboard protocol, with keys that tell esc, alt and ctrl apart and with the shifted character.
+    KITTY_ON  = "\e[>5u"
+    KITTY_OFF = "\e[<u"
+    # xterm's modifyOtherKeys, for terminals without the kitty protocol.
+    MODIFY_ON  = "\e[>4;1m"
+    MODIFY_OFF = "\e[>4m"
 
     @lines = [] of String
     @last_frame : String? = nil
@@ -23,14 +29,30 @@ module Conchula::TUI
     # How far the cursor was below the frame's first line when its position was asked for.
     @asked : Int32? = nil
 
-    def initialize(@io : IO::FileDescriptor, *, @alt_screen : Bool = false)
+    def initialize(@io : IO::FileDescriptor, *, @alt_screen : Bool = false, term : String? = ENV["TERM"]?)
       @profile = Ansi::Profile.detect(@io, ENV.to_h)
+      @keys_on, @keys_off = Renderer.keyboard(term)
     end
 
-    # Hides the cursor and turns on bracketed paste (and the alternate screen when asked).
+    # Returns the sequences that turn the better key reports on and off for the terminal named *term*.
+    #
+    # Terminals that do not know them ignore the kitty ones. modifyOtherKeys goes only to terminals that take
+    # xterm's sequences, since others read it as underlined bold.
+    # :nodoc:
+    def self.keyboard(term : String?) : {String, String}
+      return {"", ""} if term.nil? || term.in?("dumb", "linux") || term.starts_with?("vt")
+      if term.starts_with?("xterm") || term.starts_with?("tmux") || term.starts_with?("screen") ||
+         term.starts_with?("foot")
+        {KITTY_ON + MODIFY_ON, MODIFY_OFF + KITTY_OFF}
+      else
+        {KITTY_ON, KITTY_OFF}
+      end
+    end
+
+    # Hides the cursor and turns on bracketed paste, the better key reports (and the alternate screen when asked).
     def start : Nil
       @io << ALT_SCREEN << CURSOR_HOME if @alt_screen
-      @io << HIDE_CURSOR << PASTE_ON
+      @io << HIDE_CURSOR << PASTE_ON << @keys_on
       @io.flush
     end
 
@@ -68,6 +90,8 @@ module Conchula::TUI
 
     # Draws the last frame *view*, restores the cursor and leaves the cursor below the output.
     def stop(view : String) : Nil
+      # kitty keeps the key flags of each screen apart, so they go off on the screen they went on.
+      @io << @keys_off
       if @alt_screen
         @io << MAIN_SCREEN
       else

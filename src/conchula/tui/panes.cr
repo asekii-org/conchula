@@ -333,7 +333,7 @@ module Conchula::TUI
   # ctrl+space        send ctrl+space to the focused pane
   # ```
   class Panes < Model
-    PREFIX = "ctrl+@"
+    PREFIX = "ctrl+space"
 
     # The room a folded node takes in its column.
     private TITLE_ROW = Size.cells(1, min: 1, max: 1)

@@ -158,6 +158,24 @@ describe Shell::Model do
     content(model).should contain("cd: /no/such/dir: no such directory")
   end
 
+  it "deletes a word with ctrl+w and wraps with alt+shift+w" do
+    model = shell_model
+    type(model, "echo one two")
+    Drive.press(model, "ctrl+w")
+    model.area.value.should eq("echo one ")
+    wrapped = model.area.soft_wrap?
+    Drive.press(model, "alt+shift+w")
+    model.area.soft_wrap?.should eq(!wrapped)
+  end
+
+  it "adds a line with shift+enter" do
+    model = shell_model
+    type(model, "a")
+    Drive.press(model, "shift+enter")
+    type(model, "b")
+    model.area.value.should eq("a\nb")
+  end
+
   it "browses the history with up and down" do
     model = shell_model
     run_line(model, "export A=1")

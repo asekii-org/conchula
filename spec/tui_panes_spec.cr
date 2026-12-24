@@ -45,7 +45,7 @@ private def key(name : String, ctrl = false) : Conchula::TUI::KeyMsg
 end
 
 private def prefix : Conchula::TUI::KeyMsg
-  key("@", ctrl: true)
+  key("space", ctrl: true)
 end
 
 # Runs *cmd* and feeds what it answers back, as `Program` would, without its fibers.
@@ -144,7 +144,7 @@ describe Conchula::TUI::Panes do
     panes.focused.try(&.name).should eq("a")
     panes.update(prefix)
     panes.update(prefix)
-    a.keys.last.should eq("ctrl+@")
+    a.keys.last.should eq("ctrl+space")
   end
 
   it "routes a click to the pane under it in its own cells and keeps a drag there" do

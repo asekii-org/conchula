@@ -13,8 +13,8 @@ module Conchula::Widgets
     CHARACTER_BACKWARD        = Binding.new(%w(left ctrl+b))
     WORD_FORWARD              = Binding.new(%w(alt+right ctrl+right alt+f))
     WORD_BACKWARD             = Binding.new(%w(alt+left ctrl+left alt+b))
-    DELETE_WORD_BACKWARD      = Binding.new(%w(alt+backspace ctrl+w))
-    DELETE_WORD_FORWARD       = Binding.new(%w(alt+delete alt+d))
+    DELETE_WORD_BACKWARD      = Binding.new(%w(alt+backspace ctrl+backspace ctrl+w))
+    DELETE_WORD_FORWARD       = Binding.new(%w(alt+delete ctrl+delete alt+d))
     DELETE_AFTER_CURSOR       = Binding.new(%w(ctrl+k))
     DELETE_BEFORE_CURSOR      = Binding.new(%w(ctrl+u))
     DELETE_CHARACTER_BACKWARD = Binding.new(%w(backspace ctrl+h))
@@ -113,19 +113,20 @@ module Conchula::Widgets
         case msg
         when DELETE_WORD_BACKWARD then delete_word_backward
         when DELETE_CHARACTER_BACKWARD
-          if @value.size > 0
-            @value.delete_at(Math.max(0, @pos - 1)) if @pos > 0
-            self.pos = @pos - 1 if @pos > 0
+          if @pos > 0
+            from = Clusters.before(@value, @pos)
+            @value = @value[0, from] + @value[@pos..]
+            self.pos = from
           end
         when WORD_BACKWARD then word_backward
         when CHARACTER_BACKWARD
-          self.pos = @pos - 1 if @pos > 0
+          self.pos = Clusters.before(@value, @pos) if @pos > 0
         when WORD_FORWARD then word_forward
         when CHARACTER_FORWARD
-          self.pos = @pos + 1 if @pos < @value.size
+          self.pos = Clusters.after(@value, @pos) if @pos < @value.size
         when LINE_START then self.pos = 0
         when DELETE_CHARACTER_FORWARD
-          @value.delete_at(@pos) if @value.size > 0 && @pos < @value.size
+          @value = @value[0, @pos] + @value[Clusters.after(@value, @pos)..] if @pos < @value.size
         when LINE_END             then self.pos = @value.size
         when DELETE_AFTER_CURSOR  then delete_after_cursor
         when DELETE_BEFORE_CURSOR then delete_before_cursor
@@ -133,7 +134,7 @@ module Conchula::Widgets
         when DELETE_WORD_FORWARD  then delete_word_forward
         when SUGGESTION_KEYS
         else
-          insert(msg.key.text) unless msg.key.ctrl? || msg.key.alt?
+          insert(msg.key.text) unless msg.key.ctrl? || msg.key.alt? || msg.key.super?
         end
       when TUI::PasteMsg then insert(msg.text)
       when ClipboardMsg  then insert(msg.text)
@@ -202,10 +203,11 @@ module Conchula::Widgets
       chars = [] of Char
       text.each_char do |c|
         case c
-        when Char::REPLACEMENT then next
-        when '\r', '\n', '\t'  then chars << ' '
-        when .control?         then next
-        else                        chars << c
+        when Char::REPLACEMENT  then next
+        when '\r', '\n', '\t'   then chars << ' '
+        when '\u200C', '\u200D' then chars << c
+        when .control?          then next
+        else                         chars << c
         end
       end
       chars

@@ -12,7 +12,8 @@ conchula shell --shell bash --fold none --history -
 | Key at the prompt | Action |
 | --- | --- |
 | enter | run, or start a new line while the command is unfinished |
-| alt+enter, ctrl+j | new line |
+| shift+enter, alt+enter, ctrl+j | new line |
+| alt+shift+w | wrap lines |
 | tab | complete |
 | up, down | history |
 | ctrl+r | search history |
