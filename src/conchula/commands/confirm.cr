@@ -19,7 +19,7 @@ module Conchula::Commands
         padding: CLI.spacing(v.string("padding")),
       )
       begin
-        TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse")).run
+        TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse"), hover: true).run
       rescue TimedOut
       end
 
@@ -37,13 +37,15 @@ module Conchula::Commands
       getter? confirmation : Bool
 
       @quitting = false
-      @clicks = TUI::ClickTracker.new
 
       def initialize(*, @prompt : String, @affirmative : String, @negative : String, default : Bool,
-                     @show_help : Bool, @prompt_style : Style, @selected_style : Style,
-                     @unselected_style : Style, padding : {Int32, Int32, Int32, Int32})
+                     @show_help : Bool, @prompt_style : Style, selected_style : Style,
+                     unselected_style : Style, padding : {Int32, Int32, Int32, Int32})
         @frame = Frame.new(padding)
         @confirmation = default
+        texts = @negative.empty? ? [@affirmative] : [@affirmative, @negative]
+        @buttons = Widgets::ButtonRow.new(texts, Widgets::Button::Styles.new(normal: unselected_style, focused: selected_style))
+        @buttons.focus = choice
         @abort = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "cancel")
         @quit = Widgets::Binding.new(%w(esc), "esc", "quit")
         @no = Widgets::Binding.new(%w(n N q), "n", @negative)
@@ -56,8 +58,7 @@ module Conchula::Commands
       def update(msg : TUI::Msg) : TUI::Cmd?
         case msg
         when TUI::MouseMsg
-          button = button_at(msg.x, msg.y)
-          return nil unless @clicks.click?(msg, button)
+          return nil unless button = @buttons.update(msg.at(msg.x - @frame.left, msg.y - buttons_top))
           @confirmation = button == 0
           @quitting = true
           return TUI::QUIT
@@ -70,6 +71,7 @@ module Conchula::Commands
           return TUI::QUIT
         when @toggle
           @confirmation = !@confirmation unless @negative.empty?
+          @buttons.focus = choice
         when @submit
           @quitting = true
           return TUI::QUIT
@@ -83,7 +85,7 @@ module Conchula::Commands
 
       def view : String
         return "" if @quitting
-        parts = [prompt_block, Conchula.join_horizontal(Pos::LEFT, buttons.map { |style, text| style.render(text) })]
+        parts = [prompt_block, @buttons.view]
         @frame.render(parts, (@help.short_view([@toggle, @submit, @yes, @no]) if @show_help))
       end
 
@@ -91,27 +93,14 @@ module Conchula::Commands
         @prompt_style.render(@prompt) + "\n"
       end
 
-      # The affirmative button, then the negative one unless its text is empty.
-      private def buttons : Array({Style, String})
-        on, off = @selected_style, @unselected_style
-        on, off = off, on unless @confirmation
-        buttons = [{on, @affirmative}]
-        buttons << {off, @negative} unless @negative.empty?
-        buttons
+      # The index of the button that stands for the answer, or nil when there is no such button.
+      private def choice : Int32?
+        return 0 if @confirmation
+        @negative.empty? ? nil : 1
       end
 
-      # The margins around a button aren't part of it.
-      private def button_at(x : Int32, y : Int32) : Int32?
-        top = @frame.top + Style.lines(prompt_block)[0].size
-        left = @frame.left
-        buttons.each_with_index do |(style, text), i|
-          lines, width = Style.lines(style.render(text))
-          rows = (top + style.margin_top)...(top + lines.size - style.margin_bottom)
-          cols = (left + style.margin_left)...(left + width - style.margin_right)
-          return i if rows.includes?(y) && cols.includes?(x)
-          left += width
-        end
-        nil
+      private def buttons_top : Int32
+        @frame.top + Style.lines(prompt_block)[0].size
       end
     end
   end

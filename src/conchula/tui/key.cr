@@ -347,13 +347,13 @@ module Conchula::TUI
       j - i + 1
     end
 
-    # Decodes an SGR mouse report, `ESC [ < code ; x ; y M` (`m` on release), or returns nil for motion without a
-    # button held.
+    # Decodes an SGR mouse report, `ESC [ < code ; x ; y M` (`m` on release), or returns nil for one that makes no
+    # sense. `MouseMsg::Button::None` moves are only sent to programs that track the hovering pointer.
     private def mouse(params : String, release : Bool) : MouseMsg?
       code, x, y = params[1..].split(';').map(&.to_i?)
       return nil unless code && x && y
       motion = code & 32 != 0
-      return nil if motion && (code & 64 != 0 || code & 3 == 3)
+      return nil if motion && code & 64 != 0
       button = if code & 64 != 0
                  {MouseMsg::Button::WheelUp, MouseMsg::Button::WheelDown,
                   MouseMsg::Button::WheelLeft, MouseMsg::Button::WheelRight}[code & 3]

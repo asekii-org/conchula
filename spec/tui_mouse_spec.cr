@@ -17,10 +17,12 @@ describe "Conchula::TUI mouse input" do
     feed("\e[<0;1;1m").first.as(Conchula::TUI::MouseMsg).release?.should be_true
   end
 
-  it "decodes drags and skips moves without a button" do
+  it "decodes moves with and without a button" do
     m = feed("\e[<32;5;5M").first.as(Conchula::TUI::MouseMsg)
     {m.button.left?, m.motion?, m.x, m.y}.should eq({true, true, 4, 4})
-    feed("\e[<35;5;5M").should be_empty
+    m = feed("\e[<35;5;5M").first.as(Conchula::TUI::MouseMsg)
+    {m.button.none?, m.motion?, m.x, m.y}.should eq({true, true, 4, 4})
+    feed("\e[<96;5;5M").should be_empty
   end
 
   it "reads a cursor report only while one is expected" do
