@@ -1,4 +1,4 @@
-# Shell and pager
+# Shell, pager and editor
 
 ## conchula shell
 
@@ -67,3 +67,32 @@ are.
 
 A drag selects in the pager; hold shift to select with the terminal instead. `--show-line-numbers` numbers the lines
 and `--code-blocks wrap|cut|scroll|box` sets how long code lines are shown.
+
+## conchula edit
+
+```sh
+conchula edit notes.md
+conchula edit --no-soft-wrap src/main.cr
+```
+
+A file that does not exist is created by the first save. The editor starts in normal mode, where keys move, select and
+change text as in Kakoune; `i` starts typing and esc stops it.
+
+| Key | Action |
+| --- | --- |
+| `h` `j` `k` `l`, `w`, `x` | move, select a word, select a line |
+| `i`, `a`, `o` | type before, after, on a new line below |
+| `d`, `c` | delete, change |
+| `y`, `p` | copy, paste |
+| `u`, `U` | undo, redo |
+| `/`, `n` | search, next match |
+| ctrl+s | save |
+| ctrl+q, ctrl+c | quit, abort |
+| f1 | list every key |
+
+Leaving with unsaved changes asks first: `s` saves, `d` discards and esc goes back. When another program changed the
+file, saving asks too: `o` overwrites it and `r` takes the text on disk.
+A second ctrl+c leaves without saving.
+
+`--no-show-line-numbers`, `--no-soft-wrap` and `--no-show-help` turn those parts off, and `CONCHULA_EDIT_*` variables
+set the defaults.
