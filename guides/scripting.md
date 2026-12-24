@@ -73,7 +73,7 @@ version from `conchula --version`.
 
 ## Without a terminal
 
-Prompts need a terminal. In a script that also runs in CI, ask only when there is one:
+Prompts need a terminal; without one and without `--timeout` they fail with exit status 1. In a script that also runs in CI, ask only when there is one:
 
 ```bash
 if [ -t 2 ]; then

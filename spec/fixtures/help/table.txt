@@ -23,7 +23,7 @@ Flags:
                                ($CONCHULA_TABLE_FIELDS_PER_RECORD)
   -r, --return-column=0        Which column number should be returned instead of
                                whole row as string. Default=0 returns whole Row
-      --timeout=0s             Timeout until choose returns selected element
+      --timeout=0s             Timeout until table returns selected row
                                ($CONCHULA_TABLE_TIMEOUT)
       --mouse                  Pick a row with a click and scroll with the wheel
                                ($CONCHULA_TABLE_MOUSE)

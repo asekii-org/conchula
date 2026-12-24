@@ -11,7 +11,7 @@ module Conchula::Commands
       current = UPSTREAM_VERSION
       version = Semver::Version.parse?(current) || raise Error.new("could not parse version #{current}: invalid semantic version")
       unless constraint.check(version)
-        raise Error.new(%(gum version #{current.inspect} is not within given range #{raw.inspect}))
+        raise Error.new(%(version #{current.inspect} is not within given range #{raw.inspect}))
       end
     end
   end

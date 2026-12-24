@@ -2,11 +2,14 @@ module Conchula
   # Terminal queries and modes on file descriptors.
   module Term
     lib LibTerm
-      TIOCGWINSZ = 0x5413_u64
       {% if flag?(:darwin) %}
-        FIONREAD = 0x4004667f_u64
+        TIOCGWINSZ = 0x40087468_u64
+        FIONREAD   = 0x4004667f_u64
+        O_NOCTTY   =        0x20000
       {% else %}
-        FIONREAD = 0x541b_u64
+        TIOCGWINSZ = 0x5413_u64
+        FIONREAD   = 0x541b_u64
+        O_NOCTTY   =      0o400
       {% end %}
 
       struct Winsize
@@ -52,7 +55,7 @@ module Conchula
 
     # Returns the controlling terminal opened non-blocking for reading keys, or nil when there is none.
     def self.open_input : IO::FileDescriptor?
-      fd = LibC.open("/dev/tty", LibC::O_RDWR | 0o400 | LibC::O_CLOEXEC | LibC::O_NONBLOCK)
+      fd = LibC.open("/dev/tty", LibC::O_RDWR | LibTerm::O_NOCTTY | LibC::O_CLOEXEC | LibC::O_NONBLOCK)
       return nil if fd < 0
       IO::FileDescriptor.new(fd)
     end

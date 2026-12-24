@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.17.1] - 2026-12-24
+
+### Fixed
+
+- fail prompts that have no terminal instead of hanging
+
 ## [0.17.0] - 2026-12-24
 
 ### Breaking

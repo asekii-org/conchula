@@ -7,7 +7,8 @@ module Conchula::Commands
       size = Term.size(STDERR) || {80, 24}
       model = Widgets::Terminal.new(argv, size[0], size[1], history: Math.max(v.int("scrollback"), 0))
       begin
-        TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: true, mouse: true, drag: true).run
+        TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: true, mouse: true, drag: true,
+          self_ending: true).run
       ensure
         model.close
       end
