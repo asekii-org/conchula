@@ -26,9 +26,16 @@ module Conchula::TUI
     def center_y : Int32
       y + height // 2
     end
+
+    # :nodoc:
+    def inset(top : Int32, right : Int32, bottom : Int32, left : Int32) : Rect
+      Rect.new(x + left, y + top, Math.max(0, width - left - right), Math.max(0, height - top - bottom))
+    end
   end
 
   # The share of a `Split` a node takes: a number of cells, a ratio of the room, or a weighted part of what is left.
+  #
+  # Each kind takes a *min* and *max* number of cells; the larger *min* wins when they conflict.
   struct Size
     enum Kind
       Cells
@@ -38,23 +45,33 @@ module Conchula::TUI
 
     getter kind : Kind
     getter value : Float64
+    getter min : Int32
+    getter max : Int32?
 
-    def initialize(@kind : Kind, @value : Float64)
+    def initialize(@kind : Kind, @value : Float64, *, @min : Int32 = 0, @max : Int32? = nil)
     end
 
     # Returns a size of *n* cells.
-    def self.cells(n : Int32) : Size
-      new(Kind::Cells, n.to_f)
+    def self.cells(n : Int32, *, min : Int32 = 0, max : Int32? = nil) : Size
+      new(Kind::Cells, n.to_f, min: min, max: max)
     end
 
     # Returns a size of *share* (0 to 1) of the room.
-    def self.ratio(share : Float64) : Size
-      new(Kind::Ratio, share)
+    def self.ratio(share : Float64, *, min : Int32 = 0, max : Int32? = nil) : Size
+      new(Kind::Ratio, share, min: min, max: max)
     end
 
     # Returns a size taking *weight* parts of the room the other sizes leave.
-    def self.fill(weight : Float64 = 1.0) : Size
-      new(Kind::Fill, weight)
+    def self.fill(weight : Float64 = 1.0, *, min : Int32 = 0, max : Int32? = nil) : Size
+      new(Kind::Fill, weight, min: min, max: max)
+    end
+
+    # :nodoc:
+    def limit(length : Int32) : Int32
+      if m = @max
+        length = Math.min(length, m)
+      end
+      Math.max(length, @min)
     end
   end
 
@@ -123,7 +140,7 @@ module Conchula::TUI
     end
   end
 
-  # Children laid out along an `Axis`, with a one-cell divider between each two, optionally inside a box.
+  # Children laid out along an `Axis`, with a divider line or a `#gap` between each two, optionally inside a box.
   class Split < Node
     getter axis : Axis
     getter children : Array(Node)
@@ -135,14 +152,36 @@ module Conchula::TUI
     property caption : String = ""
     # The style of the `#frame` and dividers, or nil for the `Panes#divider_style`.
     property frame_style : Style? = nil
+    # The blank cells between each two children, or nil for a divider line.
+    property gap : Int32?
+    # The blank cells around the children, inside the `#frame`: top, right, bottom, left.
+    property padding : {Int32, Int32, Int32, Int32}
 
-    def initialize(@axis : Axis, @children : Array(Node), size : Size = Size.fill, *, @frame : Border = Border::NONE)
+    def initialize(@axis : Axis, @children : Array(Node), size : Size = Size.fill, *, @frame : Border = Border::NONE,
+                   @gap : Int32? = nil, @padding : {Int32, Int32, Int32, Int32} = {0, 0, 0, 0})
       super(size)
       @children.each(&.parent = self)
     end
 
     def framed? : Bool
       !@frame.none?
+    end
+
+    # :nodoc:
+    def separator : Int32
+      @gap || 1
+    end
+
+    # :nodoc:
+    # The room inside the frame.
+    def inside : Rect
+      framed? ? rect.inset(1, 1, 1, 1) : rect
+    end
+
+    # :nodoc:
+    # The room the children share, inside the frame and padding.
+    def content : Rect
+      inside.inset(*@padding)
     end
 
     def title : String
@@ -185,13 +224,25 @@ module Conchula::TUI
   end
 
   # Returns a `Split` laying *nodes* out side by side, inside *frame* titled *heading*.
-  def self.row(*nodes : Node, size : Size = Size.fill, frame : Border = Border::NONE, heading : String = "") : Split
-    Split.new(Axis::Row, nodes.to_a.map(&.as(Node)), size, frame: frame).tap(&.heading = heading)
+  #
+  # *gap* blank cells replace the divider line between each two; *padding* is top, right, bottom, left.
+  def self.row(*nodes : Node, size : Size = Size.fill, frame : Border = Border::NONE, heading : String = "",
+               gap : Int32? = nil, padding : {Int32, Int32, Int32, Int32} = {0, 0, 0, 0}) : Split
+    Split.new(Axis::Row, nodes.to_a.map(&.as(Node)), size, frame: frame, gap: gap, padding: padding).tap(&.heading = heading)
   end
 
   # Returns a `Split` laying *nodes* out one above the other, inside *frame* titled *heading*.
-  def self.column(*nodes : Node, size : Size = Size.fill, frame : Border = Border::NONE, heading : String = "") : Split
-    Split.new(Axis::Column, nodes.to_a.map(&.as(Node)), size, frame: frame).tap(&.heading = heading)
+  #
+  # *gap* blank lines replace the divider line between each two; *padding* is top, right, bottom, left.
+  def self.column(*nodes : Node, size : Size = Size.fill, frame : Border = Border::NONE, heading : String = "",
+                  gap : Int32? = nil, padding : {Int32, Int32, Int32, Int32} = {0, 0, 0, 0}) : Split
+    Split.new(Axis::Column, nodes.to_a.map(&.as(Node)), size, frame: frame, gap: gap, padding: padding).tap(&.heading = heading)
+  end
+
+  # Returns a `Split` holding only *node*, inside *frame* titled *heading*; *padding* is top, right, bottom, left.
+  def self.box(node : Node, size : Size = Size.fill, frame : Border = Border::ROUNDED, heading : String = "",
+               padding : {Int32, Int32, Int32, Int32} = {0, 0, 0, 0}) : Split
+    row(node, size: size, frame: frame, heading: heading, padding: padding)
   end
 
   # Returns a `Stack` of *nodes*.
@@ -676,15 +727,15 @@ module Conchula::TUI
       when Leaf
         shown << node unless rect.empty?
       when Split
-        rect = Rect.new(rect.x + 1, rect.y + 1, Math.max(0, rect.width - 2), Math.max(0, rect.height - 2)) if node.framed?
+        rect = node.content
         row = node.axis.row?
-        lengths = Panes.lengths(node.children.map(&.size), row ? rect.width : rect.height)
+        lengths = Panes.lengths(node.children.map(&.size), row ? rect.width : rect.height, node.separator)
         offset = 0
         node.children.each_with_index do |child, i|
           len = lengths[i]
           r = row ? Rect.new(rect.x + offset, rect.y, len, rect.height) : Rect.new(rect.x, rect.y + offset, rect.width, len)
           place(child, r, shown)
-          offset += len + 1
+          offset += len + node.separator
         end
       when Stack
         bar = node.bar? ? 1 : 0
@@ -694,33 +745,62 @@ module Conchula::TUI
       end
     end
 
-    # Returns the length of each of *sizes* in *total* cells, less a one-cell divider between each two.
-    def self.lengths(sizes : Array(Size), total : Int32) : Array(Int32)
-      room = Math.max(0, total - (sizes.size - 1))
-      lengths = Array.new(sizes.size, 0)
+    # Returns the length of each of *sizes* in *total* cells, less *gap* cells between each two.
+    #
+    # When the minimums don't fit, the earlier sizes get theirs first.
+    def self.lengths(sizes : Array(Size), total : Int32, gap : Int32 = 1) : Array(Int32)
+      return [] of Int32 if sizes.empty?
+      room = Math.max(0, total - gap * (sizes.size - 1))
       rest = room
+      lengths = sizes.map do |s|
+        len = s.min.clamp(0, rest)
+        rest -= len
+        len
+      end
       sizes.each_with_index do |s, i|
-        len = case s.kind
-              when .cells? then s.value.to_i
-              when .ratio? then (room * s.value).floor.to_i
-              else              next
-              end
-        lengths[i] = len.clamp(0, rest)
-        rest -= lengths[i]
+        next if s.kind.fill?
+        want = s.limit(s.kind.cells? ? s.value.to_i : (room * s.value).floor.to_i)
+        grow = (want - lengths[i]).clamp(0, rest)
+        lengths[i] += grow
+        rest -= grow
       end
-      fills = sizes.each_index.select { |i| sizes[i].kind.fill? }.to_a
-      if fills.empty?
-        lengths[-1] += rest unless lengths.empty?
-        return lengths
-      end
-      weight = fills.sum { |i| sizes[i].value }
-      left = rest
-      fills.each_with_index do |i, n|
-        len = n == fills.size - 1 ? left : (weight > 0 ? (rest * sizes[i].value / weight).floor.to_i : 0)
-        lengths[i] = len
-        left -= len
+      rest = share(sizes, lengths, rest)
+      (sizes.size - 1).downto(0) do |i|
+        break if rest == 0
+        max = sizes[i].max
+        grow = max ? (Math.max(max, sizes[i].min) - lengths[i]).clamp(0, rest) : rest
+        lengths[i] += grow
+        rest -= grow
       end
       lengths
+    end
+
+    # Shares *rest* cells among the fills of *sizes* by weight, on top of the minimums already in *lengths*, and
+    # returns the cells their maximums leave over. Each pass settles the fills a limit binds and shares again among
+    # the others; settling only the side that is further off keeps the outcome independent of the order.
+    private def self.share(sizes : Array(Size), lengths : Array(Int32), rest : Int32) : Int32
+      open = sizes.each_index.select { |i| sizes[i].kind.fill? }.to_a
+      pool = rest + open.sum { |i| lengths[i] }
+      until open.empty?
+        weight = open.sum { |i| sizes[i].value }
+        left = pool
+        off = 0
+        shares = open.map_with_index do |i, n|
+          len = n == open.size - 1 ? left : (weight > 0 ? (pool * sizes[i].value / weight).floor.to_i : 0)
+          left -= len
+          # The granted minimum, which is less than the wanted one when there is too little room.
+          bound = Math.max(lengths[i], Math.min(len, sizes[i].max || len))
+          off += bound - len
+          {i, len, bound}
+        end
+        settled = shares.select { |(_, len, bound)| off == 0 || (off > 0 ? bound > len : bound < len) }
+        settled.each do |(i, _, bound)|
+          lengths[i] = bound
+          pool -= bound
+          open.delete(i)
+        end
+      end
+      pool
     end
 
     private def draw(node : Node) : Array(String)
@@ -733,50 +813,91 @@ module Conchula::TUI
       else
         stack = node.as(Stack)
         body = stack.children[stack.active]?.try { |c| draw(c) } || Panes.fit("", r.width, r.height)
-        stack.bar? ? [tab_bar(stack)] + body : body
+        stack.bar? ? ([tab_bar(stack)] + body).first(r.height) : body
       end
     end
 
     private def draw_split(node : Split) : Array(String)
-      style = node.frame_style || @divider_style
-      framed = node.framed?
-      f = node.frame
-      parts = node.children.map { |c| draw(c) }
       r = node.rect
-      inner_w = framed ? Math.max(0, r.width - 2) : r.width
-      inner_h = framed ? Math.max(0, r.height - 2) : r.height
+      framed = node.framed?
+      return Panes.fit("", r.width, r.height) if framed && (r.width < 2 || r.height < 2)
+      style = node.frame_style || @divider_style
+      f = node.frame
+      width = node.inside.width
+      joints = [] of Int32
+      rules = [] of Int32
       if node.axis.column?
-        line = framed ? style.render(f.middle_left + f.top * inner_w + f.middle_right) : style.render("─" * inner_w)
-        side = ->(l : String) { framed ? "#{style.render(f.left)}#{l}#{style.render(f.right)}" : l }
-        body = [] of String
-        parts.each_with_index do |p, i|
-          body << line if i > 0
-          p.each { |l| body << side.call(l) }
-        end
-        joints = [] of Int32
+        body = column_body(node, rules)
       else
-        bar = style.render(framed ? f.left : "│")
-        joints = [] of Int32
-        x = 0
-        node.children.each_with_index do |c, i|
-          joints << x if i > 0
-          x += c.rect.width + 1
+        body = row_body(node, style.render(framed ? f.left : "│"), joints)
+      end
+      unless framed
+        rule = style.render("─" * width)
+        rules.each { |y| body[y] = rule }
+        return body
+      end
+      left = style.render(f.left)
+      right = style.render(f.right)
+      body.map! { |l| "#{left}#{l}#{right}" }
+      rule = style.render(f.middle_left + f.top * width + f.middle_right)
+      rules.each { |y| body[y] = rule }
+      top = edge(f.top, f.top_left, f.top_right, f.middle_top, joints, width, node.heading.empty? ? "" : " #{node.heading} ", style)
+      bottom = edge(f.bottom, f.bottom_left, f.bottom_right, f.middle_bottom, joints, width, node.caption.empty? ? "" : " #{node.caption} ", style)
+      [top] + body + [bottom]
+    end
+
+    # Returns the lines inside the frame of the column *node*, adding the indexes of those the divider lines go on
+    # to *rules*.
+    private def column_body(node : Split, rules : Array(Int32)) : Array(String)
+      inside = node.inside
+      top, right, _, left = node.padding
+      blank = " " * inside.width
+      before = " " * left
+      after = " " * right
+      body = Array.new(top, blank)
+      node.children.each_with_index do |c, i|
+        if i > 0
+          rules << body.size unless node.gap
+          node.separator.times { body << blank }
         end
-        joints.map! { |j| j - 1 }
-        body = (0...inner_h).map do |y|
-          l = String.build do |io|
-            parts.each_with_index do |p, i|
-              io << bar if i > 0
-              io << (p[y]? || " " * node.children[i].rect.width)
-            end
+        draw(c).each { |l| body << "#{before}#{l}#{after}" }
+      end
+      (inside.height - body.size).times { body << blank }
+      rules.reject! { |y| y >= inside.height }
+      body = body.first(inside.height)
+      left + right > inside.width ? Panes.fit(body.join('\n'), inside.width, inside.height) : body
+    end
+
+    # Returns the lines inside the frame of the row *node*, with *bar* as its divider, adding the cells the dividers
+    # are on to *joints*. The dividers run through the padding, so that they meet the frame.
+    private def row_body(node : Split, bar : String, joints : Array(Int32)) : Array(String)
+      inside = node.inside
+      top, right, _, left = node.padding
+      gap = node.gap
+      between = gap ? " " * gap : bar
+      x = left
+      node.children.each_with_index do |c, i|
+        if i > 0
+          joints << x unless gap
+          x += node.separator
+        end
+        x += c.rect.width
+      end
+      parts = node.children.map { |c| draw(c) }
+      blanks = node.children.map { |c| " " * c.rect.width }
+      before = " " * left
+      after = " " * Math.max(right, inside.width - x)
+      body = Array.new(inside.height) do |y|
+        String.build do |io|
+          io << before
+          parts.each_with_index do |p, i|
+            io << between if i > 0
+            io << ((y >= top ? p[y - top]? : nil) || blanks[i])
           end
-          framed ? "#{style.render(f.left)}#{l}#{style.render(f.right)}" : l
+          io << after
         end
       end
-      return body unless framed && r.height >= 2 && r.width >= 2
-      top = edge(f.top, f.top_left, f.top_right, f.middle_top, joints, inner_w, node.heading.empty? ? "" : " #{node.heading} ", style)
-      bottom = edge(f.bottom, f.bottom_left, f.bottom_right, f.middle_bottom, joints, inner_w, node.caption.empty? ? "" : " #{node.caption} ", style)
-      [top] + body + [bottom]
+      x + right > inside.width ? Panes.fit(body.join('\n'), inside.width, inside.height) : body
     end
 
     # Returns a box edge *width* cells wide between its corners, joined at *joints*, with *text* set in after one
