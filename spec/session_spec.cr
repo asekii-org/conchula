@@ -240,6 +240,29 @@ describe Session do
 end
 
 describe Session::Server do
+  it "ends the commands in its panes when it stops" do
+    pending!("make client first") unless File.exists?(CLIENT)
+    model, listener, path = server
+    with_client(["choose", "a", "b"], {"CONCHULA_PANE" => "menu"}) do |request, process, _|
+      model.update(Session::RequestMsg.new(request))
+      sleep 100.milliseconds
+      process.terminated?.should be_false
+      model.stopped
+      ended = Channel(Int32).new(1)
+      spawn { ended.send(process.wait.exit_code) }
+      select
+      when code = ended.receive
+        code.should eq(130)
+      when timeout(2.seconds)
+        process.terminate
+        fail "the command did not end"
+      end
+    end
+  ensure
+    listener.try &.close
+    path.try { |p| File.delete?(p) }
+  end
+
   it "draws dividers and boxes in the border style" do
     border = Conchula::Style.new.foreground("99")
     model, listener, path = server("row(log, box(menu):10)", border)

@@ -1,6 +1,9 @@
 module Conchula::Commands::Session
   # Panes that run the conchula commands of a script, with a log pane showing what the script prints.
   class Server < TUI::Model
+    # How long running commands may take to clean up when the session ends.
+    STOP_LIMIT = 1.second
+
     getter panes : TUI::Panes
     getter scrollback : Shell::Scrollback
     # How the script ended, once it has.
@@ -13,6 +16,8 @@ module Conchula::Commands::Session
     @before = {} of Guest => TUI::Leaf
     # `conchula session stop` runs, answered once the terminal is restored.
     @stoppers = [] of Run
+    # Runs whose command has not ended.
+    @runs = [] of Run
 
     def initialize(layout : TUI::Node, @listener : UNIXServer, @pty : Term::Pty, @log_path : String, *,
                    @script : Process? = nil, @owner : Int64 = 0, scrollback : Int32 = 10_000,
@@ -89,6 +94,7 @@ module Conchula::Commands::Session
     # Answers the runs that stopped the session; call once the terminal is restored.
     def stopped : Nil
       @slots.each_value(&.close)
+      end_runs
       @stoppers.each(&.finish(0))
     end
 
@@ -164,11 +170,22 @@ module Conchula::Commands::Session
         run.finish(1)
         return nil
       end
+      @runs << run
       spawn { execute(run) }
       -> {
         socket.read_byte rescue nil
         GoneMsg.new(run).as(TUI::Msg?)
       }
+    end
+
+    # Interrupts the commands still running and gives them a moment to clean up, since the process exits next.
+    private def end_runs : Nil
+      @runs.each(&.gone!)
+      @runs.each { |run| run.guest.try(&.finish(Outcome::Gone)) }
+      deadline = Time.instant + STOP_LIMIT
+      while !@runs.empty? && Time.instant < deadline
+        sleep 5.milliseconds
+      end
     end
 
     # Runs *run*'s command in its context and sends the client its status.
@@ -180,6 +197,8 @@ module Conchula::Commands::Session
         1
       end
       run.finish(status)
+    ensure
+      @runs.delete(run)
     end
 
     # Gives *guest* the pane it asks for, or the focused one, adding a pane for a name the layout lacks.

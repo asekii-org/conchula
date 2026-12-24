@@ -38,7 +38,7 @@ module Conchula
 
         # Starts to run the startup files of the shell in the background.
         def load : Nil
-          return if @ready
+          return if @ready || @state
           return unless home = home?
           state = new_state(home)
           return unless argv = @dialect.startup(@program, home, state)
@@ -54,6 +54,25 @@ module Conchula
             @notice = "startup files of #{File.basename(@program)} did not finish: no aliases or functions from them" unless loaded
             ready.close
           end
+        end
+
+        # Returns an interpreter that starts from the directory, variables, aliases and functions of this one.
+        # Close it separately.
+        def fork : Interpreter
+          copy = Interpreter.new(@program, @dir, @vars.dup)
+          @state.try { |state| copy.inherit(state, @words) }
+          copy
+        end
+
+        # Copies *state*, since the interpreter it comes from deletes it. Without a copy `#load` runs the startup files.
+        protected def inherit(state : String, words : Array(String)) : Nil
+          return unless home = home?
+          own = new_state(home)
+          Dir.each_child(state) { |name| FileUtils.cp(File.join(state, name), File.join(own, name)) }
+          @state = own
+          @words = words.dup
+        rescue File::Error
+          @state = nil
         end
 
         # Returns the command for *line*, run as *id*, once the startup files ran.

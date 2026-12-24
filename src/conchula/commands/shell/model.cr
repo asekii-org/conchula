@@ -15,6 +15,13 @@ module Conchula::Commands::Shell
   # A key the output pane adds to the pager's.
   record OutputKey, keys : Array(String), label : String, help : String, action : OutputAction
 
+  # What the prompt takes: a command, a command that gets the whole terminal, or a `/` command.
+  enum PromptMode
+    Shell
+    Terminal
+    Slash
+  end
+
   # What a key at the prompt does.
   enum PromptAction
     Submit
@@ -52,6 +59,9 @@ module Conchula::Commands::Shell
 
     # The text objects the output pane adds, after the keys, in the help pane.
     OBJECT_HELP = [{"alt+i o", "a command's output"}, {"alt+a o", "a command with its output"}]
+
+    # The keys that switch an empty prompt to another mode.
+    MODE_KEYS = {"/" => PromptMode::Slash, "!" => PromptMode::Terminal}
 
     PROMPT_KEYS = {
       "enter" => PromptAction::Submit, "ctrl+c" => PromptAction::Interrupt, "ctrl+d" => PromptAction::EndInput,
@@ -91,18 +101,19 @@ module Conchula::Commands::Shell
     @limit : Int32
     @prompt_text : String
     @ids = 0
-    # The entry of `#history` the prompt shows while browsing it, and the text typed before.
+    # The entry of `#history` the prompt shows while browsing it, and the text typed before
+    # with its mode.
     @browsing : Int32? = nil
-    @draft = ""
-    # The text searched for in the history with `ctrl+r`, and the entry found last.
-    @search : {String, Int32}? = nil
+    @draft = {PromptMode::Shell, ""}
+    # The text searched for in the history with `ctrl+r`, the entry found last, and the mode of the text.
+    @search : {String, Int32, PromptMode}? = nil
     # The block clicked last, when, and its fold before the click.
     @click : {Int32, Time::Instant, Fold}? = nil
     # A command a key of the output pane starts, which `#update` returns itself so its answers come back here
     # and not to the pane.
     @later : TUI::Cmd? = nil
-    # Whether the prompt takes a `/` command, and the commands it took.
-    @command_mode = false
+    # What the prompt takes, and the `/` commands it took.
+    @mode = PromptMode::Shell
     @command_history = [] of String
     # The block of each terminal a `!` command runs on, by the terminal's id.
     @terminals = {} of Int32 => Int32
@@ -120,12 +131,13 @@ module Conchula::Commands::Shell
     # The branch checked out in a directory, or nil when it has to be looked up again.
     @branch : {String, String?}? = nil
 
-    def initialize(*, @shell : String, prompt : String, prompt_style : Style, @placeholder : String,
+    def initialize(*, @shell : String, prompt : String, @prompt_style : Style, @placeholder : String,
                    @command_style : Style, @status_style : Style, @history_path : String?, scrollback : Int32,
-                   match_style : Style, match_highlight_style : Style, @max_lines : Int32 = 10,
+                   @match_style : Style, @match_highlight_style : Style, @max_lines : Int32 = 10,
                    @block_height : Int32 = 15, @fold : FoldPolicy = FoldPolicy::Auto,
-                   @border : Border = Border::NONE, @border_style : Style = Style.new)
-      @interpreter = Interpreter.new(@shell, Conchula.context.dir || Dir.current,
+                   @border : Border = Border::NONE, @border_style : Style = Style.new,
+                   interpreter : Interpreter? = nil)
+      @interpreter = interpreter || Interpreter.new(@shell, Conchula.context.dir || Dir.current,
         Conchula.context.vars.try(&.dup) || ENV.to_h)
       @limit = Math.max(scrollback, 1)
       @prompt_text = prompt
@@ -152,7 +164,8 @@ module Conchula::Commands::Shell
       @panes.on_quit { |leaf, interrupted| pane_quit(leaf, interrupted) }
       @output.footer_keys = FOOTER
       @output.fold_height = Math.max(@block_height, 0)
-      @output.extra_help = [{"Blocks", OUTPUT_KEYS.map { |k| {k.label, k.help} } + OBJECT_HELP}]
+      @output.extra_help = [{"Blocks", OUTPUT_KEYS.map { |k| {k.label, k.help} } + OBJECT_HELP},
+                            {"Splits", Splits::HELP}]
       keys = {} of String => Proc(Int32, TUI::Cmd?)
       OUTPUT_KEYS.each do |k|
         action = k.action
@@ -168,6 +181,27 @@ module Conchula::Commands::Shell
     def init : TUI::Cmd?
       @interpreter.load
       @panes.init
+    end
+
+    # Returns a new shell with the options of this one, which starts from its directory, variables, aliases and
+    # functions.
+    def fork : Model
+      Model.new(shell: @shell, prompt: @prompt_text, prompt_style: @prompt_style, placeholder: @placeholder,
+        command_style: @command_style, status_style: @status_style, history_path: @history_path, scrollback: @limit,
+        match_style: @match_style, match_highlight_style: @match_highlight_style, max_lines: @max_lines,
+        block_height: @block_height, fold: @fold, border: @border, border_style: @border_style,
+        interpreter: @interpreter.fork)
+    end
+
+    def focused=(value : Bool)
+      @panes.focused.try(&.focused = value)
+    end
+
+    # Shows why the shell can't be closed now and returns true, if a command runs.
+    def refuse_close? : Bool
+      return false unless busy?
+      @output.message = busy_message
+      true
     end
 
     # Ends what the shell keeps between commands.
@@ -226,11 +260,10 @@ module Conchula::Commands::Shell
     def submit(line : String) : TUI::Cmd?
       @output.message = nil
       line = line.strip
-      return nil if line.empty?
+      return nil if line.empty? || line == "!"
       remember(line)
       if line.starts_with?('!')
         rest = line[1..].strip
-        return nil if rest.empty?
         return terminal(add_block(line, :terminal), rest)
       end
       args = begin
@@ -260,16 +293,20 @@ module Conchula::Commands::Shell
       if (search = @search) && name != "ctrl+r"
         @search = nil
         if name == "esc"
-          area.replace(search[0])
-          return true_cmd
+          show(search[2], search[0])
+          return TUI.batch(true_cmd, fit_prompt)
         end
       end
       # Undo and redo leave the entry browsed to, so browsing starts over from the text they bring back.
       @browsing = nil if Widgets::TextArea::UNDO === msg || Widgets::TextArea::REDO === msg
-      return command_key(name) if @command_mode
-      # While a command runs the prompt is its input, so a / goes to it.
-      if name == "/" && area.value.empty? && @job.nil?
-        command_mode(true)
+      return command_key(name) if @mode.slash?
+      if @mode.terminal? && leaves_terminal?(name)
+        switch(:shell)
+        return TUI.batch(true_cmd, fit_prompt)
+      end
+      # While a command runs the prompt is its input, so a / or ! goes to it.
+      if @mode.shell? && area.value.empty? && @job.nil? && (mode = MODE_KEYS[name]?)
+        switch(mode)
         return true_cmd
       end
       action = PROMPT_KEYS[name]? || return nil
@@ -290,8 +327,8 @@ module Conchula::Commands::Shell
         if unfinished?(text) && !text.ends_with?('\n')
           return TUI.batch(area.update(TUI::KeyMsg.new(TUI::Key.new("j", ctrl: true))), fit_prompt, true_cmd)
         end
-        area.value = ""
-        @browsing = nil
+        text = "!#{text}" if @mode.terminal?
+        switch(:shell)
         TUI.batch(submit(text) || true_cmd, fit_prompt)
       in .interrupt?
         if job
@@ -492,16 +529,10 @@ module Conchula::Commands::Shell
       @panes.focus(@panes["output"]) || true_cmd
     end
 
-    # Puts the command of *block* in the prompt, a `/` command in command mode.
+    # Puts the command of *block* in the prompt, in the mode it was typed in.
     private def recall(block : Block) : TUI::Cmd?
-      # Undo must not bring a shell draft into a `/` prompt or back, so only a mode change drops the steps.
-      if @command_mode == block.slash?
-        @browsing = nil
-        area.replace(block.command)
-      else
-        command_mode(block.slash?)
-        area.value = block.command
-      end
+      @browsing = nil
+      block.slash? ? show(:slash, block.command) : show_line(block.command)
       TUI.batch(@panes.focus(@panes["prompt"]), fit_prompt, true_cmd)
     end
 
@@ -536,12 +567,41 @@ module Conchula::Commands::Shell
       goto_block(Math.min(index, @blocks.size - 1)) unless @blocks.empty?
     end
 
-    # Switches the prompt to taking `/` commands, or back to shell commands, empty either way.
-    private def command_mode(on : Bool) : Nil
-      @command_mode = on
+    # Switches the prompt to *mode* and empties it.
+    private def switch(mode : PromptMode) : Nil
+      @mode = mode
       @browsing = nil
-      area.prompt = on ? "/".ljust(Ansi.width(@prompt_text)) : @prompt_text
+      area.prompt = case mode
+                    in .shell?    then @prompt_text
+                    in .terminal? then "!".ljust(Ansi.width(@prompt_text))
+                    in .slash?    then "/".ljust(Ansi.width(@prompt_text))
+                    end
       area.value = ""
+    end
+
+    # Shows *text* in the prompt in *mode*, staying at the history entry browsed to.
+    private def show(mode : PromptMode, text : String) : Nil
+      # Undo must not bring the text of one mode into another, so only a mode change drops the steps.
+      return area.replace(text) if @mode == mode
+      browsing = @browsing
+      switch(mode)
+      @browsing = browsing
+      area.value = text
+    end
+
+    # Shows the shell line *line* in the prompt, one that starts with `!` in terminal mode.
+    private def show_line(line : String) : Nil
+      line.starts_with?('!') ? show(:terminal, line[1..].lstrip) : show(:shell, line)
+    end
+
+    # Whether the key *name* takes the prompt out of terminal mode.
+    private def leaves_terminal?(name : String) : Bool
+      case name
+      when "esc"       then true
+      when "ctrl+c"    then @job.nil?
+      when "backspace" then area.value.empty?
+      else                  false
+      end
     end
 
     # Handles a key while the prompt takes a `/` command, or returns nil to let the prompt type it.
@@ -549,20 +609,20 @@ module Conchula::Commands::Shell
       case name
       when "enter", "shift+enter"
         line = area.value.strip
-        command_mode(false)
+        switch(:shell)
         return TUI.batch(true_cmd, fit_prompt) if line.empty?
         @command_history << line unless @command_history.last? == line
         TUI.batch(run_command(line), fit_prompt, true_cmd)
       when "esc", "ctrl+c"
-        command_mode(false)
+        switch(:shell)
         TUI.batch(true_cmd, fit_prompt)
       when "backspace"
         return nil unless area.value.empty?
-        command_mode(false)
+        switch(:shell)
         true_cmd
       when "/"
         return nil unless area.value.empty?
-        command_mode(false)
+        switch(:shell)
         area.value = "/"
         true_cmd
       when "tab"
@@ -653,6 +713,15 @@ module Conchula::Commands::Shell
           history_block(args.join(' '))
           nil
         })
+      table << Pager::CommandSpec.new("split", "[right|down]", "open another shell beside this one", ->(args : Array(String)) : TUI::Cmd? {
+        axis = case args.first? || "right"
+               when "right" then TUI::Axis::Row
+               when "down"  then TUI::Axis::Column
+               else              raise Pager::CommandError.new("split takes right or down")
+               end
+        @later = -> { SplitMsg.new(axis).as(TUI::Msg?) }
+        nil
+      }, choices: %w(right down))
       table << Pager::CommandSpec.new("quit", "", "quit, unless a command runs", ->(_args : Array(String)) : TUI::Cmd? {
         if busy?
           @output.message = busy_message
@@ -705,7 +774,7 @@ module Conchula::Commands::Shell
     private def update_hint : Nil
       hint = if offers = @offers
                offers.empty? ? "no matches" : offers.join("  ")
-             elsif @command_mode
+             elsif @mode.slash?
                "tab complete • enter run • esc back   #{command_hint(area.value)}"
              elsif search = @search
                "history holding \"#{search[0]}\" • ctrl+r older • esc back to it"
@@ -715,8 +784,10 @@ module Conchula::Commands::Shell
                "input goes to #{block.command.lines.first? || ""} • ctrl+c interrupt • ctrl+d end input"
              elsif area.value.includes?('\n') && unfinished?(area.value)
                "unfinished: enter on an empty line runs it • ctrl+c drops it"
+             elsif @mode.terminal?
+               "runs full screen • enter run • tab complete • esc back"
              else
-               "enter run • tab complete • / commands • esc output • ctrl+d exit"
+               "enter run • tab complete • / commands • ! full screen • esc output • ctrl+d exit"
              end
       @prompt.hint = hint
       status = status_line
@@ -983,7 +1054,13 @@ module Conchula::Commands::Shell
       details << Shell.duration(block.elapsed || Time.instant - block.started) unless block.terminal? && block.running?
       details << "▸ #{size} line#{size == 1 ? "" : "s"}" if block.fold.header? && size > 0
       indent = " " * Ansi.width(@prompt_text)
-      lead = block.slash? ? "/" : @prompt_text
+      lead = if block.slash?
+               "/"
+             elsif block.command.starts_with?('!')
+               ""
+             else
+               @prompt_text
+             end
       block.command.split('\n').map_with_index do |line, i|
         if i == 0
           "#{mark} #{@command_style.render(lead + line)}  #{@status_style.render(details.join(" · "))}"
@@ -1030,29 +1107,29 @@ module Conchula::Commands::Shell
       at = @browsing
       if at.nil?
         return if step > 0
-        @draft = area.value
+        @draft = {@mode, area.value}
         at = entries.size
       end
       at += step
       if at >= entries.size
         @browsing = nil
-        area.replace(@draft)
+        show(*@draft)
       else
         at = at.clamp(0, entries.size - 1)
         @browsing = at
-        area.replace(entries[at])
+        @mode.slash? ? show(:slash, entries[at]) : show_line(entries[at])
       end
     end
 
     # Shows the next older history entry holding the text searched for.
     private def search : Nil
-      query, from = @search || {area.value, @history.size}
+      query, from, mode = @search || {area.value, @history.size, @mode}
       found = (0...from).reverse_each.find { |i| @history[i].includes?(query) }
       if found
-        @search = {query, found}
-        area.replace(@history[found])
+        @search = {query, found, mode}
+        show_line(@history[found])
       else
-        @search = {query, from}
+        @search = {query, from, mode}
         @output.message = "no older command holds #{query}"
       end
     end
