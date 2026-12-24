@@ -204,6 +204,19 @@ module Conchula::Markdown
       [{TEXT, code}]
     end
 
+    # Returns the escape sequence that starts text of the syntax capture *name*,
+    # such as `"function.method"`, or an empty string when the theme leaves it
+    # plain. A name the theme lacks uses its longest known dotted prefix.
+    def capture(name : String) : String
+      loop do
+        if type = CAPTURES[name]?
+          return format(type)
+        end
+        return "" unless dot = name.rindex('.')
+        name = name[0...dot]
+      end
+    end
+
     private def config(language : String) : TreeSitter::HighlightConfiguration?
       name = language.downcase
       name = ALIASES.fetch(name, name)

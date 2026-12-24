@@ -20,6 +20,7 @@ they run in turn with the conchula from `bin/` first on `PATH`. [`run.sh`](run.s
 | [`terminal.sh`](terminal.sh) | a session with a shell in a `term` pane, and `conchula term` opening `less` in the log pane |
 | [`session.fish`](session.fish) | the same in fish: `conchula session start \| source`, and `conchula session stop` on every way out |
 | [`multiplexer.sh`](multiplexer.sh) | a small terminal multiplexer: shells side by side and in a tab, and new splits opened from any shell |
+| [`editor.cr`](editor.cr) | the `Widgets::Editor` widget in a Crystal program: `crystal run examples/editor.cr -- FILE` |
 
 In a session, `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` move the focus, `z` zooms, `o` cycles. ctrl+c aborts
 the focused pane's command.
