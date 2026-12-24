@@ -25,6 +25,7 @@ module Conchula
       .flag("cursor", :string, "Prefix to show on item that corresponds to the cursor position", default: "> ", env: "CONCHULA_CHOOSE_CURSOR")
       .flag("show-help", :bool, "Show help keybinds", default: "true", negatable: true, env: "CONCHULA_CHOOSE_SHOW_HELP")
       .flag("timeout", :duration, "Timeout until choose returns selected element", default: "0s", env: "CONCHULA_CHOOSE_TIMEOUT")
+      .flag("mouse", :bool, "Pick options with a click and scroll with the wheel", default: "false", env: "CONCHULA_CHOOSE_MOUSE")
       .flag("header", :string, "Header value", default: "Choose:", env: "CONCHULA_CHOOSE_HEADER")
       .flag("cursor-prefix", :string, "Prefix to show on the cursor item (hidden if limit is 1)", default: "• ", env: "CONCHULA_CHOOSE_CURSOR_PREFIX")
       .flag("selected-prefix", :string, "Prefix to show on selected items (hidden if limit is 1)", default: "✓ ", env: "CONCHULA_CHOOSE_SELECTED_PREFIX")
@@ -53,6 +54,7 @@ module Conchula
       .styles("unselected.", "CONCHULA_CONFIRM_UNSELECTED_", {"background" => "235", "foreground" => "254", "padding" => "0 3", "margin" => "0 1"})
       .flag("show-help", :bool, "Show help key binds", default: "true", negatable: true, env: "CONCHULA_CONFIRM_SHOW_HELP")
       .flag("timeout", :duration, "Timeout until confirm returns selected value or default if provided", default: "0s", env: "CONCHULA_CONFIRM_TIMEOUT")
+      .flag("mouse", :bool, "Answer with a click on a button", default: "false", env: "CONCHULA_CONFIRM_MOUSE")
       .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: "CONCHULA_CONFIRM_PADDING")
 
     app.command("edit", "Edit a file") { |v| Commands::Edit.run(v) }

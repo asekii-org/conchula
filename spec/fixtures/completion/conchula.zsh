@@ -11,6 +11,7 @@ _conchula_choose() {
         "--cursor=[Prefix to show on item that corresponds to the cursor position]:prefix to show on item that corresponds to the cursor position:" \
         "--show-help[Show help keybinds]" \
         "--timeout=[Timeout until choose returns selected element]:timeout until choose returns selected element:" \
+        "--mouse[Pick options with a click and scroll with the wheel]" \
         "--header=[Header value]:header value:" \
         "--cursor-prefix=[Prefix to show on the cursor item (hidden if limit is 1)]:prefix to show on the cursor item (hidden if limit is 1):" \
         "--selected-prefix=[Prefix to show on selected items (hidden if limit is 1)]:prefix to show on selected items (hidden if limit is 1):" \
@@ -48,6 +49,7 @@ _conchula_confirm() {
         "--unselected.background=[Background Color]:background color:" \
         "--show-help[Show help key binds]" \
         "--timeout=[Timeout until confirm returns selected value or default if provided]:timeout until confirm returns selected value or default if provided:" \
+        "--mouse[Answer with a click on a button]" \
         "--padding=[Padding]:padding:"
 }
 

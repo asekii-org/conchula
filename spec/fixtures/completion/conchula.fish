@@ -17,6 +17,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l height -d 
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l cursor -d "Prefix to show on item that corresponds to the cursor position"
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -l show-help -d "Show help keybinds"
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l timeout -d "Timeout until choose returns selected element"
+complete -c conchula -f -n '__fish_seen_subcommand_from choose' -l mouse -d "Pick options with a click and scroll with the wheel"
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l header -d "Header value"
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l cursor-prefix -d "Prefix to show on the cursor item (hidden if limit is 1)"
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l selected-prefix -d "Prefix to show on selected items (hidden if limit is 1)"
@@ -52,6 +53,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -x -l unselecte
 complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -x -l unselected.background -d "Background Color"
 complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -l show-help -d "Show help key binds"
 complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -x -l timeout -d "Timeout until confirm returns selected value or default if provided"
+complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -l mouse -d "Answer with a click on a button"
 complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -x -l padding -d "Padding"
 
 # edit

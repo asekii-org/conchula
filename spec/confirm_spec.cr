@@ -1,9 +1,10 @@
 require "./spec_helper"
 
-private def confirm_model(prompt = "Sure?", *, affirmative = "Yes", negative = "No", default = true) : Conchula::Commands::Confirm::Model
+private def confirm_model(prompt = "Sure?", *, affirmative = "Yes", negative = "No", default = true,
+                          button = Conchula::Style.new, padding = Drive::NO_PADDING) : Conchula::Commands::Confirm::Model
   style = Conchula::Style.new
   Conchula::Commands::Confirm::Model.new(prompt: prompt, affirmative: affirmative, negative: negative, default: default,
-    show_help: false, prompt_style: style, selected_style: style, unselected_style: style, padding: Drive::NO_PADDING)
+    show_help: false, prompt_style: style, selected_style: button, unselected_style: button, padding: padding)
 end
 
 describe Conchula::Commands::Confirm::Model do
@@ -63,5 +64,37 @@ describe Conchula::Commands::Confirm::Model do
     text.should contain "削除しますか？"
     text.should contain "はい"
     text.should contain "いいえ"
+  end
+
+  it "answers with the clicked button" do
+    {0 => true, 2 => true, 3 => false, 4 => false}.each do |x, answer|
+      model = confirm_model(default: !answer)
+      Drive.click(model, x, 2).should eq Conchula::TUI::QUIT
+      model.confirmation?.should eq answer
+    end
+  end
+
+  it "finds wide buttons inside padding, but not in their margins" do
+    button = Conchula::Style.new.padding(0, 1).margin(1, 1)
+    model = confirm_model("a\nb", affirmative: "はい", negative: "いいえ", button: button, padding: {1, 0, 0, 2})
+    row = Drive.lines(model).index!(&.includes?("はい"))
+    {2, 9, 10, 19}.each { |x| Drive.click(model, x, row).should be_nil }
+    Drive.click(model, 3, row - 1).should be_nil
+    Drive.click(model, 11, row).should eq Conchula::TUI::QUIT
+    model.confirmation?.should be_false
+  end
+
+  it "ignores a press on one button released on the other" do
+    model = confirm_model
+    model.update(Conchula::TUI::MouseMsg.new(:left, 0, 2))
+    model.update(Conchula::TUI::MouseMsg.new(:left, 3, 2, release: true)).should be_nil
+    model.confirmation?.should be_true
+  end
+
+  it "ignores clicks beside a lone button" do
+    model = confirm_model(negative: "")
+    {3, 4}.each { |x| Drive.click(model, x, 2).should be_nil }
+    Drive.click(model, 2, 2).should eq Conchula::TUI::QUIT
+    model.confirmation?.should be_true
   end
 end
