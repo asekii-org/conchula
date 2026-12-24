@@ -9,6 +9,7 @@ require "./shell/interpreter"
 require "./shell/completion"
 require "./shell/prompt"
 require "./shell/model"
+require "./shell/splits"
 
 module Conchula::Commands
   # `conchula shell`: runs commands typed on a prompt and shows each with its output as a block in a pager above it.
@@ -22,10 +23,11 @@ module Conchula::Commands
         max_lines: v.int("max-lines"), block_height: v.int("block-height"),
         fold: FoldPolicy.parse(v.string("fold")), border: Border::NAMED[v.string("border")],
         border_style: v.style("border."))
+      splits = Splits.new(model)
       begin
-        TUI::Program.new(model, alt_screen: true, mouse: true, drag: true).run
+        TUI::Program.new(splits, alt_screen: true, mouse: true, drag: true).run
       ensure
-        model.close
+        splits.close
       end
     end
 

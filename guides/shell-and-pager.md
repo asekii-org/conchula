@@ -45,7 +45,7 @@ return to the prompt when they end. Press `!` on an empty prompt to open the nex
 as `ssh host`. The prompt shows `!` until you run it; esc, ctrl+c or backspace on the empty line goes back.
 
 Lines starting with `/` are commands of the prompt: `/fold`, `/clear`, `/drop`, `/rerun`, `/recall`, `/history`, `/wrap`,
-`/help`, `/quit`. The path of a program, such as `/usr/bin/env`, runs as typed; type `//` for any other line that starts
+`/split`, `/help`, `/quit`. The path of a program, such as `/usr/bin/env`, runs as typed; type `//` for any other line that starts
 with a slash. `clear` empties the output, and `exit` on its own leaves.
 
 History is kept in `$XDG_STATE_HOME/conchula/shell_history` (`~/.local/state` by default). `--history FILE` moves it and
@@ -56,6 +56,23 @@ History is kept in `$XDG_STATE_HOME/conchula/shell_history` (`~/.local/state` by
 The top edge of the box shows the directory and the git branch on the left, and on the right the exit code of the last
 command unless it was 0 and its duration from one second on. With `--border none` they are at the end of the line of keys.
 Drag the line above the prompt, or press `ctrl+space` then `K` or `J`, to resize the prompt.
+
+### Several shells at once
+
+Press `ctrl+space` then `v` to open another shell to the right, or `s` for one below; `/split right` and `/split down` do
+the same. The new shell starts with the directory, variables, aliases and functions of the one you split. After that each
+has its own, along with its output and its running command.
+
+| Key after `ctrl+space` | Does |
+|---|---|
+| `h` `j` `k` `l` | goes to the shell that way |
+| `o` | goes to the next shell |
+| `H` `J` `K` `L` | moves the divider |
+| `z` | zooms the shell, or shows all again |
+| `x` | closes the shell, unless a command runs |
+
+`j`, `k`, `J` and `K` act on the prompt and output of a shell first, and go to the next shell from its edge. `exit`, ctrl+d
+and `/quit` close one shell; the last one ends the program.
 
 ## conchula status
 

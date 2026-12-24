@@ -97,6 +97,9 @@ conchula session stop
 - **Completion.** `tab` completes commands, files and variables as the shell would write them, and the hint line lists the candidates when there are several.
 - **Full screen.** A program that takes over the terminal, such as an editor, `top` or the pager of `git log`, moves to a terminal in place of the output by itself and comes back when it ends. `!` on an empty prompt starts the next command there (esc, ctrl+c or backspace goes back); its block keeps the text the terminal showed last. `ctrl+space j` moves to the prompt while it runs and `ctrl+space k` back.
 - **Size.** Drag the line above the prompt, or press `ctrl+space` then `K` or `J`, to make the prompt taller or smaller.
+- **Splits.** `ctrl+space` then `v` or `s`, or `/split right` and `/split down`, opens another shell beside or below this
+  one. It starts with the directory, variables and aliases of the first, and runs its own commands. `ctrl+space` then `h`
+  `j` `k` `l` moves between them, `x` closes one, `z` zooms it.
 - **Limits.** A block keeps colours, `\r` progress lines and backspaces; output that moves the cursor needs `!`.
 
 ### Examples

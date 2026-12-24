@@ -681,3 +681,107 @@ describe "Conchula::Commands::Shell::Model tab" do
     Conchula::Ansi.strip(model.view).should contain("shard.yml")
   end
 end
+
+private def splits(&) : Nil
+  splits = Shell::Splits.new(shell_model)
+  splits.init
+  splits.update(Conchula::TUI::ResizeMsg.new(100, 30))
+  begin
+    yield splits
+  ensure
+    splits.close
+  end
+end
+
+private def prefixed(splits : Shell::Splits, name : String) : Conchula::TUI::Cmd?
+  Drive.press(splits, "ctrl+space")
+  Drive.press(splits, name)
+end
+
+describe Conchula::Commands::Shell::Splits do
+  it "opens a shell with the state of the focused one and focuses it" do
+    splits do |s|
+      first = s.shell?.not_nil!
+      run_line(first, "cd src; export SPLIT_SPEC=1")
+      prefixed(s, "v")
+      s.panes.leaves.size.should eq(2)
+      second = s.shell?.not_nil!
+      second.should_not be(first)
+      run_line(second, "pwd; echo v=$SPLIT_SPEC")
+      content(second).should contain(File.join(Dir.current, "src"))
+      content(second).should contain("v=1")
+    end
+  end
+
+  it "keeps the state of the shells apart" do
+    splits do |s|
+      first = s.shell?.not_nil!
+      run_line(first, "export SPLIT_SPEC=1")
+      prefixed(s, "s")
+      run_line(s.shell?.not_nil!, "cd src; export SPLIT_SPEC=2")
+      run_line(first, "pwd; echo v=$SPLIT_SPEC")
+      content(first).should contain("v=1")
+      content(first).should contain(Dir.current)
+    end
+  end
+
+  it "moves between shells, and inside one first with j and k" do
+    splits do |s|
+      first = s.shell?.not_nil!
+      prefixed(s, "s")
+      second = s.shell?.not_nil!
+      second.panes.focused.try(&.name).should eq("prompt")
+      prefixed(s, "k")
+      s.shell?.should be(second)
+      second.panes.focused.try(&.name).should eq("output")
+      prefixed(s, "k")
+      s.shell?.should be(first)
+      prefixed(s, "j")
+      s.shell?.should be(second)
+    end
+  end
+
+  it "sends the pane keys to a single shell" do
+    splits do |s|
+      prefixed(s, "k")
+      s.shell?.not_nil!.panes.focused.try(&.name).should eq("output")
+      prefixed(s, "x")
+      s.panes.leaves.size.should eq(1)
+    end
+  end
+
+  it "closes a shell, unless a command runs" do
+    splits do |s|
+      first = s.shell?.not_nil!
+      prefixed(s, "v")
+      second = s.shell?.not_nil!
+      type(second, "sleep 0.2")
+      Drive.press(second, "enter")
+      prefixed(s, "x")
+      s.panes.leaves.size.should eq(2)
+      prefixed(s, "h")
+      s.shell?.should be(first)
+      prefixed(s, "x")
+      s.panes.leaves.size.should eq(1)
+      s.shell?.should be(second)
+    end
+  end
+
+  it "splits on /split" do
+    splits do |s|
+      type(s.shell?.not_nil!, "/split down")
+      msgs = [Drive.press(s, "enter").try(&.call)].compact
+      until msgs.empty?
+        case msg = msgs.pop
+        when Conchula::TUI::BatchMsg then msg.cmds.each { |c| c.call.try { |m| msgs << m } }
+        when Conchula::TUI::PaneMsg
+          next unless msg.msg.is_a?(Conchula::TUI::BatchMsg | Shell::SplitMsg)
+          split = msg.msg.is_a?(Shell::SplitMsg)
+          cmd = s.update(msg)
+          cmd.try(&.call).try { |m| msgs << m } unless split
+        end
+      end
+      s.panes.leaves.size.should eq(2)
+    end
+  end
+end

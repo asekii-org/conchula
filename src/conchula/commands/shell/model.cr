@@ -131,12 +131,13 @@ module Conchula::Commands::Shell
     # The branch checked out in a directory, or nil when it has to be looked up again.
     @branch : {String, String?}? = nil
 
-    def initialize(*, @shell : String, prompt : String, prompt_style : Style, @placeholder : String,
+    def initialize(*, @shell : String, prompt : String, @prompt_style : Style, @placeholder : String,
                    @command_style : Style, @status_style : Style, @history_path : String?, scrollback : Int32,
-                   match_style : Style, match_highlight_style : Style, @max_lines : Int32 = 10,
+                   @match_style : Style, @match_highlight_style : Style, @max_lines : Int32 = 10,
                    @block_height : Int32 = 15, @fold : FoldPolicy = FoldPolicy::Auto,
-                   @border : Border = Border::NONE, @border_style : Style = Style.new)
-      @interpreter = Interpreter.new(@shell, Conchula.context.dir || Dir.current,
+                   @border : Border = Border::NONE, @border_style : Style = Style.new,
+                   interpreter : Interpreter? = nil)
+      @interpreter = interpreter || Interpreter.new(@shell, Conchula.context.dir || Dir.current,
         Conchula.context.vars.try(&.dup) || ENV.to_h)
       @limit = Math.max(scrollback, 1)
       @prompt_text = prompt
@@ -163,7 +164,8 @@ module Conchula::Commands::Shell
       @panes.on_quit { |leaf, interrupted| pane_quit(leaf, interrupted) }
       @output.footer_keys = FOOTER
       @output.fold_height = Math.max(@block_height, 0)
-      @output.extra_help = [{"Blocks", OUTPUT_KEYS.map { |k| {k.label, k.help} } + OBJECT_HELP}]
+      @output.extra_help = [{"Blocks", OUTPUT_KEYS.map { |k| {k.label, k.help} } + OBJECT_HELP},
+                            {"Splits", Splits::HELP}]
       keys = {} of String => Proc(Int32, TUI::Cmd?)
       OUTPUT_KEYS.each do |k|
         action = k.action
@@ -179,6 +181,27 @@ module Conchula::Commands::Shell
     def init : TUI::Cmd?
       @interpreter.load
       @panes.init
+    end
+
+    # Returns a new shell with the options of this one, which starts from its directory, variables, aliases and
+    # functions.
+    def fork : Model
+      Model.new(shell: @shell, prompt: @prompt_text, prompt_style: @prompt_style, placeholder: @placeholder,
+        command_style: @command_style, status_style: @status_style, history_path: @history_path, scrollback: @limit,
+        match_style: @match_style, match_highlight_style: @match_highlight_style, max_lines: @max_lines,
+        block_height: @block_height, fold: @fold, border: @border, border_style: @border_style,
+        interpreter: @interpreter.fork)
+    end
+
+    def focused=(value : Bool)
+      @panes.focused.try(&.focused = value)
+    end
+
+    # Shows why the shell can't be closed now and returns true, if a command runs.
+    def refuse_close? : Bool
+      return false unless busy?
+      @output.message = busy_message
+      true
     end
 
     # Ends what the shell keeps between commands.
@@ -690,6 +713,15 @@ module Conchula::Commands::Shell
           history_block(args.join(' '))
           nil
         })
+      table << Pager::CommandSpec.new("split", "[right|down]", "open another shell beside this one", ->(args : Array(String)) : TUI::Cmd? {
+        axis = case args.first? || "right"
+               when "right" then TUI::Axis::Row
+               when "down"  then TUI::Axis::Column
+               else              raise Pager::CommandError.new("split takes right or down")
+               end
+        @later = -> { SplitMsg.new(axis).as(TUI::Msg?) }
+        nil
+      }, choices: %w(right down))
       table << Pager::CommandSpec.new("quit", "", "quit, unless a command runs", ->(_args : Array(String)) : TUI::Cmd? {
         if busy?
           @output.message = busy_message
