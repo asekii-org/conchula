@@ -34,29 +34,11 @@ module Conchula::GoTemplate
     end
   end
 
-  # A `{{/* comment */}}`.
-  class CommentNode < Node
-    getter text : String
-
-    def initialize(pos : Int32, @text : String)
-      super(pos)
-    end
-
-    def to_s(io : IO) : Nil
-      io << "{{" << @text << "}}"
-    end
-  end
-
   # A pipeline with its optional variable declarations.
   class PipeNode < Node
-    getter line : Int32
     property? assign = false
     getter decl = [] of VariableNode
     getter cmds = [] of CommandNode
-
-    def initialize(pos : Int32, @line : Int32)
-      super(pos)
-    end
 
     def to_s(io : IO) : Nil
       unless @decl.empty?
@@ -69,10 +51,9 @@ module Conchula::GoTemplate
 
   # An action that prints the value of its pipeline.
   class ActionNode < Node
-    getter line : Int32
     getter pipe : PipeNode
 
-    def initialize(pos : Int32, @line : Int32, @pipe : PipeNode)
+    def initialize(pos : Int32, @pipe : PipeNode)
       super(pos)
     end
 
@@ -222,12 +203,6 @@ module Conchula::GoTemplate
 
   # An `{{else}}`; only seen while parsing.
   class ElseNode < Node
-    getter line : Int32
-
-    def initialize(pos : Int32, @line : Int32)
-      super(pos)
-    end
-
     def to_s(io : IO) : Nil
       io << "{{else}}"
     end
@@ -242,12 +217,11 @@ module Conchula::GoTemplate
     end
 
     getter kind : Kind
-    getter line : Int32
     getter pipe : PipeNode
     getter list : ListNode
     getter else_list : ListNode?
 
-    def initialize(@kind : Kind, pos : Int32, @line : Int32, @pipe : PipeNode, @list : ListNode, @else_list : ListNode?)
+    def initialize(@kind : Kind, pos : Int32, @pipe : PipeNode, @list : ListNode, @else_list : ListNode?)
       super(pos)
     end
 
@@ -274,11 +248,10 @@ module Conchula::GoTemplate
 
   # A `{{template "name" pipeline}}` invocation.
   class TemplateNode < Node
-    getter line : Int32
     getter name : String
     getter pipe : PipeNode?
 
-    def initialize(pos : Int32, @line : Int32, @name : String, @pipe : PipeNode?)
+    def initialize(pos : Int32, @name : String, @pipe : PipeNode?)
       super(pos)
     end
 

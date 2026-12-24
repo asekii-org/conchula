@@ -138,7 +138,6 @@ module Conchula::GoTemplate
         print_value(node, value) if node.pipe.decl.empty?
       when BreakNode    then raise BreakSignal.new
       when ContinueNode then raise ContinueSignal.new
-      when CommentNode
       when BranchNode
         node.kind.range? ? walk_range(dot, node) : walk_if_or_with(dot, node)
       when ListNode     then node.nodes.each { |n| walk(dot, n) }
@@ -161,7 +160,6 @@ module Conchula::GoTemplate
     end
 
     private def walk_range(dot : Value, node : BranchNode) : Nil
-      at(node)
       saved = mark
       value = eval_pipeline(dot, node.pipe)
       inner = mark
@@ -207,7 +205,6 @@ module Conchula::GoTemplate
     end
 
     private def walk_template(dot : Value, node : TemplateNode) : Nil
-      at(node)
       tree = @template.lookup(node.name) || errorf("template #{GoFmt.quote(node.name)} not defined")
       errorf("exceeded maximum template depth (#{Template::MAX_EXEC_DEPTH})") if @depth == Template::MAX_EXEC_DEPTH
       dot = eval_pipeline(dot, node.pipe)
@@ -241,8 +238,8 @@ module Conchula::GoTemplate
     private def eval_command(dot : Value, cmd : CommandNode, final : Final) : Value
       first = cmd.args[0]
       case first
-      when FieldNode      then return eval_field_node(dot, first, cmd.args, final)
-      when ChainNode      then return eval_chain_node(dot, first, cmd.args, final)
+      when FieldNode      then return eval_field_node(dot, first)
+      when ChainNode      then return eval_chain_node(dot, first)
       when IdentifierNode then return eval_function(dot, first, cmd, cmd.args, final)
       when PipeNode
         not_a_function(cmd.args, final)
@@ -274,17 +271,17 @@ module Conchula::GoTemplate
       end
     end
 
-    private def eval_field_node(dot : Value, field : FieldNode, args : Array(Node)?, final : Final) : Value
+    private def eval_field_node(dot : Value, field : FieldNode) : Value
       at(field)
-      eval_field_chain(dot, dot, field, field.ident, args, final)
+      eval_field_chain(dot, field.ident)
     end
 
-    private def eval_chain_node(dot : Value, chain : ChainNode, args : Array(Node)?, final : Final) : Value
+    private def eval_chain_node(dot : Value, chain : ChainNode) : Value
       at(chain)
       errorf("internal error: no fields in evalChainNode") if chain.field.empty?
       errorf("indirection through explicit nil in #{chain}") if chain.node.is_a?(NilNode)
       receiver = eval_arg(dot, Param::Any, chain.node)
-      eval_field_chain(dot, receiver, chain, chain.field, args, final)
+      eval_field_chain(receiver, chain.field)
     end
 
     private def eval_variable_node(dot : Value, variable : VariableNode, args : Array(Node)?, final : Final) : Value
@@ -294,10 +291,10 @@ module Conchula::GoTemplate
         not_a_function(args, final) if args
         return value
       end
-      eval_field_chain(dot, value, variable, variable.ident[1..], args, final)
+      eval_field_chain(value, variable.ident[1..])
     end
 
-    private def eval_field_chain(dot : Value, receiver : Value, node : Node, ident : Array(String), args : Array(Node)?, final : Final) : Value
+    private def eval_field_chain(receiver : Value, ident : Array(String)) : Value
       ident[0...-1].each { |name| receiver = eval_field(name, receiver) }
       eval_field(ident[-1], receiver)
     end
@@ -376,11 +373,11 @@ module Conchula::GoTemplate
       when NilNode
         return nil if param.any?
         errorf("cannot assign nil to string")
-      when FieldNode      then return validate(eval_field_node(dot, node, [node] of Node, Missing.new), param)
+      when FieldNode      then return validate(eval_field_node(dot, node), param)
       when VariableNode   then return validate(eval_variable_node(dot, node, nil, Missing.new), param)
       when PipeNode       then return validate(eval_pipeline(dot, node), param)
       when IdentifierNode then return validate(eval_function(dot, node, node, nil, Missing.new), param)
-      when ChainNode      then return validate(eval_chain_node(dot, node, nil, Missing.new), param)
+      when ChainNode      then return validate(eval_chain_node(dot, node), param)
       end
       if param.string?
         return node.text if node.is_a?(StringNode)

@@ -23,6 +23,7 @@ module Conchula
     property? border_row : Bool = false
     property? wrap : Bool = true
     property width : Int32 = 0
+    # Height of the table; rows that do not fit collapse into an overflow row.
     property height : Int32 = 0
     property y_offset : Int32 = 0
     property base_style : Style = Style.new
@@ -38,14 +39,6 @@ module Conchula
 
     def initialize(@headers : Array(String) = [] of String, @rows : Array(Array(String)) = [] of Array(String))
     end
-
-    # Sets the table height; rows that do not fit collapse into an overflow row.
-    def height=(height : Int32) : Int32
-      @use_manual_height = height > 0
-      @height = height
-    end
-
-    @use_manual_height = false
 
     private def columns : Int32
       @rows.max_of?(&.size) || 0
@@ -181,7 +174,6 @@ module Conchula
 
     private def resize : Nil
       r = Resizer.new(self, @width, @height, @headers, @rows)
-      r.use_manual_height = @use_manual_height
       r.y_offset = @y_offset
       @widths, @heights = r.optimized_widths
       @first_visible, @last_visible, @overflow_height = r.visible_row_indexes
@@ -202,7 +194,6 @@ module Conchula
         end
       end
 
-      property use_manual_height = false
       property y_offset = 0
 
       @all_rows : Array(Array(String))
@@ -354,7 +345,7 @@ module Conchula
       end
 
       private def max_total : Int32
-        @columns.each_with_index.sum { |(c, j)| c.fixed_width > 0 ? c.fixed_width : c.max + x_padding(j) }
+        max_column_widths.sum
       end
 
       private def total_horizontal_padding : Int32
@@ -380,7 +371,7 @@ module Conchula
       end
 
       def visible_row_indexes : {Int32, Int32, Int32}
-        return {0, -2, 0} unless @use_manual_height
+        return {0, -2, 0} unless @table_height > 0
         b = ->(x : Bool) { x ? 1 : 0 }
         has_headers = !@headers.empty?
         hh = b.call(has_headers)
