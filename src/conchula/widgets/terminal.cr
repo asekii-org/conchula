@@ -39,7 +39,10 @@ module Conchula::Widgets
       "f1" => Tesserula::Key::F1, "f2" => Tesserula::Key::F2, "f3" => Tesserula::Key::F3, "f4" => Tesserula::Key::F4,
       "f5" => Tesserula::Key::F5, "f6" => Tesserula::Key::F6, "f7" => Tesserula::Key::F7, "f8" => Tesserula::Key::F8,
       "f9" => Tesserula::Key::F9, "f10" => Tesserula::Key::F10, "f11" => Tesserula::Key::F11,
-      "f12" => Tesserula::Key::F12,
+      "f12" => Tesserula::Key::F12, "f13" => Tesserula::Key::F13, "f14" => Tesserula::Key::F14,
+      "f15" => Tesserula::Key::F15, "f16" => Tesserula::Key::F16, "f17" => Tesserula::Key::F17,
+      "f18" => Tesserula::Key::F18, "f19" => Tesserula::Key::F19, "f20" => Tesserula::Key::F20,
+      "menu" => Tesserula::Key::Menu,
     }
 
     # conchula's names of keys that stand for a character.
@@ -186,6 +189,7 @@ module Conchula::Widgets
       mods = Tesserula::Mods::None
       mods |= Tesserula::Mods::Control if key.ctrl?
       mods |= Tesserula::Mods::Alt if key.alt?
+      mods |= Tesserula::Mods::Super if key.super?
       unless key.text.empty?
         text = key.text
         return Tesserula::KeyEvent.new(code: text[0].ord.to_u32, mods: mods, text: text)
@@ -195,8 +199,14 @@ module Conchula::Widgets
         return Tesserula::KeyEvent.new(key: named, mods: mods)
       end
       char = CHARS[key.code]? || (key.code.size == 1 ? key.code[0] : return nil)
-      char = char.upcase if key.shift?
-      Tesserula::KeyEvent.new(code: char.ord.to_u32, mods: mods)
+      shifted = char
+      if key.shift?
+        mods |= Tesserula::Mods::Shift
+        shifted = char.upcase
+      end
+      # The text goes after ESC for alt; with ctrl the code picks the control byte.
+      text = key.ctrl? ? "" : shifted.to_s
+      Tesserula::KeyEvent.new(code: char.ord.to_u32, shifted: shifted.ord.to_u32, mods: mods, text: text)
     end
 
     # Returns the program's screen as lines of styled text, scrolled back by `#scroll` rows, with the selection

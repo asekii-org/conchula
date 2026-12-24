@@ -124,7 +124,7 @@ module Conchula::Commands
       @toggle_all : Widgets::Binding
       @quit = Widgets::Binding.new(%w(esc), "esc", "quit")
       @abort = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "abort")
-      @submit = Widgets::Binding.new(%w(enter ctrl+q), "enter", "submit")
+      @submit = Widgets::Binding.new(%w(enter shift+enter ctrl+q), "enter", "submit")
 
       def initialize(@input : Widgets::TextInput, @viewport : Widgets::Viewport, *,
                      @choices : Hash(String, String), @filtering : Array(String), @matches : Array(Fuzzy::Match),
@@ -135,7 +135,7 @@ module Conchula::Commands
         multi = @limit > 1
         @toggle_and_next = Widgets::Binding.new(%w(tab), "tab", "toggle", enabled: multi)
         @toggle_and_previous = Widgets::Binding.new(%w(shift+tab), "shift+tab", "toggle", enabled: multi)
-        @toggle = Widgets::Binding.new(%w(ctrl+@), "ctrl+@", "toggle", enabled: multi)
+        @toggle = Widgets::Binding.new(%w(ctrl+space), "ctrl+space", "toggle", enabled: multi)
         @toggle_all = Widgets::Binding.new(%w(ctrl+a), "ctrl+a", "select all", enabled: multi)
       end
 

@@ -10,8 +10,8 @@ module Conchula::Widgets
     PAGE_UP    = Binding.new(%w(K pgup), "pgup", "page up")
     PAGE_DOWN  = Binding.new(%w(J pgdown), "pgdown", "page down")
     BACK       = Binding.new(%w(h backspace left esc), "h", "back")
-    OPEN       = Binding.new(%w(l right enter), "l", "open")
-    SELECT     = Binding.new(%w(enter), "enter", "select")
+    OPEN       = Binding.new(%w(l right enter shift+enter), "l", "open")
+    SELECT     = Binding.new(%w(enter shift+enter), "enter", "select")
 
     # Styles of the listing.
     record Styles,

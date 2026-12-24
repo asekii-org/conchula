@@ -58,7 +58,7 @@ module Conchula::Commands::Shell
       "pgup" => PromptAction::PageUp, "shift+pgup" => PromptAction::PageUp,
       "pgdown" => PromptAction::PageDown, "shift+pgdown" => PromptAction::PageDown,
       "alt+up" => PromptAction::BlockUp, "alt+down" => PromptAction::BlockDown, "esc" => PromptAction::Output,
-      "ctrl+o" => PromptAction::FoldLast, "ctrl+r" => PromptAction::Search, "ctrl+w" => PromptAction::Wrap,
+      "ctrl+o" => PromptAction::FoldLast, "ctrl+r" => PromptAction::Search, "alt+shift+w" => PromptAction::Wrap,
     }
 
     FOOTER = [
@@ -120,7 +120,7 @@ module Conchula::Commands::Shell
       area.placeholder = @placeholder
       area.styles = Widgets::TextArea::Styles.new(cursor_line: Style.new, end_of_buffer: Style.new,
         prompt: prompt_style)
-      area.insert_newline = Widgets::Binding.new(%w(alt+enter ctrl+j))
+      area.insert_newline = Widgets::Binding.new(%w(shift+enter alt+enter ctrl+j))
       @prompt = Prompt.new(area, @status_style)
       @prompt.hint_line = border.none?
       @box = TUI.column(
@@ -491,7 +491,7 @@ module Conchula::Commands::Shell
     # Handles a key while the prompt takes a `/` command, or returns nil to let the prompt type it.
     private def command_key(name : String) : TUI::Cmd?
       case name
-      when "enter"
+      when "enter", "shift+enter"
         line = area.value.strip
         command_mode(false)
         return TUI.batch(true_cmd, fit_prompt) if line.empty?

@@ -1,7 +1,7 @@
 module Conchula::Commands
   # `conchula input`: prompts for one line of text and prints it.
   module Input
-    SUBMIT = Widgets::Binding.new(%w(enter), "enter", "submit")
+    SUBMIT = Widgets::Binding.new(%w(enter shift+enter), "enter", "submit")
 
     def self.run(v : CLI::Values) : Nil
       value = v.string("value")
@@ -67,7 +67,7 @@ module Conchula::Commands
           when "esc"
             @quitting = true
             return TUI::QUIT
-          when "enter"
+          when "enter", "shift+enter"
             @quitting = true
             @submitted = true
             return TUI::QUIT

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.19.0] - 2026-12-24
+
+### Added
+
+- read split keys and kitty key reports, add word keys
+
 ## [0.18.0] - 2026-12-24
 
 ### Breaking

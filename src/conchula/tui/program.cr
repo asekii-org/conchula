@@ -390,17 +390,35 @@ module Conchula::TUI
       cooked = Term.pending(tty)
       spawn do
         parser = @parser = InputParser.new
-        buf = Bytes.new(4096)
-        until @done || tty.closed?
-          n = begin
-            tty.read(buf)
-          rescue IO::Error
-            0
-          end
-          break if n == 0
-          cooked = Program.uncook(buf, n, cooked)
-          parser.feed(buf[0, n]).each { |m| @channel.send(m) unless @done }
+        Program.read_input(tty, parser, cooked) do |msgs|
+          msgs.each { |m| @channel.send(m) unless @done }
+          !@done
         end
+      end
+    end
+
+    # How long an unfinished escape sequence waits for its rest before it counts as typed, as a lone esc.
+    ESCAPE_WAIT = 50.milliseconds
+
+    # Reads *io* until it ends or the block returns false, yielding the messages *parser* makes of each read.
+    #
+    # The first *cooked* bytes were typed before the terminal went raw; see `.uncook`.
+    # :nodoc:
+    def self.read_input(io : IO::FileDescriptor, parser : InputParser, cooked : Int32 = 0, & : Array(Msg) -> Bool) : Nil
+      buf = Bytes.new(4096)
+      until io.closed?
+        io.read_timeout = parser.pending? ? ESCAPE_WAIT : nil
+        n = begin
+          io.read(buf)
+        rescue IO::TimeoutError
+          break unless yield parser.feed(Bytes.empty, flush: true)
+          next
+        rescue IO::Error
+          0
+        end
+        break if n == 0
+        cooked = Program.uncook(buf, n, cooked)
+        break unless yield parser.feed(buf[0, n], flush: false)
       end
     end
 

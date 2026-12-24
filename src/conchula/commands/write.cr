@@ -59,7 +59,7 @@ module Conchula::Commands
 
     # The text area with an optional header and key help.
     class Model < TUI::Model
-      INSERT_NEWLINE = Widgets::Binding.new(%w(ctrl+j), "ctrl+j", "insert newline")
+      INSERT_NEWLINE = Widgets::Binding.new(%w(shift+enter ctrl+j), "ctrl+j", "insert newline")
       QUIT           = Widgets::Binding.new(%w(esc), "esc", "quit")
       ABORT          = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "cancel")
       OPEN_EDITOR    = Widgets::Binding.new(%w(ctrl+e), "ctrl+e", "open editor")

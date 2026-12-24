@@ -351,7 +351,7 @@ module Conchula::Widgets
 
     private def press_prompt(prompt : Prompt, msg : TUI::KeyMsg) : TUI::Cmd?
       case msg.key.to_s
-      when "enter"
+      when "enter", "shift+enter"
         @prompt = nil
         guard { @session.run(prompt.ask.action(prompt.input.value, prompt.count)) }
         follow
@@ -388,9 +388,9 @@ module Conchula::Widgets
     private def pressed_char(key : TUI::Key) : Char?
       return if key.ctrl? || key.alt?
       case key.to_s
-      when "space" then ' '
-      when "enter" then '\n'
-      when "tab"   then '\t'
+      when "space"                then ' '
+      when "enter", "shift+enter" then '\n'
+      when "tab"                  then '\t'
       else
         text = key.text
         text[0] if text.size == 1

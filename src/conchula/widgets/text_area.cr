@@ -7,12 +7,12 @@ module Conchula::Widgets
 
     CHARACTER_FORWARD    = Binding.new(%w(right ctrl+f))
     CHARACTER_BACKWARD   = Binding.new(%w(left ctrl+b))
-    WORD_FORWARD         = Binding.new(%w(alt+right alt+f))
-    WORD_BACKWARD        = Binding.new(%w(alt+left alt+b))
+    WORD_FORWARD         = Binding.new(%w(alt+right ctrl+right alt+f))
+    WORD_BACKWARD        = Binding.new(%w(alt+left ctrl+left alt+b))
     LINE_NEXT            = Binding.new(%w(down ctrl+n))
     LINE_PREVIOUS        = Binding.new(%w(up ctrl+p))
-    DELETE_WORD_BACKWARD = Binding.new(%w(alt+backspace ctrl+w))
-    DELETE_WORD_FORWARD  = Binding.new(%w(alt+delete alt+d))
+    DELETE_WORD_BACKWARD = Binding.new(%w(alt+backspace ctrl+backspace ctrl+w))
+    DELETE_WORD_FORWARD  = Binding.new(%w(alt+delete ctrl+delete alt+d))
     DELETE_AFTER_CURSOR  = Binding.new(%w(ctrl+k))
     DELETE_BEFORE_CURSOR = Binding.new(%w(ctrl+u))
     DELETE_CHAR_BACKWARD = Binding.new(%w(backspace ctrl+h))
@@ -30,7 +30,7 @@ module Conchula::Widgets
     TRANSPOSE_BACKWARD   = Binding.new(%w(ctrl+t))
     COPY                 = Binding.new(%w(alt+w))
     CUT                  = Binding.new(%w(ctrl+x))
-    UNDO                 = Binding.new(%w(ctrl+z ctrl+_))
+    UNDO                 = Binding.new(%w(ctrl+z ctrl+_ ctrl+/))
     REDO                 = Binding.new(%w(ctrl+y alt+z))
 
     # Cursor moves, which keys with shift make into selections.
@@ -119,7 +119,7 @@ module Conchula::Widgets
     property max_height : Int32 = 99
     property max_width : Int32 = DEFAULT_MAX_WIDTH
     property styles : Styles = Styles.new
-    property insert_newline : Binding = Binding.new(%w(enter ctrl+m))
+    property insert_newline : Binding = Binding.new(%w(enter ctrl+m shift+enter))
     getter cursor : Cursor
     getter width : Int32 = 0
     getter height : Int32 = 0
@@ -433,11 +433,12 @@ module Conchula::Widgets
         if @col <= 0
           merge_line_above(@row)
         elsif !line.empty?
-          @value[@row] = line[0, @col - 1] + line[@col..]
-          self.cursor_column = @col - 1
+          from = Clusters.before(line, @col)
+          @value[@row] = line[0, from] + line[@col..]
+          self.cursor_column = from
         end
       when DELETE_CHAR_FORWARD
-        line = @value[@row] = line[0, @col] + line[@col + 1..] if @col < line.size
+        line = @value[@row] = line[0, @col] + line[Clusters.after(line, @col)..] if @col < line.size
         merge_line_below(@row) if @col >= line.size
       when DELETE_WORD_BACKWARD
         @col <= 0 ? merge_line_above(@row) : delete_word_left
@@ -592,12 +593,13 @@ module Conchula::Widgets
       prev_cr = false
       text.each_char do |c|
         case c
-        when Char::REPLACEMENT then nil
-        when '\n'              then chars << '\n' unless prev_cr
-        when '\r'              then chars << '\n'
-        when '\t'              then 4.times { chars << ' ' }
-        when .control?         then nil
-        else                        chars << c
+        when Char::REPLACEMENT  then nil
+        when '\n'               then chars << '\n' unless prev_cr
+        when '\r'               then chars << '\n'
+        when '\t'               then 4.times { chars << ' ' }
+        when '\u200C', '\u200D' then chars << c
+        when .control?          then nil
+        else                         chars << c
         end
         prev_cr = c == '\r'
       end
@@ -653,7 +655,7 @@ module Conchula::Widgets
 
     private def character_right : Nil
       if @col < @value[@row].size
-        self.cursor_column = @col + 1
+        self.cursor_column = Clusters.after(@value[@row], @col)
       elsif @row < @value.size - 1
         @row += 1
         self.cursor_column = 0
@@ -666,7 +668,7 @@ module Conchula::Widgets
         self.cursor_column = @value[@row].size
         return unless inside_line
       end
-      self.cursor_column = @col - 1 if @col > 0
+      self.cursor_column = Clusters.before(@value[@row], @col) if @col > 0
     end
 
     private def word_left : Nil

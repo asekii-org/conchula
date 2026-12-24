@@ -78,7 +78,7 @@ conchula write --header "Release notes" --height 10 --show-line-numbers > notes.
 | Key | Action |
 | --- | --- |
 | enter, ctrl+d | submit |
-| ctrl+j | new line |
+| shift+enter, ctrl+j | new line |
 | ctrl+e | open the text in your editor |
 | shift+arrows | select |
 | alt+w, ctrl+x | copy, cut |

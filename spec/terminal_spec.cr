@@ -69,7 +69,9 @@ describe Conchula::Widgets::Terminal do
     Terminal.event(key("tab", shift: true)).should eq Tesserula::KeyEvent.new(key: Tesserula::Key::Tab, mods: Tesserula::Mods::Shift)
     Terminal.event(key("space", " ")).not_nil!.text.should eq " "
     Terminal.event(key("space", ctrl: true)).not_nil!.code.should eq ' '.ord
-    Terminal.event(key("x", alt: true, shift: true)).not_nil!.code.should eq 'X'.ord
+    event = Terminal.event(key("x", alt: true, shift: true)).not_nil!
+    {event.code, event.shifted, event.text}.should eq({'x'.ord, 'X'.ord, "X"})
+    event.mods.should eq(Tesserula::Mods::Alt | Tesserula::Mods::Shift)
     Terminal.event(key("nosuchkey")).should be_nil
   end
 

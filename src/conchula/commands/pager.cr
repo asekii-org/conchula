@@ -77,7 +77,7 @@ module Conchula::Commands
     # keys and the mouse.
     class Model < TUI::Model
       @focused = true
-      CONFIRM  = Widgets::Binding.new(%w(enter), "enter", "confirm")
+      CONFIRM  = Widgets::Binding.new(%w(enter shift+enter), "enter", "confirm")
       CANCEL   = Widgets::Binding.new(%w(ctrl+c ctrl+d esc), "esc", "cancel")
       COMPLETE = Widgets::Binding.new(%w(tab), "tab", "complete")
       ABORT    = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "abort")

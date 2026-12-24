@@ -111,7 +111,7 @@ module Conchula::Commands
       END_     = Widgets::Binding.new(%w(G end))
       ABORT    = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "abort")
       QUIT     = Widgets::Binding.new(%w(esc), "esc", "quit")
-      SUBMIT   = Widgets::Binding.new(%w(enter ctrl+q), "enter", "submit")
+      SUBMIT   = Widgets::Binding.new(%w(enter shift+enter ctrl+q), "enter", "submit")
       NAVIGATE = Widgets::Binding.new(%w(up down right left), "←↓↑→", "navigate")
 
       SUBDUED      = Style.new.foreground("#979797")
@@ -133,7 +133,7 @@ module Conchula::Commands
                      @cursor_style : Style, header_style : Style, @item_style : Style, @selected_item_style : Style,
                      @show_help : Bool, toggle : Bool, toggle_all : Bool)
         @frame = Frame.new(padding, header, header_style)
-        @toggle = Widgets::Binding.new(%w(space tab x ctrl+@), "x", "toggle", toggle)
+        @toggle = Widgets::Binding.new(%w(space tab x ctrl+space), "x", "toggle", toggle)
         @toggle_all = Widgets::Binding.new(%w(a A ctrl+a), "ctrl+a", "select all", toggle_all)
       end
 
