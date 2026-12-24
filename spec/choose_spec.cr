@@ -1,15 +1,15 @@
 require "./spec_helper"
 
-private def choose_model(texts : Enumerable(String), *, limit : Int32 = texts.size, height = 10, index = 0) : Gum::Commands::Choose::Model
-  items = texts.map { |t| Gum::Commands::Choose::Item.new(t) }.to_a
-  pager = Gum::Widgets::Paginator.new
+private def choose_model(texts : Enumerable(String), *, limit : Int32 = texts.size, height = 10, index = 0) : Conchula::Commands::Choose::Model
+  items = texts.map { |t| Conchula::Commands::Choose::Item.new(t) }.to_a
+  pager = Conchula::Widgets::Paginator.new
   pager.per_page = height
   pager.total_items = items.size
   pager.page = index // height
-  Gum::Commands::Choose::Model.new(items, index: index, current_order: 0, num_selected: 0, height: height, limit: limit,
+  Conchula::Commands::Choose::Model.new(items, index: index, current_order: 0, num_selected: 0, height: height, limit: limit,
     paginator: pager, padding: Drive::NO_PADDING, cursor: "> ", header: "", selected_prefix: "✓ ",
-    unselected_prefix: "• ", cursor_prefix: "• ", cursor_style: Gum::Style.new, header_style: Gum::Style.new,
-    item_style: Gum::Style.new, selected_item_style: Gum::Style.new, show_help: false, toggle: true,
+    unselected_prefix: "• ", cursor_prefix: "• ", cursor_style: Conchula::Style.new, header_style: Conchula::Style.new,
+    item_style: Conchula::Style.new, selected_item_style: Conchula::Style.new, show_help: false, toggle: true,
     toggle_all: true)
 end
 
@@ -21,7 +21,7 @@ private def current(model) : String?
   Drive.lines(model).find(&.starts_with?("> ")).try(&.lchop("> ").lchop("• ").lchop("✓ "))
 end
 
-describe Gum::Commands::Choose::Model do
+describe Conchula::Commands::Choose::Model do
   it "toggles the item under the cursor with space, as typed" do
     model = choose_model(%w(a b))
     Drive.press(model, " ")
@@ -32,7 +32,7 @@ describe Gum::Commands::Choose::Model do
 
   it "submits the item under the cursor when only one can be chosen" do
     model = choose_model(%w(a b c), limit: 1)
-    Drive.press(model, "down", "enter").should eq Gum::TUI::QUIT
+    Drive.press(model, "down", "enter").should eq Conchula::TUI::QUIT
     model.submitted?.should be_true
     chosen(model).should eq %w(b)
   end
@@ -83,7 +83,7 @@ describe Gum::Commands::Choose::Model do
   end
 
   it "leaves without submitting on esc and ctrl+c" do
-    {"esc" => Gum::TUI::QUIT, "ctrl+c" => Gum::TUI::INTERRUPT}.each do |name, cmd|
+    {"esc" => Conchula::TUI::QUIT, "ctrl+c" => Conchula::TUI::INTERRUPT}.each do |name, cmd|
       model = choose_model(%w(a b))
       Drive.press(model, name).should eq cmd
       model.submitted?.should be_false
@@ -92,7 +92,7 @@ describe Gum::Commands::Choose::Model do
 
   it "takes keys typed ahead" do
     model = choose_model(%w(a b c), limit: 1)
-    Drive.type_ahead(model, "j\e[B\rk").should eq Gum::TUI::QUIT
+    Drive.type_ahead(model, "j\e[B\rk").should eq Conchula::TUI::QUIT
     chosen(model).should eq %w(c)
   end
 

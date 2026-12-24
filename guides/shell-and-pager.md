@@ -1,12 +1,12 @@
 # Shell and pager
 
-## gum shell
+## conchula shell
 
 An interactive prompt around your shell that keeps each command and its output as a block:
 
 ```sh
-gum shell
-gum shell --shell bash --fold none --history -
+conchula shell
+conchula shell --shell bash --fold none --history -
 ```
 
 | Key at the prompt | Action |
@@ -38,17 +38,17 @@ Start a line with `!` to run a program that needs the whole terminal, such as an
 Lines starting with `/` are commands of the prompt: `/fold`, `/clear`, `/drop`, `/rerun`, `/recall`, `/history`, `/wrap`,
 `/help`, `/quit`. Type `//` for a line that starts with a slash.
 
-History is kept in `$XDG_STATE_HOME/gum/shell_history` (`~/.local/state` by default). `--history FILE` moves it and
+History is kept in `$XDG_STATE_HOME/conchula/shell_history` (`~/.local/state` by default). `--history FILE` moves it and
 `--history -` turns it off. It holds commands as typed, so avoid typing secrets in them.
 
-`GUM_SHELL_*` variables set the defaults, for example `GUM_SHELL_FOLD=none`.
+`CONCHULA_SHELL_*` variables set the defaults, for example `CONCHULA_SHELL_FOLD=none`.
 
-## gum pager
+## conchula pager
 
 ```sh
-gum pager < README.md
-git diff --color=always | gum pager
-gum log --help | gum pager
+conchula pager < README.md
+git diff --color=always | conchula pager
+conchula log --help | conchula pager
 ```
 
 Documents (Markdown, reStructuredText, man pages, AsciiDoc) are rendered; code, logs and colored text are shown as they

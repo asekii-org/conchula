@@ -1,8 +1,8 @@
 require "./spec_helper"
 
-alias Language = Gum::Markdown::Language
+alias Language = Conchula::Markdown::Language
 
-describe "Gum::Markdown.detect" do
+describe "Conchula::Markdown.detect" do
   {
     "# Title\n\ntext\n"                             => Language::Markdown,
     "Title\n=====\n\ntext\n"                        => Language::Markdown,
@@ -33,32 +33,32 @@ describe "Gum::Markdown.detect" do
     "====\nAVERAGE TIME\n" + "=" * 60 + "\n"        => Language::Markdown,
   }.each do |input, language|
     it "reads #{input.inspect} as #{language}" do
-      Gum::Markdown.detect(input).should eq(language)
+      Conchula::Markdown.detect(input).should eq(language)
     end
   end
 
   it "reads input that is not UTF-8" do
-    Gum::Markdown.detect("# hi \xff\n").should eq(Language::Markdown)
-    Gum::Markdown.markdown("# hi \xff\n", "notty").should contain("hi")
+    Conchula::Markdown.detect("# hi \xff\n").should eq(Language::Markdown)
+    Conchula::Markdown.markdown("# hi \xff\n", "notty").should contain("hi")
   end
 end
 
-describe "Gum::Markdown.markdown" do
+describe "Conchula::Markdown.markdown" do
   Dir.glob("#{FIXTURES}/formats/sample.*").reject(&.ends_with?(".ans")).sort.each do |path|
     %w(notty dark).each do |theme|
       it "renders #{File.basename(path)} in #{theme}" do
-        Gum::Markdown.markdown(File.read(path), theme).should eq(File.read("#{path}.#{theme}.ans"))
+        Conchula::Markdown.markdown(File.read(path), theme).should eq(File.read("#{path}.#{theme}.ans"))
       end
     end
   end
 
   it "letters and numbers reStructuredText enumerations" do
-    Gum::Markdown.enumerate(28, DocUtil::Enumerator::LowerAlpha).should eq("ab")
-    Gum::Markdown.enumerate(1994, DocUtil::Enumerator::UpperRoman).should eq("MCMXCIV")
+    Conchula::Markdown.enumerate(28, DocUtil::Enumerator::LowerAlpha).should eq("ab")
+    Conchula::Markdown.enumerate(1994, DocUtil::Enumerator::UpperRoman).should eq("MCMXCIV")
   end
 end
 
-describe "Gum::Markdown.document?" do
+describe "Conchula::Markdown.document?" do
   {
     "# Changelog\n\n## [1.0.0]\n\n- add things\n"                      => true,
     "Read [the guide](https://example.com) and **this**.\n"            => true,
@@ -81,7 +81,7 @@ describe "Gum::Markdown.document?" do
     ("captured 1/9\n" * 20) + "## Report\n\n| a | b |\n|---|---|\n"    => false,
   }.each do |input, document|
     it "#{document ? "renders" : "keeps"} #{input.inspect}" do
-      Gum::Markdown.document?(input).should eq(document)
+      Conchula::Markdown.document?(input).should eq(document)
     end
   end
 end

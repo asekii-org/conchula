@@ -1,4 +1,4 @@
-Usage: gum format [<template> ...] [flags]
+Usage: conchula format [<template> ...] [flags]
 
 Format a string using a template
 
@@ -9,7 +9,7 @@ Flags:
   -h, --help               Show context-sensitive help.
   -v, --version            Print the version number
 
-      --theme="pink"       Glamour theme to use for markdown formatting ($GUM_FORMAT_THEME)
-  -l, --language=""        Programming language to parse code ($GUM_FORMAT_LANGUAGE)
-      --[no-]strip-ansi    Strip ANSI sequences when reading from STDIN ($GUM_FORMAT_STRIP_ANSI)
-  -t, --type="markdown"    Format to use (markdown,template,code,emoji) ($GUM_FORMAT_TYPE)
+      --theme="pink"       Glamour theme to use for markdown formatting ($CONCHULA_FORMAT_THEME)
+  -l, --language=""        Programming language to parse code ($CONCHULA_FORMAT_LANGUAGE)
+      --[no-]strip-ansi    Strip ANSI sequences when reading from STDIN ($CONCHULA_FORMAT_STRIP_ANSI)
+  -t, --type="markdown"    Format to use (markdown,template,code,emoji) ($CONCHULA_FORMAT_TYPE)

@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.14.0] - 2026-12-24
+
+### Breaking
+
+- rename gum to conchula
+
 ## [0.13.1] - 2026-12-24
 
 ### Fixed

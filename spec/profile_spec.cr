@@ -1,19 +1,19 @@
 require "./spec_helper"
 
-describe Gum::Ansi::Profile do
+describe Conchula::Ansi::Profile do
   it "keeps sub-parameters together when it reduces colors" do
     text = "\e[0;4:3;58;2;255;0;0mx\e[4:0m"
-    Gum::Ansi::Profile::TrueColor.convert(text).should eq text
-    Gum::Ansi::Profile::ANSI256.convert(text).should eq "\e[;4:3;58:5:196mx\e[4:0m"
-    Gum::Ansi::Profile::ASCII.convert(text).should eq "\e[;4:3mx\e[4:0m"
+    Conchula::Ansi::Profile::TrueColor.convert(text).should eq text
+    Conchula::Ansi::Profile::ANSI256.convert(text).should eq "\e[;4:3;58:5:196mx\e[4:0m"
+    Conchula::Ansi::Profile::ASCII.convert(text).should eq "\e[;4:3mx\e[4:0m"
   end
 
   it "reduces colors written with colons" do
-    Gum::Ansi::Profile::ANSI256.convert("\e[1;38:2::255:0:0mx").should eq "\e[1;38;5;196mx"
+    Conchula::Ansi::Profile::ANSI256.convert("\e[1;38:2::255:0:0mx").should eq "\e[1;38;5;196mx"
   end
 
   it "leaves links alone" do
     link = "\e]8;id=k;http://a.b\ax\e]8;;\a"
-    Gum::Ansi::Profile::ANSI.convert(link).should eq link
+    Conchula::Ansi::Profile::ANSI.convert(link).should eq link
   end
 end

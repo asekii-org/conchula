@@ -1,27 +1,27 @@
 require "./spec_helper"
 
-describe Gum::Commands::Completion do
-  tree = Gum::Commands::Completion.tree(Gum.app)
+describe Conchula::Commands::Completion do
+  tree = Conchula::Commands::Completion.tree(Conchula.app)
 
-  it "generates gum's bash script" do
-    Gum::Commands::Completion.bash_script(tree).should eq(File.read("#{FIXTURES}/completion/gum.bash"))
+  it "generates conchula's bash script" do
+    Conchula::Commands::Completion.bash_script(tree).should eq(File.read("#{FIXTURES}/completion/conchula.bash"))
   end
 
-  it "generates gum's zsh script" do
-    Gum::Commands::Completion.zsh_script(tree).should eq(File.read("#{FIXTURES}/completion/gum.zsh"))
+  it "generates conchula's zsh script" do
+    Conchula::Commands::Completion.zsh_script(tree).should eq(File.read("#{FIXTURES}/completion/conchula.zsh"))
   end
 
-  it "generates gum's fish script" do
-    Gum::Commands::Completion.fish_script(tree).should eq(File.read("#{FIXTURES}/completion/gum.fish"))
+  it "generates conchula's fish script" do
+    Conchula::Commands::Completion.fish_script(tree).should eq(File.read("#{FIXTURES}/completion/conchula.fish"))
   end
 
   %w(bash zsh fish).each do |shell|
     it "generates a #{shell} script #{shell} can read" do
       pending!("#{shell} is not installed") unless Process.find_executable(shell)
       script = case shell
-               when "bash" then Gum::Commands::Completion.bash_script(tree)
-               when "zsh"  then Gum::Commands::Completion.zsh_script(tree)
-               else             Gum::Commands::Completion.fish_script(tree)
+               when "bash" then Conchula::Commands::Completion.bash_script(tree)
+               when "zsh"  then Conchula::Commands::Completion.zsh_script(tree)
+               else             Conchula::Commands::Completion.fish_script(tree)
                end
       error = IO::Memory.new
       status = Process.run(shell, ["-n"], input: IO::Memory.new(script), error: error)
@@ -31,10 +31,10 @@ describe Gum::Commands::Completion do
   end
 end
 
-describe Gum::Commands::Man do
-  it "generates gum's man page" do
-    expected = File.read("#{FIXTURES}/completion/gum.1")
-    page = Gum::Commands::Man.page(Gum::Commands::Completion.tree(Gum.app), Time.local(2026, 12, 21))
+describe Conchula::Commands::Man do
+  it "generates conchula's man page" do
+    expected = File.read("#{FIXTURES}/completion/conchula.1")
+    page = Conchula::Commands::Man.page(Conchula::Commands::Completion.tree(Conchula.app), Time.local(2026, 12, 21))
     page.should eq(expected)
   end
 end

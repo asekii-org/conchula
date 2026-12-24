@@ -1,4 +1,4 @@
-Usage: gum log <text> ... [flags]
+Usage: conchula log <text> ... [flags]
 
 Log messages to output
 
@@ -17,20 +17,26 @@ Flags:
   -s, --structured          Use structured logging
   -t, --time=""             The time format to use (kitchen, layout, ansic,
                             rfc822, etc...)
-      --min-level=""        Minimal level to show ($GUM_LOG_LEVEL)
+      --min-level=""        Minimal level to show ($CONCHULA_LOG_LEVEL)
 
 Style Flags
-  --level.foreground=""        Foreground Color ($GUM_LOG_LEVEL_FOREGROUND)
-  --level.background=""        Background Color ($GUM_LOG_LEVEL_BACKGROUND)
-  --time.foreground=""         Foreground Color ($GUM_LOG_TIME_FOREGROUND)
-  --time.background=""         Background Color ($GUM_LOG_TIME_BACKGROUND)
-  --prefix.foreground=""       Foreground Color ($GUM_LOG_PREFIX_FOREGROUND)
-  --prefix.background=""       Background Color ($GUM_LOG_PREFIX_BACKGROUND)
-  --message.foreground=""      Foreground Color ($GUM_LOG_MESSAGE_FOREGROUND)
-  --message.background=""      Background Color ($GUM_LOG_MESSAGE_BACKGROUND)
-  --key.foreground=""          Foreground Color ($GUM_LOG_KEY_FOREGROUND)
-  --key.background=""          Background Color ($GUM_LOG_KEY_BACKGROUND)
-  --value.foreground=""        Foreground Color ($GUM_LOG_VALUE_FOREGROUND)
-  --value.background=""        Background Color ($GUM_LOG_VALUE_BACKGROUND)
-  --separator.foreground=""    Foreground Color ($GUM_LOG_SEPARATOR_FOREGROUND)
-  --separator.background=""    Background Color ($GUM_LOG_SEPARATOR_BACKGROUND)
+  --level.foreground=""        Foreground Color ($CONCHULA_LOG_LEVEL_FOREGROUND)
+  --level.background=""        Background Color ($CONCHULA_LOG_LEVEL_BACKGROUND)
+  --time.foreground=""         Foreground Color ($CONCHULA_LOG_TIME_FOREGROUND)
+  --time.background=""         Background Color ($CONCHULA_LOG_TIME_BACKGROUND)
+  --prefix.foreground=""       Foreground Color
+                               ($CONCHULA_LOG_PREFIX_FOREGROUND)
+  --prefix.background=""       Background Color
+                               ($CONCHULA_LOG_PREFIX_BACKGROUND)
+  --message.foreground=""      Foreground Color
+                               ($CONCHULA_LOG_MESSAGE_FOREGROUND)
+  --message.background=""      Background Color
+                               ($CONCHULA_LOG_MESSAGE_BACKGROUND)
+  --key.foreground=""          Foreground Color ($CONCHULA_LOG_KEY_FOREGROUND)
+  --key.background=""          Background Color ($CONCHULA_LOG_KEY_BACKGROUND)
+  --value.foreground=""        Foreground Color ($CONCHULA_LOG_VALUE_FOREGROUND)
+  --value.background=""        Background Color ($CONCHULA_LOG_VALUE_BACKGROUND)
+  --separator.foreground=""    Foreground Color
+                               ($CONCHULA_LOG_SEPARATOR_FOREGROUND)
+  --separator.background=""    Background Color
+                               ($CONCHULA_LOG_SEPARATOR_BACKGROUND)

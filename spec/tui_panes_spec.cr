@@ -1,19 +1,19 @@
 require "./spec_helper"
 
-private class Fake < Gum::TUI::Model
+private class Fake < Conchula::TUI::Model
   getter name : String
-  getter msgs = [] of Gum::TUI::Msg
+  getter msgs = [] of Conchula::TUI::Msg
   getter? has_focus = false
-  property reply : Gum::TUI::Cmd? = nil
+  property reply : Conchula::TUI::Cmd? = nil
   @width = 0
   @height = 0
 
   def initialize(@name : String)
   end
 
-  def update(msg : Gum::TUI::Msg) : Gum::TUI::Cmd?
+  def update(msg : Conchula::TUI::Msg) : Conchula::TUI::Cmd?
     @msgs << msg
-    if msg.is_a?(Gum::TUI::ResizeMsg)
+    if msg.is_a?(Conchula::TUI::ResizeMsg)
       @width = msg.width
       @height = msg.height
     end
@@ -29,57 +29,57 @@ private class Fake < Gum::TUI::Model
   end
 
   def keys : Array(String)
-    msgs.compact_map { |m| m.as?(Gum::TUI::KeyMsg).try(&.to_s) }
+    msgs.compact_map { |m| m.as?(Conchula::TUI::KeyMsg).try(&.to_s) }
   end
 
-  def mice : Array(Gum::TUI::MouseMsg)
-    msgs.compact_map(&.as?(Gum::TUI::MouseMsg))
+  def mice : Array(Conchula::TUI::MouseMsg)
+    msgs.compact_map(&.as?(Conchula::TUI::MouseMsg))
   end
 end
 
-private class Answer < Gum::TUI::Msg
+private class Answer < Conchula::TUI::Msg
 end
 
-private def key(name : String, ctrl = false) : Gum::TUI::KeyMsg
-  Gum::TUI::KeyMsg.new(Gum::TUI::Key.new(name, ctrl: ctrl))
+private def key(name : String, ctrl = false) : Conchula::TUI::KeyMsg
+  Conchula::TUI::KeyMsg.new(Conchula::TUI::Key.new(name, ctrl: ctrl))
 end
 
-private def prefix : Gum::TUI::KeyMsg
+private def prefix : Conchula::TUI::KeyMsg
   key("@", ctrl: true)
 end
 
 # Runs *cmd* and feeds what it answers back, as `Program` would, without its fibers.
-private def settle(panes : Gum::TUI::Panes, cmd : Gum::TUI::Cmd?) : Symbol?
+private def settle(panes : Conchula::TUI::Panes, cmd : Conchula::TUI::Cmd?) : Symbol?
   queue = [cmd]
   while c = queue.shift?
     next unless c
-    return :quit if c == Gum::TUI::QUIT
+    return :quit if c == Conchula::TUI::QUIT
     msg = c.call
     case msg
-    when Gum::TUI::QuitMsg  then return :quit
-    when Gum::TUI::BatchMsg then queue.concat(msg.cmds)
-    when Gum::TUI::Msg      then queue << panes.update(msg)
+    when Conchula::TUI::QuitMsg  then return :quit
+    when Conchula::TUI::BatchMsg then queue.concat(msg.cmds)
+    when Conchula::TUI::Msg      then queue << panes.update(msg)
     end
   end
   nil
 end
 
-private def layout : {Gum::TUI::Panes, Fake, Fake, Fake}
+private def layout : {Conchula::TUI::Panes, Fake, Fake, Fake}
   a, b, c = Fake.new("a"), Fake.new("b"), Fake.new("c")
-  panes = Gum::TUI::Panes.new(Gum::TUI.row(
-    Gum::TUI.pane("a", a, Gum::TUI::Size.cells(10)),
-    Gum::TUI.column(Gum::TUI.pane("b", b), Gum::TUI.pane("c", c, Gum::TUI::Size.cells(3)))))
-  settle(panes, panes.update(Gum::TUI::ResizeMsg.new(40, 12)))
+  panes = Conchula::TUI::Panes.new(Conchula::TUI.row(
+    Conchula::TUI.pane("a", a, Conchula::TUI::Size.cells(10)),
+    Conchula::TUI.column(Conchula::TUI.pane("b", b), Conchula::TUI.pane("c", c, Conchula::TUI::Size.cells(3)))))
+  settle(panes, panes.update(Conchula::TUI::ResizeMsg.new(40, 12)))
   {panes, a, b, c}
 end
 
-describe Gum::TUI::Panes do
+describe Conchula::TUI::Panes do
   it "splits the room by cells, ratios and fills" do
-    s = Gum::TUI::Size
-    Gum::TUI::Panes.lengths([s.cells(10), s.fill], 40).should eq([10, 29])
-    Gum::TUI::Panes.lengths([s.ratio(0.5), s.fill(1.0), s.fill(2.0)], 32).should eq([15, 5, 10])
-    Gum::TUI::Panes.lengths([s.cells(50), s.fill], 20).should eq([19, 0])
-    Gum::TUI::Panes.lengths([s.cells(3), s.cells(3)], 20).should eq([3, 16])
+    s = Conchula::TUI::Size
+    Conchula::TUI::Panes.lengths([s.cells(10), s.fill], 40).should eq([10, 29])
+    Conchula::TUI::Panes.lengths([s.ratio(0.5), s.fill(1.0), s.fill(2.0)], 32).should eq([15, 5, 10])
+    Conchula::TUI::Panes.lengths([s.cells(50), s.fill], 20).should eq([19, 0])
+    Conchula::TUI::Panes.lengths([s.cells(3), s.cells(3)], 20).should eq([3, 16])
   end
 
   it "sizes each pane and draws them with dividers" do
@@ -87,9 +87,9 @@ describe Gum::TUI::Panes do
     a.view.lines.first.should eq("a 10x12")
     b.view.lines.first.should eq("b 29x8")
     c.view.lines.first.should eq("c 29x3")
-    lines = Gum::Ansi.strip(panes.view).lines
+    lines = Conchula::Ansi.strip(panes.view).lines
     lines.size.should eq(12)
-    lines.all? { |l| Gum::Ansi.width(l) == 40 }.should be_true
+    lines.all? { |l| Conchula::Ansi.width(l) == 40 }.should be_true
     lines[0].should eq("a 10x12   │b 29x8" + " " * 23)
     lines[8].should eq("a         │" + "─" * 29)
     lines[9].should start_with("a         │c 29x3")
@@ -118,21 +118,21 @@ describe Gum::TUI::Panes do
 
   it "routes a click to the pane under it in its own cells and keeps a drag there" do
     panes, a, b, _ = layout
-    m = Gum::TUI::MouseMsg
-    panes.update(m.new(Gum::TUI::MouseMsg::Button::Left, 15, 2))
+    m = Conchula::TUI::MouseMsg
+    panes.update(m.new(Conchula::TUI::MouseMsg::Button::Left, 15, 2))
     panes.focused.try(&.name).should eq("b")
-    panes.update(m.new(Gum::TUI::MouseMsg::Button::Left, 3, 4, motion: true))
-    panes.update(m.new(Gum::TUI::MouseMsg::Button::Left, 3, 4, release: true))
+    panes.update(m.new(Conchula::TUI::MouseMsg::Button::Left, 3, 4, motion: true))
+    panes.update(m.new(Conchula::TUI::MouseMsg::Button::Left, 3, 4, release: true))
     b.mice.map { |e| {e.x, e.y, e.motion?, e.release?} }.should eq([{4, 2, false, false}, {-8, 4, true, false}, {-8, 4, false, true}])
     a.mice.should be_empty
-    panes.update(m.new(Gum::TUI::MouseMsg::Button::WheelDown, 2, 2))
+    panes.update(m.new(Conchula::TUI::MouseMsg::Button::WheelDown, 2, 2))
     a.mice.size.should eq(1)
     panes.focused.try(&.name).should eq("b")
   end
 
   it "sends a command's answer to the pane that asked" do
     panes, a, b, _ = layout
-    b.reply = -> { Answer.new.as(Gum::TUI::Msg?) }
+    b.reply = -> { Answer.new.as(Conchula::TUI::Msg?) }
     panes.update(prefix)
     panes.update(key("l"))
     cmd = panes.update(key("y"))
@@ -144,14 +144,14 @@ describe Gum::TUI::Panes do
 
   it "closes a pane whose model quits and quits when none is left" do
     panes, a, b, c = layout
-    a.reply = Gum::TUI::QUIT
+    a.reply = Conchula::TUI::QUIT
     settle(panes, panes.update(key("q"))).should be_nil
     panes.leaves.map(&.name).should eq(%w(b c))
     b.view.lines.first.should eq("b 40x8")
     panes.focused.try(&.name).should eq("b")
-    b.reply = Gum::TUI::QUIT
+    b.reply = Conchula::TUI::QUIT
     settle(panes, panes.update(key("q")))
-    c.reply = Gum::TUI::QUIT
+    c.reply = Conchula::TUI::QUIT
     settle(panes, panes.update(key("q"))).should eq(:quit)
   end
 
@@ -159,7 +159,7 @@ describe Gum::TUI::Panes do
     panes, a, _, _ = layout
     quits = [] of {String, Bool}
     panes.on_quit { |leaf, interrupted| quits << {leaf.name, interrupted}; nil }
-    a.reply = Gum::TUI::INTERRUPT
+    a.reply = Conchula::TUI::INTERRUPT
     settle(panes, panes.update(key("q")))
     quits.should eq([{"a", true}])
     panes.leaves.size.should eq(3)
@@ -170,7 +170,7 @@ describe Gum::TUI::Panes do
     panes.update(prefix)
     panes.update(key("z"))
     a.view.lines.first.should eq("a 40x12")
-    Gum::Ansi.strip(panes.view).lines.first.should eq("a 40x12" + " " * 33)
+    Conchula::Ansi.strip(panes.view).lines.first.should eq("a 40x12" + " " * 33)
     panes.update(prefix)
     panes.update(key("z"))
     a.view.lines.first.should eq("a 10x12")
@@ -178,50 +178,50 @@ describe Gum::TUI::Panes do
 
   it "shows one tab of a stack and flips between them" do
     a, b = Fake.new("a"), Fake.new("b")
-    panes = Gum::TUI::Panes.new(Gum::TUI.stack(Gum::TUI.pane("a", a), Gum::TUI.pane("b", b)))
-    panes.update(Gum::TUI::ResizeMsg.new(20, 5))
-    lines = Gum::Ansi.strip(panes.view).lines
+    panes = Conchula::TUI::Panes.new(Conchula::TUI.stack(Conchula::TUI.pane("a", a), Conchula::TUI.pane("b", b)))
+    panes.update(Conchula::TUI::ResizeMsg.new(20, 5))
+    lines = Conchula::Ansi.strip(panes.view).lines
     lines[0].should eq(" a  b " + " " * 14)
     lines[1].should start_with("a 20x4")
     panes.update(prefix)
     panes.update(key("n"))
     panes.focused.try(&.name).should eq("b")
-    Gum::Ansi.strip(panes.view).lines[1].should start_with("b 20x4")
-    m = Gum::TUI::MouseMsg
-    panes.update(m.new(Gum::TUI::MouseMsg::Button::Left, 1, 0))
+    Conchula::Ansi.strip(panes.view).lines[1].should start_with("b 20x4")
+    m = Conchula::TUI::MouseMsg
+    panes.update(m.new(Conchula::TUI::MouseMsg::Button::Left, 1, 0))
     panes.focused.try(&.name).should eq("a")
   end
 
   it "adds a pane beside another" do
     panes, a, _, _ = layout
     d = Fake.new("d")
-    settle(panes, panes.add(Gum::TUI.pane("d", d), panes["a"], Gum::TUI::Axis::Column))
+    settle(panes, panes.add(Conchula::TUI.pane("d", d), panes["a"], Conchula::TUI::Axis::Column))
     a.view.lines.first.should eq("a 10x5")
     d.view.lines.first.should eq("d 10x6")
   end
 
   it "addresses the answer to a handed-over terminal" do
     panes, a, _, _ = layout
-    a.reply = -> { Gum::TUI::ExecMsg.new(["true"]) { |_| Answer.new.as(Gum::TUI::Msg?) }.as(Gum::TUI::Msg?) }
+    a.reply = -> { Conchula::TUI::ExecMsg.new(["true"]) { |_| Answer.new.as(Conchula::TUI::Msg?) }.as(Conchula::TUI::Msg?) }
     cmd = panes.update(key("e"))
     a.reply = nil
-    exec = cmd.not_nil!.call.as(Gum::TUI::ExecMsg)
-    answer = exec.callback.call(true).as(Gum::TUI::PaneMsg)
+    exec = cmd.not_nil!.call.as(Conchula::TUI::ExecMsg)
+    answer = exec.callback.call(true).as(Conchula::TUI::PaneMsg)
     panes.update(answer)
     a.msgs.count(&.is_a?(Answer)).should eq(1)
   end
 end
 
-describe "Gum::TUI::Panes frames" do
+describe "Conchula::TUI::Panes frames" do
   it "boxes a column with a heading, a caption and a joined rule" do
     a, b = Fake.new("a"), Fake.new("b")
-    split = Gum::TUI.column(Gum::TUI.pane("a", a), Gum::TUI.pane("b", b, Gum::TUI::Size.cells(1)),
-      frame: Gum::Border::ROUNDED, heading: "box")
-    split.frame_style = Gum::Style.new
+    split = Conchula::TUI.column(Conchula::TUI.pane("a", a), Conchula::TUI.pane("b", b, Conchula::TUI::Size.cells(1)),
+      frame: Conchula::Border::ROUNDED, heading: "box")
+    split.frame_style = Conchula::Style.new
     split.caption = "hint"
-    panes = Gum::TUI::Panes.new(split)
-    panes.update(Gum::TUI::ResizeMsg.new(12, 6))
-    Gum::Ansi.strip(panes.view).split('\n').should eq [
+    panes = Conchula::TUI::Panes.new(split)
+    panes.update(Conchula::TUI::ResizeMsg.new(12, 6))
+    Conchula::Ansi.strip(panes.view).split('\n').should eq [
       "╭─ box ────╮",
       "│a 10x2    │",
       "│a         │",
@@ -233,28 +233,28 @@ describe "Gum::TUI::Panes frames" do
 
   it "joins a row's dividers to the edges and offsets the mouse" do
     a, b = Fake.new("a"), Fake.new("b")
-    split = Gum::TUI.row(Gum::TUI.pane("a", a, Gum::TUI::Size.cells(4)), Gum::TUI.pane("b", b), frame: Gum::Border::NORMAL)
-    split.frame_style = Gum::Style.new
-    panes = Gum::TUI::Panes.new(split)
-    panes.update(Gum::TUI::ResizeMsg.new(10, 3))
-    Gum::Ansi.strip(panes.view).split('\n').should eq ["┌────┬───┐", "│a 4x│b 3│", "└────┴───┘"]
-    panes.update(Gum::TUI::MouseMsg.new(Gum::TUI::MouseMsg::Button::Left, 6, 1))
+    split = Conchula::TUI.row(Conchula::TUI.pane("a", a, Conchula::TUI::Size.cells(4)), Conchula::TUI.pane("b", b), frame: Conchula::Border::NORMAL)
+    split.frame_style = Conchula::Style.new
+    panes = Conchula::TUI::Panes.new(split)
+    panes.update(Conchula::TUI::ResizeMsg.new(10, 3))
+    Conchula::Ansi.strip(panes.view).split('\n').should eq ["┌────┬───┐", "│a 4x│b 3│", "└────┴───┘"]
+    panes.update(Conchula::TUI::MouseMsg.new(Conchula::TUI::MouseMsg::Button::Left, 6, 1))
     b.mice.last.x.should eq 0
     b.mice.last.y.should eq 0
   end
 end
 
-describe "Gum::TUI::Panes#cover" do
+describe "Conchula::TUI::Panes#cover" do
   it "shows a pane in place of another until it closes" do
     a, b, c = Fake.new("a"), Fake.new("b"), Fake.new("c")
-    panes = Gum::TUI::Panes.new(Gum::TUI.column(Gum::TUI.pane("a", a), Gum::TUI.pane("b", b, Gum::TUI::Size.cells(1))))
-    panes.update(Gum::TUI::ResizeMsg.new(6, 4))
-    cover = Gum::TUI.pane("c", c)
+    panes = Conchula::TUI::Panes.new(Conchula::TUI.column(Conchula::TUI.pane("a", a), Conchula::TUI.pane("b", b, Conchula::TUI::Size.cells(1))))
+    panes.update(Conchula::TUI::ResizeMsg.new(6, 4))
+    cover = Conchula::TUI.pane("c", c)
     panes.cover(cover, panes["a"])
     panes.focused.should eq cover
-    Gum::Ansi.strip(panes.view).split('\n').should eq ["c 6x2 ", "c     ", "──────", "b 6x1 "]
+    Conchula::Ansi.strip(panes.view).split('\n').should eq ["c 6x2 ", "c     ", "──────", "b 6x1 "]
     panes.close(cover)
     panes.focused.try(&.name).should eq "a"
-    Gum::Ansi.strip(panes.view).split('\n')[0].should eq "a 6x2 "
+    Conchula::Ansi.strip(panes.view).split('\n')[0].should eq "a 6x2 "
   end
 end

@@ -1,7 +1,7 @@
 {
   "$schema": "./packager.schema.json",
-  "name": "gum",
-  "version": "0.13.3",
+  "name": "conchula",
+  "version": "0.14.0",
   "description": "A Crystal port of charmbracelet/gum: glamorous shell scripts, with panes and sessions",
   "license": "MIT",
   "formats": [
@@ -9,8 +9,9 @@
     "run"
   ],
   "files": [
-    "bin/gum",
-    "bin/gum-service"
+    "bin/conchula",
+    "bin/conchula-service",
+    "bin/gum"
   ],
   "dependencies": {
     "bundle": true,
@@ -21,23 +22,23 @@
       },
       {
         "source": "README.md",
-        "destination": "share/doc/gum/README.md"
+        "destination": "share/doc/conchula/README.md"
       },
       {
         "source": "guides",
-        "destination": "share/doc/gum/guides"
+        "destination": "share/doc/conchula/guides"
       },
       {
         "source": "LICENSE",
-        "destination": "share/doc/gum/LICENSE"
+        "destination": "share/doc/conchula/LICENSE"
       },
       {
         "source": "LICENSE.gum",
-        "destination": "share/doc/gum/LICENSE.gum"
+        "destination": "share/doc/conchula/LICENSE.gum"
       }
     ]
   },
-  "entrypoint": "bin/gum",
+  "entrypoint": "bin/conchula",
   "installer": {
     "prefix": "/usr/local"
   },

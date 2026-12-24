@@ -1,4 +1,4 @@
-Usage: gum <command> [flags]
+Usage: conchula <command> [flags]
 
 A tool for [38;5;212mglamorous[m shell scripts.
 
@@ -15,9 +15,10 @@ Commands:
   input            Prompt for some input
   join             Join text vertically or horizontally
   pager            Scroll through a file
-  session          Show the gum commands of a script in panes
+  session          Show the conchula commands of a script in panes
   shell            Run commands from a prompt line with their output in a pager
-  term             Run a program on a terminal in gum's screen or a session pane
+  term             Run a program on a terminal in conchula's screen or a session
+                   pane
   spin             Display spinner while running a command
   style            Apply coloring, borders, spacing to text
   table            Render a table of data
@@ -25,4 +26,4 @@ Commands:
   log              Log messages to output
   version-check    Semver check current gum version
 
-Run "gum <command> --help" for more information on a command.
+Run "conchula <command> --help" for more information on a command.

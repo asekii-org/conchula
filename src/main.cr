@@ -1,3 +1,3 @@
-require "./gum"
+require "./conchula"
 
-exit Gum.main(ARGV)
+exit Conchula.main(ARGV)

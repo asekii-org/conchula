@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pick examples from a list and run them one after another; `make examples` runs this with the built gum.
+# Pick examples from a list and run them one after another; `make examples` runs this with the built conchula.
 set -uo pipefail
 
 dir=$(cd "$(dirname "$0")" && pwd)
@@ -16,26 +16,26 @@ for file in "$dir"/*.sh "$dir"/*.fish; do
 done
 
 while true; do
-    mapfile -t picked < <(gum choose --no-limit --ordered --label-delimiter $'\t' \
+    mapfile -t picked < <(conchula choose --no-limit --ordered --label-delimiter $'\t' \
         --header "Examples: x marks, enter runs, esc quits" "${options[@]}"; echo "status $?")
     # The last line carries choose's status: esc or ctrl+c ends the loop.
     [ "${picked[-1]}" = "status 0" ] || exit 0
     unset 'picked[-1]'
     mapfile -t picked < <(printf '%s\n' "${picked[@]}" | grep -v '^$')
     if [ "${#picked[@]}" -eq 0 ]; then
-        gum log --level info "mark examples with x first"
+        conchula log --level info "mark examples with x first"
         continue
     fi
 
     for name in "${picked[@]}"; do
-        gum style --bold --foreground 212 --margin "1 0 0 0" "▶ $name"
+        conchula style --bold --foreground 212 --margin "1 0 0 0" "▶ $name"
         case $name in
             *.fish) fish "$dir/$name" ;;
             *) bash "$dir/$name" ;;
         esac
         status=$?
-        [ "$status" -eq 0 ] || gum log --level warn "$name ended" status "$status"
+        [ "$status" -eq 0 ] || conchula log --level warn "$name ended" status "$status"
     done
 
-    gum confirm "Run more examples?" || exit 0
+    conchula confirm "Run more examples?" || exit 0
 done

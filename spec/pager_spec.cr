@@ -1,11 +1,11 @@
 require "./spec_helper"
 require "compress/gzip"
 
-describe "Gum::Commands::Pager.file" do
+describe "Conchula::Commands::Pager.file" do
   it "reads the file a path names" do
     path = File.tempname("pager", ".md")
     File.write(path, "# Hi\n")
-    Gum::Commands::Pager.file(path).should eq("# Hi\n")
+    Conchula::Commands::Pager.file(path).should eq("# Hi\n")
   ensure
     File.delete(path) if path && File.exists?(path)
   end
@@ -13,82 +13,82 @@ describe "Gum::Commands::Pager.file" do
   it "gunzips .gz files" do
     path = File.tempname("pager", ".1.gz")
     File.open(path, "w") { |f| Compress::Gzip::Writer.open(f, &.print(".TH X 1\n")) }
-    Gum::Commands::Pager.file(path).should eq(".TH X 1\n")
+    Conchula::Commands::Pager.file(path).should eq(".TH X 1\n")
   ensure
     File.delete(path) if path && File.exists?(path)
   end
 
   it "returns nil for text that names no file" do
-    Gum::Commands::Pager.file("just some text").should be_nil
-    Gum::Commands::Pager.file(Dir.tempdir).should be_nil
-    Gum::Commands::Pager.file("a\nb").should be_nil
+    Conchula::Commands::Pager.file("just some text").should be_nil
+    Conchula::Commands::Pager.file(Dir.tempdir).should be_nil
+    Conchula::Commands::Pager.file("a\nb").should be_nil
   end
 
   it "reports gzip data it cannot read" do
     path = File.tempname("pager", ".gz")
     File.write(path, "x")
-    expect_raises(Gum::Error, "unable to read #{path}: invalid gzip data") { Gum::Commands::Pager.file(path) }
+    expect_raises(Conchula::Error, "unable to read #{path}: invalid gzip data") { Conchula::Commands::Pager.file(path) }
   ensure
     File.delete(path) if path && File.exists?(path)
   end
 end
 
-describe "Gum::Commands::Pager.overlay" do
+describe "Conchula::Commands::Pager.overlay" do
   it "draws the box over the middle of the screen" do
     base = (1..5).map { |i| "row#{i}-----" }.join('\n')
-    out = Gum::Commands::Pager.overlay(base, "AB\nCD", 10, 5)
-    lines = out.split('\n').map { |l| Gum::Ansi.strip(l) }
+    out = Conchula::Commands::Pager.overlay(base, "AB\nCD", 10, 5)
+    lines = out.split('\n').map { |l| Conchula::Ansi.strip(l) }
     lines[1].should eq("row2AB---")
     lines[2].should eq("row3CD---")
     lines[0].should eq("row1-----")
   end
 
   it "cuts a box taller than the screen" do
-    out = Gum::Commands::Pager.overlay("a\nb", "1\n2\n3\n4", 4, 2)
+    out = Conchula::Commands::Pager.overlay("a\nb", "1\n2\n3\n4", 4, 2)
     out.split('\n').size.should eq(2)
   end
 end
 
-private def pager_model(src : String, *, rendered = false, wrap = true, mode = Gum::Commands::Pager::CodeMode::Wrap,
-                        width = 40, height = 14) : Gum::Commands::Pager::Model
-  viewport = Gum::Widgets::Viewport.new(0, 0)
-  viewport.style = Gum::Style.new.border(Gum::Border::ROUNDED).padding(0, 1)
-  model = Gum::Commands::Pager::Model.new(viewport, src, Gum::Commands::Pager.renderer(src), rendered: rendered,
-    show_line_numbers: true, line_number_style: Gum::Style.new, soft_wrap: wrap, match_style: Gum::Style.new.bold,
-    match_highlight_style: Gum::Style.new.reverse, code_mode: mode)
-  model.update(Gum::TUI::ResizeMsg.new(width, height))
+private def pager_model(src : String, *, rendered = false, wrap = true, mode = Conchula::Commands::Pager::CodeMode::Wrap,
+                        width = 40, height = 14) : Conchula::Commands::Pager::Model
+  viewport = Conchula::Widgets::Viewport.new(0, 0)
+  viewport.style = Conchula::Style.new.border(Conchula::Border::ROUNDED).padding(0, 1)
+  model = Conchula::Commands::Pager::Model.new(viewport, src, Conchula::Commands::Pager.renderer(src), rendered: rendered,
+    show_line_numbers: true, line_number_style: Conchula::Style.new, soft_wrap: wrap, match_style: Conchula::Style.new.bold,
+    match_highlight_style: Conchula::Style.new.reverse, code_mode: mode)
+  model.update(Conchula::TUI::ResizeMsg.new(width, height))
   model
 end
 
-private def press(model : Gum::Commands::Pager::Model, *keys : String) : Gum::TUI::Cmd?
+private def press(model : Conchula::Commands::Pager::Model, *keys : String) : Conchula::TUI::Cmd?
   cmd = nil
   keys.each do |k|
     name = k.split('+').last
     key = if k.size == 1
-            Gum::TUI::Key.char(k[0])
+            Conchula::TUI::Key.char(k[0])
           elsif !k.includes?('+') || name.size > 1
-            Gum::TUI::Key.new(name, ctrl: k.includes?("ctrl+"), alt: k.includes?("alt+"))
+            Conchula::TUI::Key.new(name, ctrl: k.includes?("ctrl+"), alt: k.includes?("alt+"))
           else
-            Gum::TUI::Key.new(name.downcase, alt: true, shift: k.includes?("shift+"))
+            Conchula::TUI::Key.new(name.downcase, alt: true, shift: k.includes?("shift+"))
           end
-    cmd = model.update(Gum::TUI::KeyMsg.new(key))
+    cmd = model.update(Conchula::TUI::KeyMsg.new(key))
   end
   cmd
 end
 
-private def type(model : Gum::Commands::Pager::Model, text : String) : Nil
+private def type(model : Conchula::Commands::Pager::Model, text : String) : Nil
   text.each_char { |c| press(model, c.to_s) }
   press(model, "enter")
 end
 
-private def screen(model : Gum::Commands::Pager::Model) : String
-  Gum::Ansi.strip(model.view)
+private def screen(model : Conchula::Commands::Pager::Model) : String
+  Conchula::Ansi.strip(model.view)
 end
 
 CODE_DOC = "# Title\n\nSome text.\n\n```crystal\n" +
            (1..12).map { |i| "line #{i} of code that is rather long and goes on" }.join('\n') + "\n```\n\nafter (a word) end\n"
 
-describe Gum::Commands::Pager::Model do
+describe Conchula::Commands::Pager::Model do
   it "moves and selects with Kakoune's keys" do
     model = pager_model("alpha beta\ngamma delta\nepsilon\n")
     press(model, "w")
@@ -134,7 +134,7 @@ describe Gum::Commands::Pager::Model do
   end
 
   it "keeps code lines whole and cuts them with … in cut mode" do
-    model = pager_model(CODE_DOC, rendered: true, mode: Gum::Commands::Pager::CodeMode::Cut)
+    model = pager_model(CODE_DOC, rendered: true, mode: Conchula::Commands::Pager::CodeMode::Cut)
     lines = screen(model).lines
     lines.count(&.includes?("line 1 of code")).should eq(1)
     lines.find!(&.includes?("line 1 of code")).should contain("…")
@@ -150,7 +150,7 @@ describe Gum::Commands::Pager::Model do
   end
 
   it "scrolls a code block sideways to the cursor in scroll mode" do
-    model = pager_model(CODE_DOC, rendered: true, mode: Gum::Commands::Pager::CodeMode::Scroll)
+    model = pager_model(CODE_DOC, rendered: true, mode: Conchula::Commands::Pager::CodeMode::Scroll)
     screen(model).should_not contain("goes on")
     press(model, "/")
     type(model, "goes on")
@@ -159,7 +159,7 @@ describe Gum::Commands::Pager::Model do
   end
 
   it "boxes long code blocks and follows the cursor into them" do
-    model = pager_model(CODE_DOC, rendered: true, mode: Gum::Commands::Pager::CodeMode::Box, height: 18)
+    model = pager_model(CODE_DOC, rendered: true, mode: Conchula::Commands::Pager::CodeMode::Box, height: 18)
     screen(model).should contain("── 1–")
     screen(model).should_not contain("line 9 ")
     press(model, "/")
@@ -169,7 +169,7 @@ describe Gum::Commands::Pager::Model do
   end
 
   it "keeps searching the code a mode hides" do
-    model = pager_model(CODE_DOC, rendered: true, mode: Gum::Commands::Pager::CodeMode::Cut)
+    model = pager_model(CODE_DOC, rendered: true, mode: Conchula::Commands::Pager::CodeMode::Cut)
     press(model, "/")
     type(model, "goes on")
     model.selected.should eq(["goes on"])
@@ -243,9 +243,9 @@ describe Gum::Commands::Pager::Model do
   it "places the cursor with a click and selects with a drag" do
     model = pager_model("one two three\nfour five six\n")
     # The frame takes a column and the padding one more, then the gutter seven.
-    model.update(Gum::TUI::MouseMsg.new(:left, 13, 1))
+    model.update(Conchula::TUI::MouseMsg.new(:left, 13, 1))
     model.selected.should eq(["t"])
-    model.update(Gum::TUI::MouseMsg.new(:left, 12, 2, motion: true))
+    model.update(Conchula::TUI::MouseMsg.new(:left, 12, 2, motion: true))
     model.selected.should eq(["two three\nfour"])
   end
 
@@ -262,38 +262,38 @@ describe Gum::Commands::Pager::Model do
   end
 end
 
-describe "Gum::Commands::Pager.paint" do
+describe "Conchula::Commands::Pager.paint" do
   it "draws styles over columns and pads past the end" do
-    painted = Gum::Commands::Pager.paint("abc", [Gum::Commands::Pager::Paint.new(1, 2, Gum::Style.new.reverse),
-                                                 Gum::Commands::Pager::Paint.new(3, 4, Gum::Style.new.bold)])
-    Gum::Ansi.strip(painted).should eq("abc ")
+    painted = Conchula::Commands::Pager.paint("abc", [Conchula::Commands::Pager::Paint.new(1, 2, Conchula::Style.new.reverse),
+                                                      Conchula::Commands::Pager::Paint.new(3, 4, Conchula::Style.new.bold)])
+    Conchula::Ansi.strip(painted).should eq("abc ")
     painted.should contain("\e[7mb")
   end
 end
 
-describe "Gum::Commands::Pager.byte_at" do
+describe "Conchula::Commands::Pager.byte_at" do
   it "finds the character covering a column" do
-    Gum::Commands::Pager.byte_at("a界b", 0).should eq(0)
-    Gum::Commands::Pager.byte_at("a界b", 2).should eq(1)
-    Gum::Commands::Pager.byte_at("a界b", 3).should eq(4)
-    Gum::Commands::Pager.byte_at("a界b", 9).should eq(5)
+    Conchula::Commands::Pager.byte_at("a界b", 0).should eq(0)
+    Conchula::Commands::Pager.byte_at("a界b", 2).should eq(1)
+    Conchula::Commands::Pager.byte_at("a界b", 3).should eq(4)
+    Conchula::Commands::Pager.byte_at("a界b", 9).should eq(5)
   end
 end
 
-describe Gum::Commands::Pager::CommandTable do
-  table = Gum::Commands::Pager::CommandTable.new
+describe Conchula::Commands::Pager::CommandTable do
+  table = Conchula::Commands::Pager::CommandTable.new
   ran = [] of Array(String)
-  record_run = ->(args : Array(String)) : Gum::TUI::Cmd? { ran << args; nil }
-  table << Gum::Commands::Pager::CommandSpec.new("fold", "[box|full]", "fold", record_run, choices: %w(box full))
-  table << Gum::Commands::Pager::CommandSpec.new("full", "", "full", record_run)
-  table << Gum::Commands::Pager::CommandSpec.new("quit", "", "quit", record_run, aliases: %w(q))
+  record_run = ->(args : Array(String)) : Conchula::TUI::Cmd? { ran << args; nil }
+  table << Conchula::Commands::Pager::CommandSpec.new("fold", "[box|full]", "fold", record_run, choices: %w(box full))
+  table << Conchula::Commands::Pager::CommandSpec.new("full", "", "full", record_run)
+  table << Conchula::Commands::Pager::CommandSpec.new("quit", "", "quit", record_run, aliases: %w(q))
 
   it "runs a command by name or alias with its arguments" do
     ran.clear
     table.run("fold box 3")
     table.run("q")
     ran.should eq([["box", "3"], [] of String])
-    expect_raises(Gum::Commands::Pager::CommandError, "unknown command: nope") { table.run("nope") }
+    expect_raises(Conchula::Commands::Pager::CommandError, "unknown command: nope") { table.run("nope") }
   end
 
   it "completes names and choices as far as they agree" do
@@ -312,7 +312,7 @@ describe Gum::Commands::Pager::CommandTable do
   end
 end
 
-describe "Gum::Commands::Pager::Model focus" do
+describe "Conchula::Commands::Pager::Model focus" do
   it "hides the cursor while unfocused and keeps real selections" do
     model = pager_model("alpha\nbeta\n")
     model.view.should contain "\e[7m"

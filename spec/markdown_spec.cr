@@ -26,58 +26,58 @@ end
 # The fixtures were captured from gum 2.0.2. Where two palette colors are equally close to a theme color, chroma
 # picks either at random (it ranges over a Go map), so 06-code and 16-code-links in tokyo-night and 16-code-links
 # in dark were edited to the color the port picks.
-describe Gum::Markdown do
+describe Conchula::Markdown do
   Dir.glob("#{FIXTURES}/markdown/*.md").sort.each do |path|
     input = File.read(path)
     base = path.rchop(".md")
     Dir.glob("#{base}.*.ans").sort.each do |expected|
       theme = File.basename(expected, ".ans").split('.').last
       it "renders #{File.basename(path)} in #{theme} like gum" do
-        cells(Gum::Markdown.markdown(input, theme)).should eq(cells(File.read(expected)))
+        cells(Conchula::Markdown.markdown(input, theme)).should eq(cells(File.read(expected)))
       end
     end
   end
 
   it "replaces emoji shortcodes in plain 80-column text" do
-    cells(Gum::Markdown.emoji("I :heart: you :nope: **b**")).should eq(cells(File.read("#{FIXTURES}/markdown/emoji.ans")))
+    cells(Conchula::Markdown.emoji("I :heart: you :nope: **b**")).should eq(cells(File.read("#{FIXTURES}/markdown/emoji.ans")))
   end
 
   it "highlights code in the dark theme" do
-    Gum::Markdown.code("x := 1 // hi", "go").should contain("\e[38;5;210m:=\e[0m")
+    Conchula::Markdown.code("x := 1 // hi", "go").should contain("\e[38;5;210m:=\e[0m")
   end
 
   it "reports a missing theme with glamour's message" do
-    expect_raises(Gum::Error, "unable to render: glamour: error reading file: open nope: no such file or directory") do
-      Gum::Markdown.markdown("x", "nope")
+    expect_raises(Conchula::Error, "unable to render: glamour: error reading file: open nope: no such file or directory") do
+      Conchula::Markdown.markdown("x", "nope")
     end
   end
 
   it "reports a mistyped theme field with Go's message" do
     path = File.tempname("theme", ".json")
     File.write(path, %({"document":{"color":1}}))
-    expect_raises(Gum::Error, "json: cannot unmarshal number into Go struct field StyleConfig.document.color of type string") do
-      Gum::Markdown.markdown("x", path)
+    expect_raises(Conchula::Error, "json: cannot unmarshal number into Go struct field StyleConfig.document.color of type string") do
+      Conchula::Markdown.markdown("x", path)
     end
   ensure
     path.try { |p| File.delete?(p) }
   end
 end
 
-describe "Gum::Markdown.linkify" do
+describe "Conchula::Markdown.linkify" do
   it "links bare URLs, www hosts and email addresses as goldmark does" do
-    spans = Gum::Markdown.linkify([DocUtil::Span.new("see https://x.io/a.b, www.y.org! a@b.co.")])
+    spans = Conchula::Markdown.linkify([DocUtil::Span.new("see https://x.io/a.b, www.y.org! a@b.co.")])
     spans.compact_map(&.target).should eq ["https://x.io/a.b", "http://www.y.org", "mailto:a@b.co"]
   end
 end
 
-describe "Gum::Markdown::Renderer#layout" do
+describe "Conchula::Markdown::Renderer#layout" do
   doc = "Prose.\n\n```\n#{"x" * 50}\nshort\n```\n\n> ```\n> #{"q" * 50}\n> ```\n"
 
   it "wraps code at its room, each row led by the block's indent" do
-    styles = Gum::Markdown.styles("dark")
-    layout = Gum::Markdown::Renderer.new(styles, 40, fit: :wrap).layout(Gum::Markdown.parse(doc))
-    rows = layout.text.split('\n').map { |l| Gum::Ansi.strip(l) }
-    rows.each { |r| Gum::Ansi.width(r).should be <= 40 }
+    styles = Conchula::Markdown.styles("dark")
+    layout = Conchula::Markdown::Renderer.new(styles, 40, fit: :wrap).layout(Conchula::Markdown.parse(doc))
+    rows = layout.text.split('\n').map { |l| Conchula::Ansi.strip(l) }
+    rows.each { |r| Conchula::Ansi.width(r).should be <= 40 }
     code = rows.select(&.includes?('x'))
     code.size.should eq(2)
     code.each(&.starts_with?("    x").should(be_true))
@@ -86,32 +86,32 @@ describe "Gum::Markdown::Renderer#layout" do
   end
 
   it "keeps code lines whole and locates their rows" do
-    styles = Gum::Markdown.styles("dark")
-    layout = Gum::Markdown::Renderer.new(styles, 40, fit: :keep).layout(Gum::Markdown.parse(doc))
+    styles = Conchula::Markdown.styles("dark")
+    layout = Conchula::Markdown::Renderer.new(styles, 40, fit: :keep).layout(Conchula::Markdown.parse(doc))
     rows = layout.text.split('\n')
     block = layout.blocks.first
     block.lines.map(&.width).should eq([50, 5])
-    block.lines.each { |l| Gum::Ansi.strip(rows[l.row]).should eq(Gum::Ansi.strip(l.prefix) + Gum::Ansi.strip(l.code) + " " * Math.max(0, l.room - l.width)) }
+    block.lines.each { |l| Conchula::Ansi.strip(rows[l.row]).should eq(Conchula::Ansi.strip(l.prefix) + Conchula::Ansi.strip(l.code) + " " * Math.max(0, l.room - l.width)) }
     block.max_x.should eq(50 - block.lines.first.room)
   end
 
   it "flows code at a width of 0" do
-    styles = Gum::Markdown.styles("dark")
-    layout = Gum::Markdown::Renderer.new(styles, 0, fit: :wrap).layout(Gum::Markdown.parse(doc))
+    styles = Conchula::Markdown.styles("dark")
+    layout = Conchula::Markdown::Renderer.new(styles, 0, fit: :wrap).layout(Conchula::Markdown.parse(doc))
     layout.blocks.should be_empty
-    layout.text.should eq(Gum::Markdown.render(Gum::Markdown.parse(doc), styles, 0))
+    layout.text.should eq(Conchula::Markdown.render(Conchula::Markdown.parse(doc), styles, 0))
   end
 
   it "flows code when the text holds the placeholder itself" do
-    styles = Gum::Markdown.styles("dark")
+    styles = Conchula::Markdown.styles("dark")
     source = "A \u{E000} glyph.\n\n```\ncode\n```\n"
-    layout = Gum::Markdown::Renderer.new(styles, 40, fit: :keep).layout(Gum::Markdown.parse(source))
+    layout = Conchula::Markdown::Renderer.new(styles, 40, fit: :keep).layout(Conchula::Markdown.parse(source))
     layout.blocks.should be_empty
-    layout.text.should eq(Gum::Markdown.render(Gum::Markdown.parse(source), styles, 40))
+    layout.text.should eq(Conchula::Markdown.render(Conchula::Markdown.parse(source), styles, 40))
   end
 end
 
-describe Gum::Markdown::WrapWriter do
+describe Conchula::Markdown::WrapWriter do
   it "reopens underline colors after a line break" do
     {
       "4;58:2::1:2:3" => "4;58:2::1:2:3",
@@ -121,7 +121,7 @@ describe Gum::Markdown::WrapWriter do
       "38:2::1:2:3;1" => "1;38;2;1;2;3",
     }.each do |given, reopened|
       io = IO::Memory.new
-      Gum::Markdown::WrapWriter.new(io) << "\e[#{given}ma\nb"
+      Conchula::Markdown::WrapWriter.new(io) << "\e[#{given}ma\nb"
       io.to_s.should eq "\e[#{given}ma\e[m\n\e[#{reopened}mb"
     end
   end
