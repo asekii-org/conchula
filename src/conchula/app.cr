@@ -252,7 +252,7 @@ module Conchula
       .styles("header.", "CONCHULA_TABLE_HEADER_")
       .styles("selected.", "CONCHULA_TABLE_SELECTED_", {"foreground" => "212"})
       .flag("return-column", :int, "Which column number should be returned instead of whole row as string. Default=0 returns whole Row", short: 'r', default: "0")
-      .flag("timeout", :duration, "Timeout until choose returns selected element", default: "0s", env: "CONCHULA_TABLE_TIMEOUT")
+      .flag("timeout", :duration, "Timeout until table returns selected row", default: "0s", env: "CONCHULA_TABLE_TIMEOUT")
       .flag("mouse", :bool, "Pick a row with a click and scroll with the wheel", default: "false", env: "CONCHULA_TABLE_MOUSE")
       .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: "CONCHULA_TABLE_PADDING")
 
@@ -269,7 +269,7 @@ module Conchula
       .flag("max-lines", :int, "Maximum number of lines (0 for no limit)", default: "0")
       .flag("show-help", :bool, "Show help key binds", default: "true", negatable: true, env: "CONCHULA_WRITE_SHOW_HELP")
       .flag("cursor.mode", :string, "Cursor mode", default: "blink", env: "CONCHULA_WRITE_CURSOR_MODE", choices: %w(blink hide static))
-      .flag("timeout", :duration, "Timeout until choose returns selected element", default: "0s", env: "CONCHULA_WRITE_TIMEOUT")
+      .flag("timeout", :duration, "Timeout until write returns entered text", default: "0s", env: "CONCHULA_WRITE_TIMEOUT")
       .flag("mouse", :bool, "Place the cursor and select with the mouse and scroll with the wheel", default: "false", env: "CONCHULA_WRITE_MOUSE")
       .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: "CONCHULA_WRITE_STRIP_ANSI")
       .styles("base.", "CONCHULA_WRITE_BASE_")

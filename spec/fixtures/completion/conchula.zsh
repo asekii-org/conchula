@@ -345,7 +345,7 @@ _conchula_table() {
         "--selected.foreground=[Foreground Color]:foreground color:" \
         "--selected.background=[Background Color]:background color:" \
         '(-r --return-column=)'{-r,--return-column=}"[Which column number should be returned instead of whole row as string. Default=0 returns whole Row]:which column number should be returned instead of whole row as string. default=0 returns whole row:" \
-        "--timeout=[Timeout until choose returns selected element]:timeout until choose returns selected element:" \
+        "--timeout=[Timeout until table returns selected row]:timeout until table returns selected row:" \
         "--mouse[Pick a row with a click and scroll with the wheel]" \
         "--padding=[Padding]:padding:"
 }
@@ -364,7 +364,7 @@ _conchula_write() {
         "--max-lines=[Maximum number of lines (0 for no limit)]:maximum number of lines (0 for no limit):" \
         "--show-help[Show help key binds]" \
         "--cursor.mode=[Cursor mode]:cursor mode:(blink hide static)" \
-        "--timeout=[Timeout until choose returns selected element]:timeout until choose returns selected element:" \
+        "--timeout=[Timeout until write returns entered text]:timeout until write returns entered text:" \
         "--mouse[Place the cursor and select with the mouse and scroll with the wheel]" \
         "--strip-ansi[Strip ANSI sequences when reading from STDIN]" \
         "--base.foreground=[Foreground Color]:foreground color:" \

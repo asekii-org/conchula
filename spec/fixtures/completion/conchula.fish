@@ -301,7 +301,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l header.back
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l selected.foreground -d "Foreground Color"
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l selected.background -d "Background Color"
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -s r -l return-column -d "Which column number should be returned instead of whole row as string. Default=0 returns whole Row"
-complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l timeout -d "Timeout until choose returns selected element"
+complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l timeout -d "Timeout until table returns selected row"
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -l mouse -d "Pick a row with a click and scroll with the wheel"
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l padding -d "Padding"
 
@@ -319,7 +319,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from write' -x -l char-limit 
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -x -l max-lines -d "Maximum number of lines (0 for no limit)"
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -l show-help -d "Show help key binds"
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -xa 'blink hide static' -l cursor.mode -d "Cursor mode"
-complete -c conchula -f -n '__fish_seen_subcommand_from write' -x -l timeout -d "Timeout until choose returns selected element"
+complete -c conchula -f -n '__fish_seen_subcommand_from write' -x -l timeout -d "Timeout until write returns entered text"
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -l mouse -d "Place the cursor and select with the mouse and scroll with the wheel"
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -l strip-ansi -d "Strip ANSI sequences when reading from STDIN"
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -x -l base.foreground -d "Foreground Color"
