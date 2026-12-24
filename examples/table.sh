@@ -3,8 +3,8 @@
 set -euo pipefail
 
 csv='name,language,stars
-gum,Go,22000
-gum-cr,Crystal,1
+fzf,Go,70000
+ripgrep,Rust,52000
 glow,Go,17000
 bat,Rust,52000'
 

@@ -351,5 +351,5 @@ complete -c conchula -f -n '__fish_seen_subcommand_from log' -x -l separator.for
 complete -c conchula -f -n '__fish_seen_subcommand_from log' -x -l separator.background -d "Background Color"
 
 # version-check
-complete -c conchula -f -n '__fish_use_subcommand' -a version-check -d 'Semver check current gum version'
+complete -c conchula -f -n '__fish_use_subcommand' -a version-check -d 'Semver check the compatibility version'
 

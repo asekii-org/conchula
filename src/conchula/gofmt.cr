@@ -1,6 +1,6 @@
 module Conchula
   # Go's `fmt` printing (`Sprintf`, `Sprint`, `Sprintln`) for the value types
-  # gum's templates and log messages produce, including its error notations.
+  # templates and log messages produce, including its error notations.
   module GoFmt
     # A Go value: `nil`, `bool`, `int`, `uint8`, `float64` or `string`.
     alias Arg = Nil | Bool | Int64 | UInt8 | Float64 | String

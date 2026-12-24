@@ -286,7 +286,7 @@ module Conchula
       .styles("separator.", "CONCHULA_LOG_SEPARATOR_", {"faint" => "true"})
       .xor("format", "structured")
 
-    app.command("version-check", "Semver check current gum version") { |v| Commands::VersionCheck.run(v) }
+    app.command("version-check", "Semver check the compatibility version") { |v| Commands::VersionCheck.run(v) }
       .arg("constraint", :string, "Semantic version constraint")
 
     app

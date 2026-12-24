@@ -68,8 +68,8 @@ Yes is the default, so pass `--default=false` when silence must not mean yes.
 conchula version-check '>=2.0.0' || exit 1
 ```
 
-It compares with 2.0.2, the version of the original gum that this port follows, not with the port's own version from
-`conchula --version`.
+It compares with the compatibility version, 2.0.2, which stands for the set of commands and flags, not with the release
+version from `conchula --version`.
 
 ## Without a terminal
 
