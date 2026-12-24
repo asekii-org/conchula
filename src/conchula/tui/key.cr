@@ -132,6 +132,10 @@ module Conchula::TUI
     # Modifiers that make a key a command rather than text.
     COMMAND_MODS = MOD_CTRL | MOD_ALT | MOD_SUPER | MOD_HYPER | MOD_META
 
+    # Keys with ctrl that legacy encoding cannot tell from a named key, and that name; the kitty protocol tells
+    # them apart, but bindings were made for the legacy names.
+    CTRL_ALIASES = {'[' => "esc", 'i' => "tab", 'm' => "enter"}
+
     @pending = Bytes.empty
     @paste : IO::Memory? = nil
 
@@ -271,7 +275,13 @@ module Conchula::TUI
           inner = [] of Msg
           consumed = parse_escape(buf, i + 1, inner, flush)
           return 0 if consumed == 0
-          inner.each { |m| msgs << (m.is_a?(KeyMsg) ? KeyMsg.new(m.key.with_alt) : m) }
+          if (only = inner.first?) && inner.size == 1 && only.is_a?(KeyMsg)
+            msgs << KeyMsg.new(only.key.with_alt)
+          else
+            # An esc typed just before a mouse report, a paste or a sequence without a name.
+            msgs << KeyMsg.new(Key.new("esc"))
+            msgs.concat(inner)
+          end
           return 1 + consumed
         end
         msgs << KeyMsg.new(Key.new("esc"))
@@ -453,6 +463,11 @@ module Conchula::TUI
       fields = parts[1]?.try(&.split(':'))
       mods = (fields.try(&.[0]?).try(&.to_i?) || 1) - 1
       return nil if fields.try(&.[1]?) == "3"
+      # On another layout, a command key goes by the key of the US layout in its place, so ctrl+c stays ctrl+c.
+      if mods & COMMAND_MODS != 0 && code >= 0x80 && (base = codes[2]?.try(&.to_i?)) && 0x20 < base < 0x7f
+        code = base
+        shifted = 0
+      end
       InputParser.code_key(code, mods, shifted)
     end
 
@@ -486,6 +501,9 @@ module Conchula::TUI
       end
       return Key.char(char) unless command
       return key("space", mods) if char == ' '
+      if mods & (COMMAND_MODS | MOD_SHIFT) == MOD_CTRL && (alias_name = CTRL_ALIASES[char]?)
+        return key(alias_name, mods & ~MOD_CTRL)
+      end
       if char.letter?
         mods |= MOD_SHIFT if char.uppercase?
         return key(char.downcase.to_s, mods)

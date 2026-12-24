@@ -248,3 +248,56 @@ describe Conchula::Widgets::TextInput do
     input.value.should eq "x"
   end
 end
+
+describe "kitty keys that legacy encoding merges" do
+  it "keeps the legacy names of ctrl+[, ctrl+i and ctrl+m" do
+    parse("\e[91;5u", "\e[105;5u", "\e[109;5u").should eq ["esc", "tab", "enter"]
+  end
+
+  it "keeps them apart with more modifiers" do
+    parse("\e[105;6u", "\e[105;7u").should eq ["ctrl+shift+i", "ctrl+alt+i"]
+  end
+
+  it "goes by the US layout for commands on another layout" do
+    parse("\e[1089::99;5u", "\e[1089::99u").should eq ["ctrl+c", "с"]
+  end
+
+  it "keeps an esc typed just before a mouse report" do
+    parse("\e\e[<0;1;1M").should eq ["esc", "MouseMsg"]
+  end
+end
+
+# Returns what a program on a terminal gets for the keys *bytes* make, after it sent *setup*.
+private def guest_gets(bytes : String, setup : String = "") : String
+  term = Tesserula::Terminal.new(80, 24, Tesserula::Terminal::Options.new)
+  emulator = Tesserula::VT::Emulator.new(term, Tesserula::VT::Emulator::Options.new(glyphs: false))
+  emulator.feed(setup) unless setup.empty?
+  emulator.take_output if emulator.output?
+  Conchula::TUI::InputParser.new.feed(bytes.to_slice).each do |msg|
+    next unless msg.is_a?(Conchula::TUI::KeyMsg)
+    Conchula::Widgets::Terminal.event(msg.key).try { |event| emulator.key(event) }
+  end
+  emulator.output? ? String.new(emulator.take_output) : ""
+end
+
+describe "keys sent on to a program in a pane" do
+  it "sends a program without the kitty protocol the legacy bytes" do
+    {
+      "\e[32;5u"    => "\0",
+      "\e[91;5u"    => "\e",
+      "\e[47;5u"    => "\u001f",
+      "\e[97;6u"    => "\u0001",
+      "\e[13;2u"    => "\r",
+      "\e[97:65;4u" => "\eA",
+      "\e[99;5u"    => "\u0003",
+      "\e[1;5C"     => "\e[1;5C",
+      "x"           => "x",
+    }.each { |typed, sent| guest_gets(typed).should eq(sent), "for #{typed.inspect}" }
+  end
+
+  it "sends a program that asked for the kitty protocol its encoding" do
+    guest_gets("\e[13;2u", "\e[>1u").should eq "\e[13;2u"
+    guest_gets("\e[97;6u", "\e[>1u").should eq "\e[97;6u"
+    guest_gets("\e[97;5u", "\e[>1u").should eq "\e[97;5u"
+  end
+end

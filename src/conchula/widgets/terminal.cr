@@ -199,8 +199,14 @@ module Conchula::Widgets
         return Tesserula::KeyEvent.new(key: named, mods: mods)
       end
       char = CHARS[key.code]? || (key.code.size == 1 ? key.code[0] : return nil)
-      char = char.upcase if key.shift?
-      Tesserula::KeyEvent.new(code: char.ord.to_u32, mods: mods)
+      shifted = char
+      if key.shift?
+        mods |= Tesserula::Mods::Shift
+        shifted = char.upcase
+      end
+      # The text goes after ESC for alt; with ctrl the code picks the control byte.
+      text = key.ctrl? ? "" : shifted.to_s
+      Tesserula::KeyEvent.new(code: char.ord.to_u32, shifted: shifted.ord.to_u32, mods: mods, text: text)
     end
 
     # Returns the program's screen as lines of styled text, scrolled back by `#scroll` rows, with the selection
