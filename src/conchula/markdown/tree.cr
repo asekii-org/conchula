@@ -25,7 +25,8 @@ module Conchula::Markdown
     property spans = [] of DocUtil::Span
     property level = 0
     property language : String? = nil
-    property code = ""
+    # Collects the text of a code block, which arrives in pieces.
+    getter code_text : IO::Memory { IO::Memory.new }
     property? coded = false
     property? ordered = false
     property start = 1
@@ -35,6 +36,16 @@ module Conchula::Markdown
     getter rows = [] of Array(Array(DocUtil::Span))
 
     def initialize(@kind : Kind)
+    end
+
+    # Returns the text of a code block.
+    def code : String
+      @code_text.try(&.to_s) || ""
+    end
+
+    # Replaces the text of a code block.
+    def code=(text : String) : Nil
+      @code_text = IO::Memory.new.tap(&.<<(text))
     end
 
     # Returns the sibling before this node, or nil.
@@ -111,12 +122,12 @@ module Conchula::Markdown
     end
 
     def append(block : Node, text : String) : Nil
-      block.code += text
+      block.code_text << text
       block.coded = true
     end
 
     def bytesize(block : Node) : Int32
-      block.code.bytesize
+      block.code_text.bytesize
     end
 
     def truncate(block : Node, size : Int32) : Nil

@@ -63,9 +63,10 @@ module Conchula
     def render : String
       has_headers = !@headers.empty?
       has_rows = !@rows.empty?
+      count = columns
       return "" unless has_headers || has_rows
       if has_headers
-        (@headers.size...columns).each { @headers << "" }
+        (@headers.size...count).each { @headers << "" }
       end
 
       resize
@@ -77,10 +78,10 @@ module Conchula
           r = @first_visible
           while r < @rows.size
             break if @last_visible != -2 && r > @last_visible
-            io << row(r, false)
+            io << row(r, count, false)
             r += 1
           end
-          io << row(@last_visible + 1, true) if @last_visible != -2
+          io << row(@last_visible + 1, count, true) if @last_visible != -2
         end
         io << bottom_border if border_bottom?
       end
@@ -101,14 +102,14 @@ module Conchula
         (border_header? ? 1 : 0) + @rows.size * (border_row? ? 1 : 0)
     end
 
-    private def edge(left : String, fill : String, middle : String, right : String, has_left : Bool = border_left?, has_right : Bool = border_right?) : String
+    private def edge(left : String, fill : String, middle : String, right : String) : String
       String.build do |io|
-        io << @border_style.render(left) if has_left
+        io << @border_style.render(left) if border_left?
         @widths.each_with_index do |w, i|
           io << @border_style.render(fill * w)
           io << @border_style.render(middle) if i < @widths.size - 1 && border_column?
         end
-        io << @border_style.render(right) if has_right
+        io << @border_style.render(right) if border_right?
       end
     end
 
@@ -139,26 +140,17 @@ module Conchula
       cells.map! { |c| c.rstrip('\n') }
       String.build do |io|
         io << Conchula.join_horizontal(Pos::TOP, cells) << '\n'
-        if border_header?
-          io << @border_style.render(@border.middle_left) if border_left?
-          @headers.size.times do |i|
-            io << @border_style.render(@border.top * @widths[i])
-            io << @border_style.render(@border.middle) if i < @headers.size - 1 && border_column?
-          end
-          io << @border_style.render(@border.middle_right) if border_right?
-          io << '\n'
-        end
+        io << edge(@border.middle_left, @border.top, @border.middle, @border.middle_right) << '\n' if border_header?
       end
     end
 
-    private def row(index : Int32, overflow : Bool) : String
+    private def row(index : Int32, count : Int32, overflow : Bool) : String
       has_headers = !@headers.empty?
       height = overflow ? @overflow_height : @heights[index + (has_headers ? 1 : 0)]
       left = side(@border.left, height)
       cells = [] of String
       cells << left if border_left?
-      ncols = columns
-      ncols.times do |c|
+      count.times do |c|
         cell = overflow ? "…" : at(index, c)
         cs = style(index, c)
         cell = truncate_cell(cell, index, c) unless wrap?
@@ -167,7 +159,7 @@ module Conchula
           .width(@widths[c] - cs.horizontal_margins)
           .max_width(@widths[c])
           .render(cell)
-        cells << left if c < ncols - 1 && border_column?
+        cells << left if c < count - 1 && border_column?
       end
       cells << side(@border.right, height) if border_right?
       cells.map! { |c| c.rstrip('\n') }
@@ -202,7 +194,7 @@ module Conchula
         property min : Int32
         property max : Int32
         property median : Int32 = 0
-        property rows = [] of Array(String)
+        getter lengths = [] of Int32
         property x_padding : Int32 = 0
         property fixed_width : Int32 = 0
 
@@ -224,17 +216,17 @@ module Conchula
           row.each_with_index do |cell, i|
             len = Ansi.max_line_width(cell)
             if @columns.size <= i
-              @columns << Column.new(i, len, len).tap { |c| c.median = len }
+              @columns << Column.new(i, len, len)
               next
             end
             col = @columns[i]
-            col.rows << row
+            col.lengths << len
             col.min = Math.min(col.min, len)
             col.max = Math.max(col.max, len)
           end
         end
         @columns.each do |col|
-          col.median = Resizer.median(col.rows.map { |row| Ansi.max_line_width(row[col.index]) })
+          col.median = Resizer.median(col.lengths)
         end
 
         @y_paddings = Array.new(@all_rows.size) { [] of Int32 }

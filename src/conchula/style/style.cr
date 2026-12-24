@@ -286,10 +286,9 @@ module Conchula
       underline = underline?
       strikethrough = strikethrough?
       reverse = reverse?
-      color_ws = @color_whitespace.nil? ? true : @color_whitespace.not_nil!
+      color_ws = @color_whitespace != false
       underline_spaces = (@underline_spaces == true) || (underline && @underline_spaces != false)
       strike_spaces = (@strikethrough_spaces == true) || (strikethrough && @strikethrough_spaces != false)
-      style_ws = reverse
       use_space_styler = underline || strikethrough || underline_spaces || strike_spaces
 
       te << "1" if bold?
@@ -303,7 +302,7 @@ module Conchula
       te << "2" if faint?
       if fg = @foreground
         te << fg.fg_sgr
-        te_ws << fg.fg_sgr if style_ws
+        te_ws << fg.fg_sgr if reverse
         te_space << fg.fg_sgr if use_space_styler
       end
       if bg = @background
@@ -324,7 +323,6 @@ module Conchula
       text_style = Ansi::SGR.new(te)
       space_style = Ansi::SGR.new(te_space)
       ws_style = Ansi::SGR.new(te_ws)
-      ws = color_ws || style_ws ? ws_style : nil
 
       str = convert_tabs(str).gsub("\r\n", "\n")
       inline = inline?
@@ -351,8 +349,8 @@ module Conchula
       end
 
       unless inline
-        str = Style.pad(str, -padding_left, ws) if padding_left > 0
-        str = Style.pad(str, padding_right, ws) if padding_right > 0
+        str = Style.pad(str, -padding_left, ws_style) if padding_left > 0
+        str = Style.pad(str, padding_right, ws_style) if padding_right > 0
         str = "\n" * padding_top + str if padding_top > 0
         str += "\n" * padding_bottom if padding_bottom > 0
       end
@@ -360,7 +358,7 @@ module Conchula
       str = Style.align_vertical(str, align_vertical, height) if height > 0
 
       if str.count('\n') != 0 || width != 0
-        str = Style.align_horizontal(str, align_horizontal, width, ws)
+        str = Style.align_horizontal(str, align_horizontal, width, ws_style)
       end
 
       unless inline
@@ -390,13 +388,10 @@ module Conchula
 
     private def apply_border(str : String) : String
       border = border_style
-      has_top = @border_top || false
-      has_right = @border_right || false
-      has_bottom = @border_bottom || false
-      has_left = @border_left || false
-      if border_without_sides?
-        has_top = has_right = has_bottom = has_left = true
-      end
+      has_top = border_side?(@border_top)
+      has_right = border_side?(@border_right)
+      has_bottom = border_side?(@border_bottom)
+      has_left = border_side?(@border_left)
       return str if border.none? || !(has_top || has_right || has_bottom || has_left)
 
       lines, width = Style.lines(str)
@@ -405,27 +400,9 @@ module Conchula
       width += Border.max_rune_width(left) if has_left
       width += Border.max_rune_width(right) if has_right
 
-      tl = border.top_left
-      tr = border.top_right
-      bl = border.bottom_left
-      br = border.bottom_right
-      tl = " " if has_top && has_left && tl.empty?
-      tr = " " if has_top && has_right && tr.empty?
-      bl = " " if has_bottom && has_left && bl.empty?
-      br = " " if has_bottom && has_right && br.empty?
-      if has_top
-        tl = "" unless has_left
-        tr = "" unless has_right
-      end
-      if has_bottom
-        bl = "" unless has_left
-        br = "" unless has_right
-      end
-      tl, tr, bl, br = {tl, tr, bl, br}.map { |c| c.empty? ? c : c[0].to_s }
-
       String.build do |io|
         if has_top
-          border_styled(io, Style.horizontal_edge(tl, border.top, tr, width), @border_top_foreground, @border_top_background)
+          border_styled(io, Style.horizontal_edge(corner(border.top_left, has_left), border.top, corner(border.top_right, has_right), width), @border_top_foreground, @border_top_background)
           io << '\n'
         end
         left_chars = left.chars
@@ -442,9 +419,14 @@ module Conchula
         end
         if has_bottom
           io << '\n'
-          border_styled(io, Style.horizontal_edge(bl, border.bottom, br, width), @border_bottom_foreground, @border_bottom_background)
+          border_styled(io, Style.horizontal_edge(corner(border.bottom_left, has_left), border.bottom, corner(border.bottom_right, has_right), width), @border_bottom_foreground, @border_bottom_background)
         end
       end
+    end
+
+    # Returns the first character of *corner*, a space when it has none, or nothing without the *side* it joins.
+    private def corner(corner : String, side : Bool) : String
+      side ? (corner[0]? || ' ').to_s : ""
     end
 
     private def border_styled(io : IO, text : String, fg : Color?, bg : Color?) : Nil
@@ -458,8 +440,8 @@ module Conchula
       style = Ansi::SGR.new(@margin_background.try { |c| [c.bg_sgr] } || [] of String)
       str = Style.pad(str, -margin_left, style)
       str = Style.pad(str, margin_right, style)
-      _, width = Style.lines(str)
-      spaces = " " * width
+      return str unless margin_top > 0 || margin_bottom > 0
+      spaces = " " * Style.lines(str)[1]
       str = style.styled((spaces + "\n") * margin_top) + str if margin_top > 0
       str += style.styled(("\n" + spaces) * margin_bottom) if margin_bottom > 0
       str
@@ -483,10 +465,9 @@ module Conchula
       Restyler.run(wrapped)
     end
 
-    protected def self.pad(str : String, n : Int32, style : Ansi::SGR?, char : Char = ' ') : String
+    protected def self.pad(str : String, n : Int32, style : Ansi::SGR) : String
       return str if n == 0
-      sp = char.to_s * n.abs
-      sp = style.styled(sp) if style
+      sp = style.styled(" " * n.abs)
       String.build(str.bytesize + sp.bytesize * 4) do |io|
         str.split('\n').each_with_index do |line, i|
           io << '\n' if i > 0
@@ -518,7 +499,7 @@ module Conchula
       end
     end
 
-    protected def self.align_horizontal(str : String, pos : Position, width : Int32, style : Ansi::SGR?) : String
+    protected def self.align_horizontal(str : String, pos : Position, width : Int32, style : Ansi::SGR) : String
       lines, widest = lines(str)
       String.build(str.bytesize + 16) do |io|
         lines.each_with_index do |l, i|
@@ -528,21 +509,12 @@ module Conchula
           if short > 0
             case pos
             when Pos::RIGHT
-              s = " " * short
-              l = (style ? style.styled(s) : s) + l
+              l = style.styled(" " * short) + l
             when Pos::CENTER
               left = short // 2
-              right = left + short % 2
-              ls = " " * left
-              rs = " " * right
-              if style
-                ls = style.styled(ls)
-                rs = style.styled(rs)
-              end
-              l = ls + l + rs
+              l = style.styled(" " * left) + l + style.styled(" " * (short - left))
             else
-              s = " " * short
-              l += style ? style.styled(s) : s
+              l += style.styled(" " * short)
             end
           end
           io << l
@@ -558,13 +530,8 @@ module Conchula
       when Pos::TOP
         str + "\n" * (height - h)
       when Pos::CENTER
-        top = bottom = (height - h) // 2
-        if h + top + bottom > height
-          top -= 1
-        elsif h + top + bottom < height
-          bottom += 1
-        end
-        "\n" * top + str + "\n" * bottom
+        top = (height - h) // 2
+        "\n" * top + str + "\n" * (height - h - top)
       when Pos::BOTTOM
         "\n" * (height - h) + str
       else
@@ -632,16 +599,8 @@ module Conchula
     blocks.map! do |block|
       next block if block.size >= max_height
       extra = Array.new(max_height - block.size, "")
-      case pos
-      when Pos::TOP    then block + extra
-      when Pos::BOTTOM then extra + block
-      else
-        n = extra.size
-        split = (n * Pos.clamp(pos)).round(mode: :ties_away).to_i
-        top = n - split
-        bottom = n - top
-        extra[top..] + block + extra[bottom..]
-      end
+      before = (extra.size * Pos.clamp(pos)).round(mode: :ties_away).to_i
+      extra.first(before) + block + extra.skip(before)
     end
     String.build do |io|
       max_height.times do |i|
@@ -668,21 +627,8 @@ module Conchula
       blocks.each_with_index do |(lines, _), i|
         lines.each_with_index do |line, j|
           w = max_width - Ansi.width(line)
-          case pos
-          when Pos::LEFT
-            io << line << " " * w
-          when Pos::RIGHT
-            io << " " * w << line
-          else
-            if w < 1
-              io << line
-            else
-              split = (w * Pos.clamp(pos)).round(mode: :ties_away).to_i
-              right = w - split
-              left = w - right
-              io << " " * left << line << " " * right
-            end
-          end
+          before = (w * Pos.clamp(pos)).round(mode: :ties_away).to_i
+          io << " " * before << line << " " * (w - before)
           io << '\n' unless i == blocks.size - 1 && j == lines.size - 1
         end
       end

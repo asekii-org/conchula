@@ -160,10 +160,7 @@ module Conchula::Markdown
     # Writes one byte.
     def put(b : UInt8) : Nil
       advance(b)
-      if b == '\n'.ord
-        @io << Ansi::RESET unless @pen.zero?
-        @io << "\e]8;;\a" if @link
-      end
+      finish if b == '\n'.ord
       @io.write_byte(b)
       if b == '\n'.ord
         @link.try { |(params, url)| @io << "\e]8;" << params << ';' << url << '\a' }
@@ -295,8 +292,7 @@ module Conchula::Markdown
         unless @skip
           pen = @wrap.pen
           link = @wrap.link
-          @io << Ansi::RESET unless pen.zero?
-          @io << "\e]8;;\a" if link
+          @wrap.finish
           @indent.times { @indent_func.call }
           @skip = true
           @io << pen unless pen.zero?
