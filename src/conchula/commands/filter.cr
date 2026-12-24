@@ -62,7 +62,7 @@ module Conchula::Commands
         raise Error.new("nothing selected")
       end
       if !model.selected.empty?
-        Conchula.puts(model.selected.keys.join(v.string("output-delimiter")))
+        Conchula.puts(model.selected.join(v.string("output-delimiter")))
       elsif (match = model.matches[model.cursor]?) && model.cursor >= 0
         Conchula.puts(match.str)
       end
@@ -101,11 +101,12 @@ module Conchula::Commands
       private INPUT_TARGET = -1
 
       getter matches : Array(Fuzzy::Match)
-      getter selected = {} of String => Bool
+      getter selected = Set(String).new
       property cursor = 0
       getter? submitted = false
 
-      @num_selected = 0
+      # The cursor and height that the viewport's content was built for; nil once the matches or the selection changed.
+      @drawn : {Int32, Int32}?
       @quitting = false
       @help = Widgets::Help.new
       @clicks = TUI::ClickTracker.new
@@ -142,15 +143,16 @@ module Conchula::Commands
       # limit. With a limit of one, only moves the cursor there.
       def preselect(names : Array(String)) : Nil
         select_all = names == ["*"]
+        wanted = names.to_set
         @matches.each_with_index do |match, i|
-          next unless select_all || names.includes?(match.str)
+          next unless select_all || wanted.includes?(match.str)
           if @limit == 1
             @cursor = i
-          elsif @num_selected < @limit && !@selected.has_key?(match.str)
-            @selected[match.str] = true
-            @num_selected += 1
+          elsif @selected.size < @limit
+            @selected << match.str
           end
         end
+        @drawn = nil
       end
 
       def init : TUI::Cmd?
@@ -223,21 +225,15 @@ module Conchula::Commands
             @cursor = @choices.size - 1
             @reverse ? @viewport.goto_top : @viewport.goto_bottom
           when @toggle_and_next
-            unless @limit == 1
-              toggle_selection
-              cursor_down
-            end
+            toggle_selection
+            cursor_down
           when @toggle_and_previous
-            unless @limit == 1
-              toggle_selection
-              cursor_up
-            end
+            toggle_selection
+            cursor_up
           when @toggle
-            toggle_selection unless @limit == 1
+            toggle_selection
           when @toggle_all
-            if @limit > 1
-              @num_selected < @matches.size && @num_selected < @limit ? select_all : deselect_all
-            end
+            @selected.size < Math.min(@matches.size, @limit) ? select_all : deselect_all
           end
         end
         # Keys, pastes and clipboard text all change the query; filter again whenever it changed.
@@ -253,32 +249,31 @@ module Conchula::Commands
 
       def view : String
         return "" if @quitting
-        content = String.build do |io|
+        draw_matches
+        parts = [@input.view]
+        parts.unshift(@styles.header.render(@header)) unless @header.empty?
+        list = @viewport.render
+        # Reversed, the header stays above the input and both go below the list.
+        @reverse ? parts.unshift(list) : parts.push(list)
+        body = parts.join('\n')
+        body += help_view if @show_help
+        Style.new.padding(*@padding).render(body)
+      end
+
+      # Fills the viewport with the matches unless it already shows them as they are.
+      private def draw_matches : Nil
+        state = {@cursor, @viewport.height}
+        return if @drawn == state
+        @drawn = state
+        @viewport.content = String.build do |io|
           if @reverse && @matches.size < @viewport.height
             io << "\n" * (@viewport.height - @matches.size)
           end
           last = @matches.size - 1
           @matches.size.times do |k|
-            i = @reverse ? last - k : k
-            io << match_line(i) << '\n'
+            io << match_line(@reverse ? last - k : k) << '\n'
           end
         end
-        @viewport.content = content
-        list = @viewport.render
-        header = @styles.header.render(@header)
-        body = if @reverse
-                 s = list
-                 s += "\n" + header unless @header.empty?
-                 s += "\n" + @input.view
-                 s += help_view if @show_help
-                 s
-               else
-                 s = @input.view + "\n" + list
-                 s += help_view if @show_help
-                 s = header + "\n" + s unless @header.empty?
-                 s
-               end
-        Style.new.padding(*@padding).render(body)
       end
 
       private def match_line(i : Int32) : String
@@ -291,7 +286,7 @@ module Conchula::Commands
             io << " " * Ansi.width(@indicator)
             line_style = @styles.text
           end
-          if @selected.has_key?(match.str)
+          if @selected.includes?(match.str)
             io << @styles.selected_prefix.render(@selected_prefix)
           elsif @limit > 1
             io << @styles.unselected_prefix.render(@unselected_prefix)
@@ -346,12 +341,14 @@ module Conchula::Commands
         offset_from_bottom = @reverse ? Math.max(0, @matches.size - @viewport.y_offset) : 0
         value = @input.value
         candidates = @strict ? @filtering : [value] + @filtering
-        @matches = if @fuzzy
+        @matches = if value.empty?
+                     Model.match_all(@filtering)
+                   elsif @fuzzy
                      @sort ? Fuzzy.find(value, candidates) : Fuzzy.find_no_sort(value, candidates)
                    else
                      Model.exact_matches(value, candidates)
                    end
-        @matches = Model.match_all(@filtering) if value.empty?
+        @drawn = nil
         if @reverse
           max_offset = Math.max(0, @matches.size - @viewport.height)
           @viewport.y_offset = (@matches.size - offset_from_bottom).clamp(0, max_offset)
@@ -388,26 +385,21 @@ module Conchula::Commands
 
       private def toggle_selection : Nil
         match = @matches[@cursor]? || return
-        if @selected.delete(match.str)
-          @num_selected -= 1
-        elsif @num_selected < @limit
-          @selected[match.str] = true
-          @num_selected += 1
-        end
+        @selected << match.str if !@selected.delete(match.str) && @selected.size < @limit
+        @drawn = nil
       end
 
       private def select_all : Nil
         @matches.each do |match|
-          break if @num_selected >= @limit
-          next if @selected.has_key?(match.str)
-          @selected[match.str] = true
-          @num_selected += 1
+          break if @selected.size >= @limit
+          @selected << match.str
         end
+        @drawn = nil
       end
 
       private def deselect_all : Nil
         @selected.clear
-        @num_selected = 0
+        @drawn = nil
       end
 
       # Returns every option as an unscored match.
