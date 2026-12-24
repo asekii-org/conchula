@@ -51,9 +51,11 @@ module Gum::Markdown
           color, used = Pen.extended_color(list, i)
           if color
             case param
-            when 38 then @foreground = "38;#{color}"
-            when 48 then @background = "48;#{color}"
-            else         @underline_color = "58;#{color}"
+            when 38 then @foreground = "38;#{color.join(';')}"
+            when 48 then @background = "48;#{color.join(';')}"
+            else
+              # Joined with colons, so a terminal that does not know 58 skips the color as a whole.
+              @underline_color = color.size == 2 ? "58:#{color.join(':')}" : "58:2::#{color[1..].join(':')}"
             end
             i += used - 1
           end
@@ -97,17 +99,23 @@ module Gum::Markdown
       list
     end
 
-    # Returns the `5;n` or `2;r;g;b` color after the 38, 48 or 58 at *i*, and how many parameters it took.
-    protected def self.extended_color(list : Array({Int32, Bool}), i : Int32) : {String?, Int32}
+    # Returns the `[5, n]` or `[2, r, g, b]` color after the 38, 48 or 58 at *i*, and how many parameters it
+    # took. Joined with colons, an RGB color can hold a color space before its channels.
+    protected def self.extended_color(list : Array({Int32, Bool}), i : Int32) : {Array(Int32)?, Int32}
       return {nil, 0} if i + 1 >= list.size
       case list[i + 1][0]
       when 5
         return {nil, 0} if i + 2 >= list.size
-        {"5;#{list[i + 2][0].clamp(0, 255)}", 3}
+        {[5, list[i + 2][0].clamp(0, 255)], 3}
       when 2
         return {nil, 0} if i + 4 >= list.size
-        rgb = (2..4).map { |k| list[i + k][0].clamp(0, 255) }
-        {"2;#{rgb.join(';')}", 5}
+        joined = 0
+        while list[i + joined]?.try(&.[1])
+          joined += 1
+        end
+        first = joined >= 5 ? 3 : 2
+        rgb = (first..first + 2).map { |k| list[i + k][0].clamp(0, 255) }
+        {[2] + rgb, Math.max(joined + 1, 5)}
       else
         {nil, 0}
       end

@@ -295,12 +295,13 @@ module Gum::Widgets
       io << '\a'
     end
 
-    # Underline colors have no short forms: `58` takes a palette index or a true color.
+    # Underline colors have no short forms: `58` takes a palette index or a true color. They are joined with
+    # colons, so a terminal that does not know 58 skips the color as a whole.
     private def self.underline_color(io : IO, c : UInt32) : Nil
       if Tesserula::TrueColor.true?(c)
-        color(io, c, 0, 0, 58, Tesserula::Palette::UNSET)
+        io << ";58:2::" << ((c >> 16) & 0xff) << ':' << ((c >> 8) & 0xff) << ':' << (c & 0xff)
       elsif c < 256
-        io << ";58;5;" << c
+        io << ";58:5:" << c
       end
     end
 

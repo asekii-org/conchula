@@ -134,8 +134,7 @@ module Gum::Commands
         content = @area.value
         line = @area.line + 1
         -> {
-          path = File.tempname("gum.", ".md")
-          File.write(path, content)
+          path = File.tempfile("gum.", ".md", &.print(content)).path
           TUI::ExecMsg.new(Write.editor_command(path, line)) do |ok|
             text = ok ? (File.read(path) rescue nil) : nil
             File.delete?(path)

@@ -61,6 +61,17 @@ describe Gum::Commands::Write::Model do
     value(model).should eq "new\ntext"
   end
 
+  it "keeps the text given to the editor from other users" do
+    model = write_model(value: "secret")
+    cmd = Drive.press(model, "ctrl+e").not_nil!
+    msg = cmd.call.as(Gum::TUI::ExecMsg)
+    path = msg.argv.last.sub(/:\d+$/, "")
+    (File.info(path).permissions.value & 0o777).should eq 0o600
+    File.read(path).should eq "secret"
+    msg.callback.call(true).as(Gum::Commands::Write::Model::EditedMsg)
+    File.exists?(path).should be_false
+  end
+
   it "interrupts when the editor fails" do
     model = write_model(value: "old")
     model.update(Gum::Commands::Write::Model::EditedMsg.new(nil)).should eq Gum::TUI::INTERRUPT

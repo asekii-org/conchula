@@ -110,3 +110,19 @@ describe "Gum::Markdown::Renderer#layout" do
     layout.text.should eq(Gum::Markdown.render(Gum::Markdown.parse(source), styles, 40))
   end
 end
+
+describe Gum::Markdown::WrapWriter do
+  it "reopens underline colors after a line break" do
+    {
+      "4;58:2::1:2:3" => "4;58:2::1:2:3",
+      "4;58:2:1:2:3"  => "4;58:2::1:2:3",
+      "4;58;2;1;2;3"  => "4;58:2::1:2:3",
+      "4;58;5;9"      => "4;58:5:9",
+      "38:2::1:2:3;1" => "1;38;2;1;2;3",
+    }.each do |given, reopened|
+      io = IO::Memory.new
+      Gum::Markdown::WrapWriter.new(io) << "\e[#{given}ma\nb"
+      io.to_s.should eq "\e[#{given}ma\e[m\n\e[#{reopened}mb"
+    end
+  end
+end
