@@ -56,6 +56,11 @@ module Conchula::TUI
       button.wheel_up? || button.wheel_down? || button.wheel_left? || button.wheel_right?
     end
 
+    # Returns whether a button went down.
+    def press? : Bool
+      !release? && !motion? && !wheel? && !button.none?
+    end
+
     # Returns the same event at column *x* and row *y*.
     def at(x : Int32, y : Int32) : MouseMsg
       MouseMsg.new(button, x, y, release: release?, shift: shift?, alt: alt?, ctrl: ctrl?, motion: motion?)
@@ -166,6 +171,11 @@ module Conchula::TUI
     # Tells the model whether it gets the keys; a `Panes` calls it when focus moves.
     def focused=(value : Bool) : Nil
     end
+
+    # Returns the shape of the mouse pointer over the cell *x*, *y* of the view.
+    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+      Tesserula::PointerShape::Default
+    end
   end
 
   # Runs programs somewhere other than the terminal, such as in a pane of a session.
@@ -191,6 +201,8 @@ module Conchula::TUI
     @done = false
     @tty : IO::FileDescriptor? = nil
     @parser = InputParser.new
+    @pointer : {Int32, Int32}? = nil
+    @shape = Tesserula::PointerShape::Default
 
     MOUSE_ON  = "\e[?1000h\e[?1006h"
     MOUSE_OFF = "\e[?1006l\e[?1000l"
@@ -201,8 +213,7 @@ module Conchula::TUI
     HOVER_OFF = "\e[?1006l\e[?1003l\e[?1000l"
 
     # *mouse* reports button presses and the wheel as `MouseMsg`, *drag* adds moves with a button held and *hover*
-    # all moves; both need *mouse*. The terminal then selects text only with shift held. A session's pane reports
-    # no hovering.
+    # all moves; both need *mouse*. The terminal then selects text only with shift held.
     def initialize(@model : Model, *, @timeout : Time::Span = Time::Span.zero, @output : IO::FileDescriptor = STDERR,
                    @alt_screen : Bool = false, @input : Bool = true, @mouse : Bool = false, @drag : Bool = false,
                    @hover : Bool = false, @self_ending : Bool = false)
@@ -274,8 +285,17 @@ module Conchula::TUI
       end
     end
 
+    # Writes *shape* when the terminal does not show it already.
+    private def shape_pointer(shape : Tesserula::PointerShape) : Nil
+      return if shape == @shape || !@mouse || !@tty
+      @shape = shape
+      @output << "\e]22;" << (shape.default? ? "" : shape.css) << "\e\\"
+      @output.flush
+    end
+
     private def report_mouse(on : Bool) : Nil
       return unless @mouse && @tty
+      shape_pointer(Tesserula::PointerShape::Default) unless on
       start, stop = if @hover
                       {HOVER_ON, HOVER_OFF}
                     elsif @drag
@@ -325,6 +345,7 @@ module Conchula::TUI
           msg = exec(msg, renderer) || next
         when ResizeMsg
           renderer.forget_position
+          @pointer = nil
         when MouseMsg
           msg = locator.locate(msg) { expect_answer(locator.question) } || next
         when CursorMsg
@@ -347,6 +368,8 @@ module Conchula::TUI
       return :interrupt if cmd == INTERRUPT
       execute(cmd)
       renderer.render(@model.view)
+      @pointer = {msg.x, msg.y} if msg.is_a?(MouseMsg)
+      @pointer.try { |x, y| shape_pointer(@model.pointer_shape(x, y)) }
       nil
     end
 

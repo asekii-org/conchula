@@ -153,6 +153,16 @@ module Conchula::Widgets
       s + "\n" * Math.max(0, @height - (s.count('\n') + 1))
     end
 
+    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+      return Tesserula::PointerShape::Default unless index = entry_at(y)
+      entry = @files[index]
+      allowed?(entry.name) || entry.dir? || entry.symlink? ? Tesserula::PointerShape::Pointer : Tesserula::PointerShape::Default
+    end
+
+    private def entry_at(y : Int32) : Int32?
+      @min_idx + y if 0 <= y < Math.min(@height, @files.size - @min_idx)
+    end
+
     # Fits the window of shown entries to the height and the listing, keeping the selected entry in it.
     # The only place that bounds `@min_idx`: key handlers move it freely and then come through here.
     private def show_selected : Nil

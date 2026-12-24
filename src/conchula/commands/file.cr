@@ -23,7 +23,7 @@ module Conchula::Commands
 
       model = Model.new(picker, header: v.string("header"), header_style: v.style("header."),
         show_help: v.bool("show-help"), padding: CLI.spacing(v.string("padding")))
-      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse")).run
+      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse"), hover: true).run
       selected = model.selected_path || raise Error.new("no file selected")
       Conchula.stdout.puts selected
     end
@@ -84,6 +84,10 @@ module Conchula::Commands
         parts = [@picker.view]
         parts << help_view if @show_help
         @frame.render(parts)
+      end
+
+      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+        @quitting ? Tesserula::PointerShape::Default : @picker.pointer_shape(x - @frame.left, y - @frame.top)
       end
 
       private def help_view : String

@@ -24,6 +24,10 @@ private class Fake < Conchula::TUI::Model
     Array.new(@height) { |i| i == 0 ? "#{@name} #{@width}x#{@height}" : @name }.join('\n')
   end
 
+  def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+    y == 1 ? Tesserula::PointerShape::Text : Tesserula::PointerShape::Default
+  end
+
   def focused=(value : Bool) : Nil
     @has_focus = value
   end
@@ -593,5 +597,47 @@ describe "Conchula::TUI::Panes dividers" do
     drag(panes, {10, 3}, {20, 3})
     press(panes, "L")
     panes["a"].rect.width.should eq 10
+  end
+
+  it "asks the pane under the pointer for its shape, and shows a resize shape on dividers" do
+    panes, _, b, _ = layout
+    panes.pointer_shape(2, 1).should eq Tesserula::PointerShape::Text
+    panes.pointer_shape(2, 4).should eq Tesserula::PointerShape::Default
+    rect = panes["b"].rect
+    panes.pointer_shape(rect.x + 1, rect.y + 1).should eq Tesserula::PointerShape::Text
+    across = panes.pointer_shape(10, 5)
+    across.css.should match(/resize/)
+    panes.update(left(10, 5))
+    panes.pointer_shape(2, 1).should eq across
+    panes.update(left(10, 5, release: true))
+    panes.pointer_shape(2, 1).should eq Tesserula::PointerShape::Text
+  end
+
+  it "lists the keys that apply while the prefix is held" do
+    panes, _, _, _ = layout
+    before = panes.view
+    settle(panes, panes.update(prefix))
+    hint = Conchula::Ansi.strip(panes.view.split('\n').last)
+    hint.should contain "go"
+    panes.view.split('\n').size.should eq before.split('\n').size
+    settle(panes, panes.update(key("esc")))
+    panes.view.should eq before
+  end
+
+  it "lets go of the prefix on a click" do
+    panes, a, _, _ = layout
+    settle(panes, panes.update(prefix))
+    settle(panes, panes.update(left(2, 4)))
+    settle(panes, panes.update(left(2, 4, release: true)))
+    settle(panes, panes.update(key("l")))
+    a.keys.should contain "l"
+  end
+
+  it "lets go of the prefix on a paste" do
+    panes, a, _, _ = layout
+    settle(panes, panes.update(prefix))
+    settle(panes, panes.update(Conchula::TUI::PasteMsg.new("text")))
+    settle(panes, panes.update(key("l")))
+    a.keys.should contain "l"
   end
 end

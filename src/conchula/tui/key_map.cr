@@ -96,6 +96,10 @@ module Conchula::TUI
         @model.view
       end
 
+      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+        @model.pointer_shape(x, y)
+      end
+
       def focused=(value : Bool) : Nil
         @model.focused = value
       end

@@ -71,6 +71,9 @@ has its own, along with its output and its running command.
 | `z` | zooms the shell, or shows all again |
 | `x` | closes the shell, unless a command runs |
 
+After `ctrl+space` the bottom line lists the keys that apply and the frame of the shell they act on lights up, until you
+press one. esc or a click cancels.
+
 `j`, `k`, `J` and `K` act on the prompt and output of a shell first, and go to the next shell from its edge. `exit`, ctrl+d
 and `/quit` close one shell; the last one ends the program.
 

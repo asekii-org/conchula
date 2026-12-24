@@ -25,7 +25,7 @@ module Conchula::Commands
         border_style: v.style("border."))
       splits = Splits.new(model)
       begin
-        TUI::Program.new(splits, alt_screen: true, mouse: true, drag: true).run
+        TUI::Program.new(splits, alt_screen: true, mouse: true, drag: true, hover: true).run
       ensure
         splits.close
       end

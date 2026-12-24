@@ -19,7 +19,8 @@ export CONCHULA_CONFIRM_MOUSE=true   # for every confirm in a script
 | `write` | a click places the cursor, a drag selects and copies, the wheel scrolls |
 
 A click counts when you let go on the option you pressed. While a prompt reads the mouse, hold shift to select text with
-the terminal instead; most terminals support that. In a [session](sessions.md) pane, prompts take clicks without the flag.
+the terminal instead; most terminals support that. The pointer turns into a hand over what a click picks and a text
+cursor over text, in terminals that let programs set its shape. In a [session](sessions.md) pane, prompts take clicks without the flag.
 
 ## Mapping keys
 

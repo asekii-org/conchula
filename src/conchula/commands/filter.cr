@@ -56,7 +56,7 @@ module Conchula::Commands
       model.preselect(v.strings("selected"))
 
       TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: height == 0,
-        mouse: v.bool("mouse")).run
+        mouse: v.bool("mouse"), hover: true).run
       unless model.submitted?
         raise Exit.new(1) if v.bool("quiet-empty")
         raise Error.new("nothing selected")
@@ -258,6 +258,15 @@ module Conchula::Commands
         body = parts.join('\n')
         body += help_view if @show_help
         Style.new.padding(*@padding).render(body)
+      end
+
+      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+        return Tesserula::PointerShape::Default if @quitting
+        case target_at(y)
+        when nil          then Tesserula::PointerShape::Default
+        when INPUT_TARGET then Tesserula::PointerShape::Text
+        else                   Tesserula::PointerShape::Pointer
+        end
       end
 
       # Fills the viewport with the matches unless it already shows them as they are.

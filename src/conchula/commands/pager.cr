@@ -31,7 +31,7 @@ module Conchula::Commands
         soft_wrap: v.bool("soft-wrap"), match_style: v.style("match."),
         match_highlight_style: v.style("match-highlight."),
         code_mode: CodeMode.parse(v.string("code-blocks")))
-      TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: true, mouse: true, drag: true).run
+      TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: true, mouse: true, drag: true, hover: true).run
     end
 
     # Drops the characters a backspace takes back, which is how man pages mark bold and underlined text.
@@ -275,6 +275,12 @@ module Conchula::Commands
         return base unless @help_pane.open?
         # The commands go below the keys, full width, so their long usages leave the key columns packed.
         @help_pane.view(base, help_sections, [{"Commands (:)", @commands.help_rows}], @term_width, @term_height)
+      end
+
+      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+        return Tesserula::PointerShape::Default if @help_pane.open? || @prompt
+        row = row_at(y)
+        row && row.line >= 0 ? Tesserula::PointerShape::Text : Tesserula::PointerShape::Default
       end
 
       private def footer : String

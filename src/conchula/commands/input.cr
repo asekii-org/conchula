@@ -27,7 +27,7 @@ module Conchula::Commands
         header: v.string("header"), header_style: v.style("header."),
         padding: CLI.spacing(v.string("padding")), auto_width: v.int("width") < 1,
         show_help: v.bool("show-help"))
-      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse")).run
+      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse"), hover: true).run
       raise Error.new("not submitted") unless model.submitted?
       Conchula.stdout.puts input.value
     end
@@ -79,6 +79,10 @@ module Conchula::Commands
       def view : String
         return "" if @quitting
         @frame.render([@input.view], (@help.short_view([SUBMIT]) if @show_help))
+      end
+
+      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+        !@quitting && y == @frame.top ? Tesserula::PointerShape::Text : Tesserula::PointerShape::Default
       end
     end
   end

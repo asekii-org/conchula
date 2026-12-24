@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.23.0] - 2026-12-24
+
+### Added
+
+- add terminal mode and split shells to conchula shell
+- show held pane prefix and mouse pointer shapes
+
 ## [0.22.0] - 2026-12-24
 
 ### Added

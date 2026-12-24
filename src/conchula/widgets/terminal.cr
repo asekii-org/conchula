@@ -238,6 +238,11 @@ module Conchula::Widgets
       end
     end
 
+    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+      own = @emulator.mouse_tracking? && !exited? && !@selecting && @term.view_offset == 0
+      @term.pointer_shape || (own ? Tesserula::PointerShape::Default : Tesserula::PointerShape::Text)
+    end
+
     # Writes row *y* to *io*, reversing the cell at column *cursor* and the cells of *span*.
     private def row(io : IO, y : Int32, cursor : Int32?, span : {Int32, Int32}?) : Nil
       last = PLAIN
@@ -378,7 +383,7 @@ module Conchula::Widgets
           @emulator.mouse_scroll(msg.x, msg.y, dx, dy, mods)
         else
           action = msg.release? ? Tesserula::VT::Emulator::MouseAction::Release : msg.motion? ? Tesserula::VT::Emulator::MouseAction::Motion : Tesserula::VT::Emulator::MouseAction::Press
-          @emulator.mouse(action, BUTTONS[msg.button]? || 0, msg.x, msg.y, mods, held: msg.motion?)
+          @emulator.mouse(action, BUTTONS[msg.button]? || 0, msg.x, msg.y, mods, held: msg.motion? && !msg.button.none?)
         end
         answer
         return nil

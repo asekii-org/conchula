@@ -27,6 +27,11 @@ module Conchula::Commands::Shell
       @area.view + "\n" + Widgets::StatusLine.new(left: [hint], right: @status).view(@width)
     end
 
+    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+      return Tesserula::PointerShape::Default if @hint_line && y >= @area.height
+      @area.pointer_shape(x, y)
+    end
+
     def focused=(value : Bool) : Nil
       value ? @area.focus : @area.blur
     end

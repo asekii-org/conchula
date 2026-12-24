@@ -70,6 +70,10 @@ module Conchula::Widgets
       Style.new.padding(*@padding).render(s)
     end
 
+    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+      !@quitting && row_at(y) ? Tesserula::PointerShape::Pointer : Tesserula::PointerShape::Default
+    end
+
     private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
       row = row_at(msg.y)
       clicked = @clicks.click?(msg, row)
