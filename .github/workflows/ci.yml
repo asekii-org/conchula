@@ -24,11 +24,11 @@ jobs:
         with:
           crystal: nightly
 
-      # The completion specs run in each of these shells.
-      - name: Install shells
+      # The completion specs run in fish and zsh; the terminal panes link libcrypto.
+      - name: Install system packages
         run: |
           sudo apt-get update
-          sudo apt-get install -y fish zsh
+          sudo apt-get install -y fish zsh libssl-dev
 
       # docutil, xpty, tesserula, fenestra, gfxutil and wayland are private: SHARDS_TOKEN needs read access to them.
       - name: Install dependencies
