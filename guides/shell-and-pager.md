@@ -55,6 +55,8 @@ History is kept in `$XDG_STATE_HOME/conchula/shell_history` (`~/.local/state` by
 
 The top edge of the box shows the directory and the git branch on the left, and on the right the exit code of the last
 command unless it was 0 and its duration from one second on. With `--border none` they are at the end of the line of keys.
+The round ends of the directory and the branch are powerline symbols, so the terminal needs a font that has them, such as a
+Nerd Font.
 Drag the line above the prompt, or press `ctrl+space` then `K` or `J`, to resize the prompt.
 
 ### Several shells at once

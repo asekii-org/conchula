@@ -285,6 +285,31 @@ module Conchula
       render_text(strs.join(' '))
     end
 
+    # Returns *text* on one line as a title with round ends, two cells wider than the text, or "" for an empty text.
+    #
+    # It is filled with the background of this style, or else with its foreground. The ends are the powerline symbols
+    # U+E0B6 and U+E0B4, which the terminal's font must have.
+    #
+    # ```
+    # Conchula::Style.new.foreground("212").pill("main")
+    # ```
+    def pill(text : String) : String
+      return "" if text.empty?
+      text = text.tr("\r\n", "  ")
+      if fill = background
+        ends = Style.new.foreground(fill)
+        body = self
+      else
+        ends = Style.new
+        if fill = foreground
+          ends = ends.foreground(fill)
+        end
+        # Swapped colors put the text in the terminal's own background color, which fits light and dark ones.
+        body = reverse(true)
+      end
+      "#{ends.render("\u{e0b6}")}#{body.render(text)}#{ends.render("\u{e0b4}")}"
+    end
+
     private def render_text(str : String) : String
       str = @transform.try(&.call(str)) || str
       return convert_tabs(str) unless anything_set?

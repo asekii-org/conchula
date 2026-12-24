@@ -819,7 +819,10 @@ describe Conchula::Commands::Shell::Splits do
   it "puts framed shells against each other and keeps a line between plain ones" do
     splits(Conchula::Border::ROUNDED) do |s|
       prefixed(s, "v")
-      Conchula::Ansi.strip(s.view).split('\n')[0].should contain "╮╭"
+      top = Conchula::Ansi.strip(s.view).split('\n')[0]
+      top.should contain "╮╭"
+      top.should contain "╭─ \u{e0b6}"
+      top.should contain "\u{e0b4}"
       prefixed(s, "s")
       Conchula::Ansi.strip(s.view).should_not match(/││[│├╭╰]/)
     end

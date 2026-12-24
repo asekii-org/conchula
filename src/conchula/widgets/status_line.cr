@@ -18,14 +18,14 @@ module Conchula::Widgets
     end
 
     # A styled text of the line. A segment with an empty text isn't shown, and one with a *least* width may be cut down
-    # to it to keep the others.
+    # to it to keep the others. A *pill* is drawn with `Style#pill`.
     record Segment, text : String, style : Style = Style.new, priority : Int32 = 0, cut : Cut = Cut::End,
-      least : Int32? = nil do
+      least : Int32? = nil, pill : Bool = false do
       def view : String
-        style.render(text.tr("\r\n", "  "))
+        pill ? style.pill(text) : style.render(text.tr("\r\n", "  "))
       end
 
-      # Returns the width in cells, padding included.
+      # Returns the width in cells, padding and round ends included.
       def width : Int32
         Ansi.width(view)
       end

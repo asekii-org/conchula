@@ -182,7 +182,8 @@ module Conchula::TUI
     getter axis : Axis
     # The box drawn around the children; with one, the dividers join its edges.
     property frame : Border
-    # The text set into the top edge of the `#frame`.
+    # The text set into the top edge of the `#frame`: a title in the `Panes#tab_style`, or as it is if it carries
+    # styles.
     property heading : String = ""
     # The text set into the bottom edge of the `#frame`; it may carry styles.
     property caption : String = ""
@@ -1025,7 +1026,7 @@ module Conchula::TUI
     private def tab_at(stack : Stack, x : Int32) : Node?
       right = stack.rect.x
       stack.children.find do |child|
-        right += Ansi.width(tab_label(child))
+        right += Ansi.width(@tab_style.pill(child.title))
         x < right
       end
     end
@@ -1221,7 +1222,7 @@ module Conchula::TUI
 
     private def draw(node : Node) : Array(String)
       r = node.rect
-      return Panes.fit(@tab_style.render("▸ #{node.title}"), r.width, r.height) if node.folded?
+      return Panes.fit(title(@tab_style, "▸ #{node.title}", r.width), r.width, r.height) if node.folded?
       case node
       when Leaf
         Panes.fit(node.model.view, r.width, r.height)
@@ -1262,9 +1263,24 @@ module Conchula::TUI
       body.map! { |l| "#{left}#{l}#{right}" }
       rule = style.render(f.middle_left + f.top * width + f.middle_right)
       rules.each { |y| body[y] = rule }
-      top = edge(f.top, f.top_left, f.top_right, f.middle_top, joints, width, node.heading.empty? ? "" : " #{node.heading} ", style)
+      top = edge(f.top, f.top_left, f.top_right, f.middle_top, joints, width, heading(node, width), style)
       bottom = edge(f.bottom, f.bottom_left, f.bottom_right, f.middle_bottom, joints, width, node.caption.empty? ? "" : " #{node.caption} ", style)
       [top] + body + [bottom]
+    end
+
+    private def heading(node : Split, width : Int32) : String
+      text = node.heading
+      return "" if text.empty?
+      # A cell of the edge and a space are on the left, a space and at least a cell of the edge on the right.
+      text = title(@tab_style, text, width - 4) unless text.includes?('\e')
+      text.empty? ? "" : " #{text} "
+    end
+
+    # Returns *text* as a title at most *width* cells wide, without round ends where they leave no room for the text.
+    private def title(style : Style, text : String, width : Int32) : String
+      return "" if width <= 0
+      return style.render(Ansi.truncate(text, width)) if width < 3
+      style.pill(Ansi.truncate(text, width - 2, "…"))
     end
 
     # Returns the lines inside the frame of the column *node*, adding the indexes of those the divider lines go on
@@ -1342,7 +1358,7 @@ module Conchula::TUI
       text = String.build do |io|
         stack.children.each_with_index do |c, i|
           style = i == stack.active ? @active_tab_style : @tab_style
-          io << style.render(tab_label(c))
+          io << style.pill(c.title)
         end
       end
       Panes.fit(text, stack.rect.width, 1).first
@@ -1351,13 +1367,10 @@ module Conchula::TUI
     private def title_rows(stack : Stack, range : Range) : Array(String)
       stack.children[range].map do |c|
         open = c.same?(stack.children[stack.active])
-        text = open ? @active_tab_style.render("▾ #{c.title}") : @tab_style.render("▸ #{c.title}")
-        Panes.fit(text, stack.rect.width, 1).first
+        width = stack.rect.width
+        text = open ? title(@active_tab_style, "▾ #{c.title}", width) : title(@tab_style, "▸ #{c.title}", width)
+        Panes.fit(text, width, 1).first
       end
-    end
-
-    private def tab_label(node : Node) : String
-      " #{node.title} "
     end
 
     # Returns *view* as *height* lines of *width* cells, cut or padded, each ending its styles.

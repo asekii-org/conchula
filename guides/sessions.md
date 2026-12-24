@@ -38,10 +38,12 @@ Options follow the panes inside the parentheses:
 | Option | Where | Meaning |
 | --- | --- | --- |
 | `border=rounded` | `box`, `row`, `column` | border: `rounded`, `thick`, `normal`, `double`, `hidden` or `none`; a `box` starts out `rounded` |
-| `title="Deploy"` | `box`, `row`, `column` | text on the top edge; needs a border |
+| `title="Deploy"` | `box`, `row`, `column` | text on the top edge, with round ends; needs a border |
 | `padding=1`, `padding="0 1"` | `box`, `row`, `column` | blank cells inside the border, in the order `--padding` takes them |
 | `gap=1` | `row`, `column` | blank cells between panes in place of the line; `gap=0` makes them touch |
 | `titles=rows` | `stack` | a row for each title, with the open pane below its own; `tabs`, the default, puts them side by side |
+
+Titles have round ends made of powerline symbols, so the terminal needs a font that has them, such as a Nerd Font.
 
 ```bash
 conchula session run --layout 'row(log, box(menu, title="Deploy", padding="0 1"):40%:20..60, gap=1)' -- ./deploy.sh
