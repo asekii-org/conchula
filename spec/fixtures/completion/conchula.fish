@@ -17,6 +17,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l height -d 
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l cursor -d "Prefix to show on item that corresponds to the cursor position"
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -l show-help -d "Show help keybinds"
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l timeout -d "Timeout until choose returns selected element"
+complete -c conchula -f -n '__fish_seen_subcommand_from choose' -l mouse -d "Pick options with a click and scroll with the wheel"
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l header -d "Header value"
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l cursor-prefix -d "Prefix to show on the cursor item (hidden if limit is 1)"
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l selected-prefix -d "Prefix to show on selected items (hidden if limit is 1)"
@@ -52,6 +53,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -x -l unselecte
 complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -x -l unselected.background -d "Background Color"
 complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -l show-help -d "Show help key binds"
 complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -x -l timeout -d "Timeout until confirm returns selected value or default if provided"
+complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -l mouse -d "Answer with a click on a button"
 complete -c conchula -f -n '__fish_seen_subcommand_from confirm' -x -l padding -d "Padding"
 
 # edit
@@ -70,6 +72,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from file' -l file -d "Allow 
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -l directory -d "Allow directories selection"
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -l show-help -d "Show help key binds"
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -x -l timeout -d "Timeout until command aborts without a selection"
+complete -c conchula -f -n '__fish_seen_subcommand_from file' -l mouse -d "Open and pick entries with a click and scroll with the wheel"
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -x -l header -d "Header value"
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -x -l height -d "Maximum number of files to display"
 complete -c conchula -f -n '__fish_seen_subcommand_from file' -x -l cursor.foreground -d "Foreground Color"
@@ -129,6 +132,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from filter' -l reverse -d "D
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -l fuzzy -d "Enable fuzzy matching; otherwise match from start of word"
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -l fuzzy-sort -d "Sort fuzzy results by their scores"
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -x -l timeout -d "Timeout until filter command aborts"
+complete -c conchula -f -n '__fish_seen_subcommand_from filter' -l mouse -d "Pick options with a click and scroll with the wheel"
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -x -l input-delimiter -d "Option delimiter when reading from STDIN"
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -x -l output-delimiter -d "Option delimiter when writing to STDOUT"
 complete -c conchula -f -n '__fish_seen_subcommand_from filter' -l strip-ansi -d "Strip ANSI sequences when reading from STDIN"
@@ -162,6 +166,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from input' -x -l header -d "
 complete -c conchula -f -n '__fish_seen_subcommand_from input' -x -l header.foreground -d "Foreground Color"
 complete -c conchula -f -n '__fish_seen_subcommand_from input' -x -l header.background -d "Background Color"
 complete -c conchula -f -n '__fish_seen_subcommand_from input' -x -l timeout -d "Timeout until input aborts"
+complete -c conchula -f -n '__fish_seen_subcommand_from input' -l mouse -d "Place the cursor with a click"
 complete -c conchula -f -n '__fish_seen_subcommand_from input' -l strip-ansi -d "Strip ANSI sequences when reading from STDIN"
 complete -c conchula -f -n '__fish_seen_subcommand_from input' -x -l padding -d "Padding"
 
@@ -297,6 +302,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l selected.fo
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l selected.background -d "Background Color"
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -s r -l return-column -d "Which column number should be returned instead of whole row as string. Default=0 returns whole Row"
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l timeout -d "Timeout until choose returns selected element"
+complete -c conchula -f -n '__fish_seen_subcommand_from table' -l mouse -d "Pick a row with a click and scroll with the wheel"
 complete -c conchula -f -n '__fish_seen_subcommand_from table' -x -l padding -d "Padding"
 
 # write
@@ -314,6 +320,7 @@ complete -c conchula -f -n '__fish_seen_subcommand_from write' -x -l max-lines -
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -l show-help -d "Show help key binds"
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -xa 'blink hide static' -l cursor.mode -d "Cursor mode"
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -x -l timeout -d "Timeout until choose returns selected element"
+complete -c conchula -f -n '__fish_seen_subcommand_from write' -l mouse -d "Place the cursor and select with the mouse and scroll with the wheel"
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -l strip-ansi -d "Strip ANSI sequences when reading from STDIN"
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -x -l base.foreground -d "Foreground Color"
 complete -c conchula -f -n '__fish_seen_subcommand_from write' -x -l base.background -d "Background Color"

@@ -20,6 +20,7 @@ end
 # A model that records what it gets and quits on enter.
 private class Fake < Conchula::TUI::Model
   getter keys = [] of String
+  getter clicks = [] of {Int32, Int32}
   getter size : {Int32, Int32}? = nil
 
   def initialize(@text : String = "GUEST")
@@ -29,6 +30,8 @@ private class Fake < Conchula::TUI::Model
     case msg
     when Conchula::TUI::ResizeMsg
       @size = {msg.width, msg.height}
+    when Conchula::TUI::MouseMsg
+      @clicks << {msg.x, msg.y}
     when Conchula::TUI::KeyMsg
       return Conchula::TUI::QUIT if msg.key.to_s == "enter"
       raise "boom" if msg.key.to_s == "x"
@@ -58,7 +61,7 @@ private class Done < Conchula::TUI::Msg
 end
 
 private def guest(pane : String?, model = Fake.new, input = true) : Session::Guest
-  Session::Guest.new(model, Conchula::Context::PROCESS, pane, mouse: false, input: input)
+  Session::Guest.new(model, Conchula::Context::PROCESS, pane, input: input)
 end
 
 # Runs *cmd* and feeds what it answers back to *model*, as the program loop would.
@@ -256,6 +259,18 @@ describe Session::Server do
     model.panes.focused.try(&.name).should eq("menu")
     model.update(key("j"))
     fake.keys.should eq(%w(j))
+  ensure
+    listener.try &.close
+    path.try { |p| File.delete?(p) }
+  end
+
+  it "sends a guest the clicks on its pane, in the pane's cells" do
+    model, listener, path = server
+    fake = Fake.new("MENU")
+    pump(model, model.update(Session::StartMsg.new(guest("menu", fake))))
+    left = Drive.lines(model).first.index!("MENU")
+    Drive.click(model, left + 2, 1)
+    fake.clicks.should eq([{2, 1}, {2, 1}])
   ensure
     listener.try &.close
     path.try { |p| File.delete?(p) }

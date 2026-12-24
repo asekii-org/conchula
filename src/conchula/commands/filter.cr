@@ -55,7 +55,8 @@ module Conchula::Commands
 
       model.preselect(v.strings("selected"))
 
-      TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: height == 0).run
+      TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: height == 0,
+        mouse: v.bool("mouse")).run
       unless model.submitted?
         raise Exit.new(1) if v.bool("quiet-empty")
         raise Error.new("nothing selected")
@@ -96,6 +97,9 @@ module Conchula::Commands
 
       NAVIGATE = Widgets::Binding.new(%w(up down), "↓↑", "navigate")
 
+      # The click target of the input's row; matches are targets by index.
+      private INPUT_TARGET = -1
+
       getter matches : Array(Fuzzy::Match)
       getter selected = {} of String => Bool
       property cursor = 0
@@ -104,6 +108,7 @@ module Conchula::Commands
       @num_selected = 0
       @quitting = false
       @help = Widgets::Help.new
+      @clicks = TUI::ClickTracker.new
       @focus_in = Widgets::Binding.new(%w(/), "/", "search")
       @focus_out = Widgets::Binding.new(%w(esc), "esc", "blur search")
       @down = Widgets::Binding.new(%w(down ctrl+j ctrl+n))
@@ -163,13 +168,33 @@ module Conchula::Commands
                              else
                                @height
                              end
-          @viewport.height -= (@styles.header.render(@header)).count('\n') + 1 unless @header.empty?
+          @viewport.height -= @styles.header.rows(@header)
           @viewport.height -= (help_view).count('\n') + 1 if @show_help
           @viewport.height -= @padding[0] + @padding[2]
           @viewport.width = msg.width - @padding[1] - @padding[3]
           @input.width = @viewport.width
           if @reverse
             @viewport.y_offset = (@matches.size - @viewport.height).clamp(0, @matches.size)
+          end
+        when TUI::MouseMsg
+          target = target_at(msg.y)
+          clicked = @clicks.click?(msg, target)
+          case msg.button
+          when .wheel_up?   then cursor_up if @reverse ? @cursor < @matches.size - 1 : @cursor > 0
+          when .wheel_down? then cursor_down if @reverse ? @cursor > 0 : @cursor < @matches.size - 1
+          end
+          if clicked && target
+            if target == INPUT_TARGET
+              cmd = @input.move_to(msg.x - @padding[3])
+            else
+              @cursor = target
+              if @limit == 1
+                @quitting = true
+                @submitted = true
+                return TUI::QUIT
+              end
+              toggle_selection
+            end
           end
         when TUI::KeyMsg
           case msg
@@ -235,31 +260,7 @@ module Conchula::Commands
           last = @matches.size - 1
           @matches.size.times do |k|
             i = @reverse ? last - k : k
-            match = @matches[i]
-            if i == @cursor
-              io << @styles.indicator.render(@indicator)
-              line_style = @styles.cursor_text
-            else
-              io << " " * Ansi.width(@indicator)
-              line_style = @styles.text
-            end
-            if @selected.has_key?(match.str)
-              io << @styles.selected_prefix.render(@selected_prefix)
-            elsif @limit > 1
-              io << @styles.unselected_prefix.render(@unselected_prefix)
-            else
-              io << ' '
-            end
-            styled = @choices[match.str]? || match.str
-            if match.matched_indexes.empty?
-              io << line_style.render(styled) << '\n'
-              next
-            end
-            ranges = Model.matched_ranges(match.matched_indexes).map do |(start, stop)|
-              a, b = Model.visible_range(match.str, start, stop)
-              {a, b + 1, @styles.match}
-            end
-            io << line_style.render(Conchula.style_ranges(styled, ranges)) << '\n'
+            io << match_line(i) << '\n'
           end
         end
         @viewport.content = content
@@ -278,6 +279,62 @@ module Conchula::Commands
                  s
                end
         Style.new.padding(*@padding).render(body)
+      end
+
+      private def match_line(i : Int32) : String
+        match = @matches[i]
+        String.build do |io|
+          if i == @cursor
+            io << @styles.indicator.render(@indicator)
+            line_style = @styles.cursor_text
+          else
+            io << " " * Ansi.width(@indicator)
+            line_style = @styles.text
+          end
+          if @selected.has_key?(match.str)
+            io << @styles.selected_prefix.render(@selected_prefix)
+          elsif @limit > 1
+            io << @styles.unselected_prefix.render(@unselected_prefix)
+          else
+            io << ' '
+          end
+          styled = @choices[match.str]? || match.str
+          unless match.matched_indexes.empty?
+            ranges = Model.matched_ranges(match.matched_indexes).map do |(start, stop)|
+              a, b = Model.visible_range(match.str, start, stop)
+              {a, b + 1, @styles.match}
+            end
+            styled = Conchula.style_ranges(styled, ranges)
+          end
+          io << line_style.render(styled)
+        end
+      end
+
+      # The match drawn at row *y*, `INPUT_TARGET` for the input's row, or nil.
+      private def target_at(y : Int32) : Int32?
+        header = @styles.header.rows(@header)
+        input = @padding[0] + header
+        top = input + 1
+        if @reverse
+          top = @padding[0]
+          input += Math.max(1, @viewport.height)
+        end
+        return INPUT_TARGET if y == input
+        match_at(y - top)
+      end
+
+      private def match_at(row : Int32) : Int32?
+        return nil unless 0 <= row < @viewport.height
+        line = row + @viewport.y_offset
+        line -= Math.max(0, @viewport.height - @matches.size) if @reverse
+        return nil if line < 0
+        last = @matches.size - 1
+        @matches.size.times do |k|
+          i = @reverse ? last - k : k
+          line -= Style.lines(match_line(i))[0].size
+          return i if line < 0
+        end
+        nil
       end
 
       private def help_view : String

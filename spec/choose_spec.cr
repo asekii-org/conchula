@@ -1,15 +1,16 @@
 require "./spec_helper"
 
-private def choose_model(texts : Enumerable(String), *, limit : Int32 = texts.size, height = 10, index = 0) : Conchula::Commands::Choose::Model
+private def choose_model(texts : Enumerable(String), *, limit : Int32 = texts.size, height = 10, index = 0,
+                         header = "", padding = Drive::NO_PADDING, item_style = Conchula::Style.new) : Conchula::Commands::Choose::Model
   items = texts.map { |t| Conchula::Commands::Choose::Item.new(t) }.to_a
   pager = Conchula::Widgets::Paginator.new
   pager.per_page = height
   pager.total_items = items.size
   pager.page = index // height
   Conchula::Commands::Choose::Model.new(items, index: index, current_order: 0, num_selected: 0, height: height, limit: limit,
-    paginator: pager, padding: Drive::NO_PADDING, cursor: "> ", header: "", selected_prefix: "✓ ",
+    paginator: pager, padding: padding, cursor: "> ", header: header, selected_prefix: "✓ ",
     unselected_prefix: "• ", cursor_prefix: "• ", cursor_style: Conchula::Style.new, header_style: Conchula::Style.new,
-    item_style: Conchula::Style.new, selected_item_style: Conchula::Style.new, show_help: false, toggle: true,
+    item_style: item_style, selected_item_style: Conchula::Style.new, show_help: false, toggle: true,
     toggle_all: true)
 end
 
@@ -103,5 +104,53 @@ describe Conchula::Commands::Choose::Model do
     Drive.resize(model, 4)
     chosen(model).should be_empty
     current(model).should eq "語"
+  end
+
+  it "submits a clicked item when only one can be chosen" do
+    model = choose_model(%w(a b c), limit: 1)
+    Drive.click(model, 3, 1).should eq Conchula::TUI::QUIT
+    model.submitted?.should be_true
+    chosen(model).should eq %w(b)
+  end
+
+  it "toggles clicked items up to the limit when several can be chosen" do
+    model = choose_model(%w(a b c), limit: 2)
+    {2, 0, 1}.each { |y| Drive.click(model, 0, y).should be_nil }
+    chosen(model).should eq %w(c a)
+    current(model).should eq "b"
+    Drive.click(model, 0, 2)
+    chosen(model).should eq %w(a)
+    model.submitted?.should be_false
+  end
+
+  it "finds clicked items below padding and a header of several lines, on any page" do
+    model = choose_model(%w(a b c d), limit: 1, height: 2, index: 2, header: "Pick\none", padding: {1, 0, 0, 2})
+    Drive.click(model, 4, 4).should eq Conchula::TUI::QUIT
+    chosen(model).should eq %w(d)
+  end
+
+  it "finds clicked items that take several rows" do
+    model = choose_model(%w(a b c), limit: 1, item_style: Conchula::Style.new.padding(0, 0, 1, 0))
+    Drive.lines(model).index!(&.includes?("c")).should eq 3
+    Drive.click(model, 0, 2).should eq Conchula::TUI::QUIT
+    chosen(model).should eq %w(b)
+  end
+
+  it "ignores clicks beside the items" do
+    model = choose_model(%w(a b c), limit: 1, height: 2, header: "Pick")
+    {-1, 0, 3, 4, 9}.each { |y| Drive.click(model, 0, y).should be_nil }
+    model.submitted?.should be_false
+    current(model).should eq "a"
+  end
+
+  it "moves with the wheel across pages and stops at the ends" do
+    model = choose_model(%w(a b c), height: 2)
+    Drive.wheel(model, -1)
+    current(model).should eq "a"
+    Drive.wheel(model, 2)
+    current(model).should eq "c"
+    Drive.wheel(model, 5)
+    current(model).should eq "c"
+    chosen(model).should be_empty
   end
 end

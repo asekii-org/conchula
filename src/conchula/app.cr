@@ -25,6 +25,7 @@ module Conchula
       .flag("cursor", :string, "Prefix to show on item that corresponds to the cursor position", default: "> ", env: "CONCHULA_CHOOSE_CURSOR")
       .flag("show-help", :bool, "Show help keybinds", default: "true", negatable: true, env: "CONCHULA_CHOOSE_SHOW_HELP")
       .flag("timeout", :duration, "Timeout until choose returns selected element", default: "0s", env: "CONCHULA_CHOOSE_TIMEOUT")
+      .flag("mouse", :bool, "Pick options with a click and scroll with the wheel", default: "false", env: "CONCHULA_CHOOSE_MOUSE")
       .flag("header", :string, "Header value", default: "Choose:", env: "CONCHULA_CHOOSE_HEADER")
       .flag("cursor-prefix", :string, "Prefix to show on the cursor item (hidden if limit is 1)", default: "• ", env: "CONCHULA_CHOOSE_CURSOR_PREFIX")
       .flag("selected-prefix", :string, "Prefix to show on selected items (hidden if limit is 1)", default: "✓ ", env: "CONCHULA_CHOOSE_SELECTED_PREFIX")
@@ -53,6 +54,7 @@ module Conchula
       .styles("unselected.", "CONCHULA_CONFIRM_UNSELECTED_", {"background" => "235", "foreground" => "254", "padding" => "0 3", "margin" => "0 1"})
       .flag("show-help", :bool, "Show help key binds", default: "true", negatable: true, env: "CONCHULA_CONFIRM_SHOW_HELP")
       .flag("timeout", :duration, "Timeout until confirm returns selected value or default if provided", default: "0s", env: "CONCHULA_CONFIRM_TIMEOUT")
+      .flag("mouse", :bool, "Answer with a click on a button", default: "false", env: "CONCHULA_CONFIRM_MOUSE")
       .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: "CONCHULA_CONFIRM_PADDING")
 
     app.command("edit", "Edit a file") { |v| Commands::Edit.run(v) }
@@ -71,6 +73,7 @@ module Conchula
       .flag("directory", :bool, "Allow directories selection", default: "false", env: "CONCHULA_FILE_DIRECTORY")
       .flag("show-help", :bool, "Show help key binds", default: "true", negatable: true, env: "CONCHULA_FILE_SHOW_HELP")
       .flag("timeout", :duration, "Timeout until command aborts without a selection", default: "0s", env: "CONCHULA_FILE_TIMEOUT")
+      .flag("mouse", :bool, "Open and pick entries with a click and scroll with the wheel", default: "false", env: "CONCHULA_FILE_MOUSE")
       .flag("header", :string, "Header value", default: "", env: "CONCHULA_FILE_HEADER")
       .flag("height", :int, "Maximum number of files to display", default: "10", env: "CONCHULA_FILE_HEIGHT")
       .styles("cursor.", "CONCHULA_FILE_CURSOR_", {"foreground" => "212"})
@@ -113,6 +116,7 @@ module Conchula
       .flag("fuzzy", :bool, "Enable fuzzy matching; otherwise match from start of word", default: "true", negatable: true, env: "CONCHULA_FILTER_FUZZY")
       .flag("fuzzy-sort", :bool, "Sort fuzzy results by their scores", default: "true", negatable: true, env: "CONCHULA_FILTER_FUZZY_SORT")
       .flag("timeout", :duration, "Timeout until filter command aborts", default: "0s", env: "CONCHULA_FILTER_TIMEOUT")
+      .flag("mouse", :bool, "Pick options with a click and scroll with the wheel", default: "false", env: "CONCHULA_FILTER_MOUSE")
       .flag("input-delimiter", :string, "Option delimiter when reading from STDIN", default: "\n", env: "CONCHULA_FILTER_INPUT_DELIMITER")
       .flag("output-delimiter", :string, "Option delimiter when writing to STDOUT", default: "\n", env: "CONCHULA_FILTER_OUTPUT_DELIMITER")
       .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: "CONCHULA_FILTER_STRIP_ANSI")
@@ -143,6 +147,7 @@ module Conchula
       .flag("header", :string, "Header value", default: "", env: "CONCHULA_INPUT_HEADER")
       .styles("header.", "CONCHULA_INPUT_HEADER_", {"foreground" => "240"})
       .flag("timeout", :duration, "Timeout until input aborts", default: "0s", env: "CONCHULA_INPUT_TIMEOUT")
+      .flag("mouse", :bool, "Place the cursor with a click", default: "false", env: "CONCHULA_INPUT_MOUSE")
       .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: "CONCHULA_INPUT_STRIP_ANSI")
       .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: "CONCHULA_INPUT_PADDING")
 
@@ -248,6 +253,7 @@ module Conchula
       .styles("selected.", "CONCHULA_TABLE_SELECTED_", {"foreground" => "212"})
       .flag("return-column", :int, "Which column number should be returned instead of whole row as string. Default=0 returns whole Row", short: 'r', default: "0")
       .flag("timeout", :duration, "Timeout until choose returns selected element", default: "0s", env: "CONCHULA_TABLE_TIMEOUT")
+      .flag("mouse", :bool, "Pick a row with a click and scroll with the wheel", default: "false", env: "CONCHULA_TABLE_MOUSE")
       .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: "CONCHULA_TABLE_PADDING")
 
     app.command("write", "Prompt for long-form text") { |v| Commands::Write.run(v) }
@@ -264,6 +270,7 @@ module Conchula
       .flag("show-help", :bool, "Show help key binds", default: "true", negatable: true, env: "CONCHULA_WRITE_SHOW_HELP")
       .flag("cursor.mode", :string, "Cursor mode", default: "blink", env: "CONCHULA_WRITE_CURSOR_MODE", choices: %w(blink hide static))
       .flag("timeout", :duration, "Timeout until choose returns selected element", default: "0s", env: "CONCHULA_WRITE_TIMEOUT")
+      .flag("mouse", :bool, "Place the cursor and select with the mouse and scroll with the wheel", default: "false", env: "CONCHULA_WRITE_MOUSE")
       .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: "CONCHULA_WRITE_STRIP_ANSI")
       .styles("base.", "CONCHULA_WRITE_BASE_")
       .styles("cursor-line-number.", "CONCHULA_WRITE_CURSOR_LINE_NUMBER_", {"foreground" => "7"})

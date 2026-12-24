@@ -15,6 +15,7 @@ Flags:
                                     ($CONCHULA_CHOOSE_CURSOR)
       --[no-]show-help              Show help keybinds ($CONCHULA_CHOOSE_SHOW_HELP)
       --timeout=0s                  Timeout until choose returns selected element ($CONCHULA_CHOOSE_TIMEOUT)
+      --mouse                       Pick options with a click and scroll with the wheel ($CONCHULA_CHOOSE_MOUSE)
       --header="Choose:"            Header value ($CONCHULA_CHOOSE_HEADER)
       --cursor-prefix="• "          Prefix to show on the cursor item (hidden if limit is 1)
                                     ($CONCHULA_CHOOSE_CURSOR_PREFIX)

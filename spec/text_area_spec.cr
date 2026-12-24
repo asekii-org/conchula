@@ -89,6 +89,38 @@ describe "Conchula::Widgets::TextArea selection" do
     a.selected.should eq "beta"
   end
 
+  it "scrolls with the wheel, keeping the cursor in view" do
+    a = area((0..9).join('\n'))
+    Drive.resize(a, 20)
+    Drive.lines(a).should eq ["> 6", "> 7", "> 8", "> 9"]
+    Drive.wheel(a, -1)
+    Drive.lines(a).should eq ["> 3", "> 4", "> 5", "> 6"]
+    a.row.should eq 6
+    Drive.wheel(a, -5)
+    Drive.lines(a).first.should eq "> 0"
+    a.row.should eq 3
+    Drive.wheel(a, 5)
+    Drive.lines(a).last.should eq "> 9"
+    a.row.should eq 6
+  end
+
+  it "doesn't scroll text that fits" do
+    a = area("a\nb")
+    Drive.wheel(a, 2)
+    Drive.wheel(a, -2)
+    a.row.should eq 1
+    Drive.lines(a).first(2).should eq ["> a", "> b"]
+  end
+
+  it "selects nothing when the wheel follows a click" do
+    a = area((0..9).join('\n'))
+    Drive.resize(a, 20)
+    click(a, 2, 3)
+    click(a, 2, 3, release: true)
+    Drive.wheel(a, -2)
+    a.selected.should be_nil
+  end
+
   it "draws the selection in the selection style" do
     a = area("abc")
     press(a, "left", shift: true)

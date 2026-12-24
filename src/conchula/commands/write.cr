@@ -32,7 +32,7 @@ module Conchula::Commands
 
       model = Model.new(area, header: v.string("header"), header_style: v.style("header."),
         auto_width: v.int("width") < 1, show_help: v.bool("show-help"), padding: padding)
-      TUI::Program.new(model, timeout: v.duration("timeout")).run
+      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse"), drag: true).run
       raise Error.new("not submitted") unless model.submitted?
       Conchula.stdout.puts area.value
     end
@@ -99,6 +99,9 @@ module Conchula::Commands
             return TUI::INTERRUPT
           end
           @area.replace(content)
+        when TUI::MouseMsg
+          msg = msg.at(msg.x - @padding[3], msg.y - @padding[0] - @header_style.rows(@header))
+          return nil if press_outside?(msg)
         when TUI::KeyMsg
           case msg
           when ABORT
@@ -128,6 +131,12 @@ module Conchula::Commands
           parts << @help.short_view([INSERT_NEWLINE, OPEN_EDITOR, SUBMIT])
         end
         Style.new.padding(*@padding).render(Conchula.join_vertical(Pos::LEFT, parts))
+      end
+
+      # A drag may leave the text area, but it can't start on the header or the help.
+      private def press_outside?(msg : TUI::MouseMsg) : Bool
+        return false if msg.release? || msg.motion? || msg.wheel?
+        !(0...Style.lines(@area.view)[0].size).includes?(msg.y)
       end
 
       private def open_editor : TUI::Cmd

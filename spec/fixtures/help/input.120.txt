@@ -16,6 +16,7 @@ Flags:
       --[no-]show-help                     Show help keybinds ($CONCHULA_INPUT_SHOW_HELP)
       --header=""                          Header value ($CONCHULA_INPUT_HEADER)
       --timeout=0s                         Timeout until input aborts ($CONCHULA_INPUT_TIMEOUT)
+      --mouse                              Place the cursor with a click ($CONCHULA_INPUT_MOUSE)
       --[no-]strip-ansi                    Strip ANSI sequences when reading from STDIN ($CONCHULA_INPUT_STRIP_ANSI)
 
 Style Flags

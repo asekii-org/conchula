@@ -19,7 +19,7 @@ module Conchula::Commands
         padding: CLI.spacing(v.string("padding")),
       )
       begin
-        TUI::Program.new(model, timeout: v.duration("timeout")).run
+        TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse")).run
       rescue TimedOut
       end
 
@@ -37,6 +37,7 @@ module Conchula::Commands
       getter? confirmation : Bool
 
       @quitting = false
+      @clicks = TUI::ClickTracker.new
 
       def initialize(*, @prompt : String, @affirmative : String, @negative : String, default : Bool,
                      @show_help : Bool, @prompt_style : Style, @selected_style : Style,
@@ -53,6 +54,12 @@ module Conchula::Commands
 
       def update(msg : TUI::Msg) : TUI::Cmd?
         case msg
+        when TUI::MouseMsg
+          button = button_at(msg.x, msg.y)
+          return nil unless @clicks.click?(msg, button)
+          @confirmation = button == 0
+          @quitting = true
+          return TUI::QUIT
         when @abort
           @confirmation = false
           return TUI::INTERRUPT
@@ -75,16 +82,39 @@ module Conchula::Commands
 
       def view : String
         return "" if @quitting
-        on, off = @selected_style, @unselected_style
-        on, off = off, on unless @confirmation
-        aff = on.render(@affirmative)
-        neg = @negative.empty? ? "" : off.render(@negative)
-        parts = [@prompt_style.render(@prompt) + "\n", Conchula.join_horizontal(Pos::LEFT, [aff, neg])]
+        parts = [prompt_block, Conchula.join_horizontal(Pos::LEFT, buttons.map { |style, text| style.render(text) })]
         if @show_help
           parts << ""
           parts << @help.short_view([@toggle, @submit, @yes, @no])
         end
         Style.new.padding(*@padding).render(Conchula.join_vertical(Pos::LEFT, parts))
+      end
+
+      private def prompt_block : String
+        @prompt_style.render(@prompt) + "\n"
+      end
+
+      # The affirmative button, then the negative one unless its text is empty.
+      private def buttons : Array({Style, String})
+        on, off = @selected_style, @unselected_style
+        on, off = off, on unless @confirmation
+        buttons = [{on, @affirmative}]
+        buttons << {off, @negative} unless @negative.empty?
+        buttons
+      end
+
+      # The margins around a button aren't part of it.
+      private def button_at(x : Int32, y : Int32) : Int32?
+        top = @padding[0] + Style.lines(prompt_block)[0].size
+        left = @padding[3]
+        buttons.each_with_index do |(style, text), i|
+          lines, width = Style.lines(style.render(text))
+          rows = (top + style.margin_top)...(top + lines.size - style.margin_bottom)
+          cols = (left + style.margin_left)...(left + width - style.margin_right)
+          return i if rows.includes?(y) && cols.includes?(x)
+          left += width
+        end
+        nil
       end
     end
   end

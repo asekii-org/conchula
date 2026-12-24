@@ -23,7 +23,7 @@ module Conchula::Commands
 
       model = Model.new(picker, header: v.string("header"), header_style: v.style("header."),
         show_help: v.bool("show-help"), padding: CLI.spacing(v.string("padding")))
-      TUI::Program.new(model, timeout: v.duration("timeout")).run
+      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse")).run
       selected = model.selected_path || raise Error.new("no file selected")
       Conchula.stdout.puts selected
     end
@@ -53,11 +53,13 @@ module Conchula::Commands
         when TUI::ResizeMsg
           height = msg.height - @padding[0] - @padding[2]
           height -= help_view.count('\n') + 1 if @show_help
-          height -= @header_style.render(@header).count('\n') + 1 unless @header.empty?
+          height -= @header_style.rows(@header)
           # --height asks for at most that many rows; the window still bounds it.
           @picker.height = @asked > 0 ? Math.min(@asked, height) : height
           # Not passed on: the picker's own auto height knows nothing of the header, help and padding.
           return nil
+        when TUI::MouseMsg
+          msg = msg.at(msg.x - @padding[3], msg.y - @padding[0] - @header_style.rows(@header))
         when TUI::KeyMsg
           case msg
           when ABORT
@@ -69,7 +71,7 @@ module Conchula::Commands
           end
         end
         cmd = @picker.update(msg)
-        if path = @picker.selected_path(msg)
+        if path = @picker.selected_path
           @selected_path = path
           @quitting = true
           return TUI::QUIT

@@ -23,6 +23,19 @@ module Drive
     model.update(Conchula::TUI::ResizeMsg.new(width, height))
   end
 
+  # Presses and releases the left button on a cell of the view, and returns the
+  # command of the release.
+  def click(model, x : Int32, y : Int32)
+    model.update(Conchula::TUI::MouseMsg.new(:left, x, y))
+    model.update(Conchula::TUI::MouseMsg.new(:left, x, y, release: true))
+  end
+
+  # Turns the wheel by *notches*, down when positive.
+  def wheel(model, notches : Int32, x : Int32 = 0, y : Int32 = 0) : Nil
+    button = notches < 0 ? Conchula::TUI::MouseMsg::Button::WheelUp : Conchula::TUI::MouseMsg::Button::WheelDown
+    notches.abs.times { model.update(Conchula::TUI::MouseMsg.new(button, x, y)) }
+  end
+
   # Sends raw terminal bytes read in one go, as when keys are typed ahead, and
   # stops at the first command that ends the program, as the program does.
   def type_ahead(model, bytes : String) : Conchula::TUI::Cmd?

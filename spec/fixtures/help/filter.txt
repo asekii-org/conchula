@@ -38,6 +38,8 @@ Flags:
                                    ($CONCHULA_FILTER_FUZZY_SORT)
       --timeout=0s                 Timeout until filter command aborts
                                    ($CONCHULA_FILTER_TIMEOUT)
+      --mouse                      Pick options with a click and scroll with the
+                                   wheel ($CONCHULA_FILTER_MOUSE)
       --input-delimiter="\n"       Option delimiter when reading from STDIN
                                    ($CONCHULA_FILTER_INPUT_DELIMITER)
       --output-delimiter="\n"      Option delimiter when writing to STDOUT

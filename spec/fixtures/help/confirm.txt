@@ -16,6 +16,8 @@ Flags:
       --[no-]show-help       Show help key binds ($CONCHULA_CONFIRM_SHOW_HELP)
       --timeout=0s           Timeout until confirm returns selected value or
                              default if provided ($CONCHULA_CONFIRM_TIMEOUT)
+      --mouse                Answer with a click on a button
+                             ($CONCHULA_CONFIRM_MOUSE)
 
 Style Flags
   --prompt.foreground="#7571F9"    Foreground Color

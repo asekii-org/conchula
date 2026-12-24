@@ -592,8 +592,7 @@ module Conchula::TUI
     end
 
     private def local(msg : MouseMsg, leaf : Leaf) : MouseMsg
-      MouseMsg.new(msg.button, msg.x - leaf.rect.x, msg.y - leaf.rect.y, release: msg.release?, shift: msg.shift?,
-        alt: msg.alt?, ctrl: msg.ctrl?, motion: msg.motion?)
+      msg.at(msg.x - leaf.rect.x, msg.y - leaf.rect.y)
     end
 
     # Switches to the tab clicked in a stack's tab bar.

@@ -1,6 +1,6 @@
 require "./spec_helper"
 
-private def write_model(*, value = "", auto_width = true) : Conchula::Commands::Write::Model
+private def write_model(*, value = "", auto_width = true, header = "", padding = Drive::NO_PADDING, show_help = false) : Conchula::Commands::Write::Model
   area = Conchula::Widgets::TextArea.new
   area.prompt = ""
   area.show_line_numbers = false
@@ -8,8 +8,8 @@ private def write_model(*, value = "", auto_width = true) : Conchula::Commands::
   area.width = 40
   area.height = 5
   area.value = value
-  Conchula::Commands::Write::Model.new(area, header: "", header_style: Conchula::Style.new, auto_width: auto_width,
-    show_help: false, padding: Drive::NO_PADDING).tap(&.init)
+  Conchula::Commands::Write::Model.new(area, header: header, header_style: Conchula::Style.new, auto_width: auto_width,
+    show_help: show_help, padding: padding).tap(&.init)
 end
 
 private def value(model) : String
@@ -76,5 +76,38 @@ describe Conchula::Commands::Write::Model do
     model = write_model(value: "old")
     model.update(Conchula::Commands::Write::Model::EditedMsg.new(nil)).should eq Conchula::TUI::INTERRUPT
     model.submitted?.should be_false
+  end
+
+  it "places the cursor with a click, past the header and padding" do
+    model = write_model(value: "alpha\nbeta", header: "Note", padding: {1, 0, 0, 2})
+    Drive.lines(model)[2].should eq "  alpha"
+    Drive.click(model, 5, 2)
+    {model.@area.row, model.@area.col}.should eq({0, 3})
+  end
+
+  it "ignores presses on the header and the help" do
+    model = write_model(value: "alpha\nbeta", header: "Note", show_help: true)
+    Drive.click(model, 1, 0)
+    Drive.click(model, 1, Drive.lines(model).size - 1)
+    {model.@area.row, model.@area.col}.should eq({1, 4})
+  end
+
+  it "selects by drag, also when it leaves the text area" do
+    model = write_model(value: "alpha\nbeta", header: "Note")
+    left = Conchula::TUI::MouseMsg::Button::Left
+    model.update(Conchula::TUI::MouseMsg.new(left, 4, 1))
+    model.update(Conchula::TUI::MouseMsg.new(left, 0, 1, motion: true))
+    model.@area.selected.should eq "alph"
+    model.update(Conchula::TUI::MouseMsg.new(left, 0, 0, motion: true))
+    model.update(Conchula::TUI::MouseMsg.new(left, 0, 0, release: true))
+    model.@area.selected.should eq "alph"
+  end
+
+  it "scrolls with the wheel" do
+    model = write_model(value: (0..9).join('\n'))
+    Drive.resize(model, 40)
+    Drive.lines(model).first.should eq "5"
+    Drive.wheel(model, -1)
+    Drive.lines(model).first.should eq "2"
   end
 end

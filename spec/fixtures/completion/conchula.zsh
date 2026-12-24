@@ -11,6 +11,7 @@ _conchula_choose() {
         "--cursor=[Prefix to show on item that corresponds to the cursor position]:prefix to show on item that corresponds to the cursor position:" \
         "--show-help[Show help keybinds]" \
         "--timeout=[Timeout until choose returns selected element]:timeout until choose returns selected element:" \
+        "--mouse[Pick options with a click and scroll with the wheel]" \
         "--header=[Header value]:header value:" \
         "--cursor-prefix=[Prefix to show on the cursor item (hidden if limit is 1)]:prefix to show on the cursor item (hidden if limit is 1):" \
         "--selected-prefix=[Prefix to show on selected items (hidden if limit is 1)]:prefix to show on selected items (hidden if limit is 1):" \
@@ -48,6 +49,7 @@ _conchula_confirm() {
         "--unselected.background=[Background Color]:background color:" \
         "--show-help[Show help key binds]" \
         "--timeout=[Timeout until confirm returns selected value or default if provided]:timeout until confirm returns selected value or default if provided:" \
+        "--mouse[Answer with a click on a button]" \
         "--padding=[Padding]:padding:"
 }
 
@@ -68,6 +70,7 @@ _conchula_file() {
         "--directory[Allow directories selection]" \
         "--show-help[Show help key binds]" \
         "--timeout=[Timeout until command aborts without a selection]:timeout until command aborts without a selection:" \
+        "--mouse[Open and pick entries with a click and scroll with the wheel]" \
         "--header=[Header value]:header value:" \
         "--height=[Maximum number of files to display]:maximum number of files to display:" \
         "--cursor.foreground=[Foreground Color]:foreground color:" \
@@ -128,6 +131,7 @@ _conchula_filter() {
         "--fuzzy[Enable fuzzy matching; otherwise match from start of word]" \
         "--fuzzy-sort[Sort fuzzy results by their scores]" \
         "--timeout=[Timeout until filter command aborts]:timeout until filter command aborts:" \
+        "--mouse[Pick options with a click and scroll with the wheel]" \
         "--input-delimiter=[Option delimiter when reading from STDIN]:option delimiter when reading from stdin:" \
         "--output-delimiter=[Option delimiter when writing to STDOUT]:option delimiter when writing to stdout:" \
         "--strip-ansi[Strip ANSI sequences when reading from STDIN]" \
@@ -164,6 +168,7 @@ _conchula_input() {
         "--header.foreground=[Foreground Color]:foreground color:" \
         "--header.background=[Background Color]:background color:" \
         "--timeout=[Timeout until input aborts]:timeout until input aborts:" \
+        "--mouse[Place the cursor with a click]" \
         "--strip-ansi[Strip ANSI sequences when reading from STDIN]" \
         "--padding=[Padding]:padding:"
 }
@@ -341,6 +346,7 @@ _conchula_table() {
         "--selected.background=[Background Color]:background color:" \
         '(-r --return-column=)'{-r,--return-column=}"[Which column number should be returned instead of whole row as string. Default=0 returns whole Row]:which column number should be returned instead of whole row as string. default=0 returns whole row:" \
         "--timeout=[Timeout until choose returns selected element]:timeout until choose returns selected element:" \
+        "--mouse[Pick a row with a click and scroll with the wheel]" \
         "--padding=[Padding]:padding:"
 }
 
@@ -359,6 +365,7 @@ _conchula_write() {
         "--show-help[Show help key binds]" \
         "--cursor.mode=[Cursor mode]:cursor mode:(blink hide static)" \
         "--timeout=[Timeout until choose returns selected element]:timeout until choose returns selected element:" \
+        "--mouse[Place the cursor and select with the mouse and scroll with the wheel]" \
         "--strip-ansi[Strip ANSI sequences when reading from STDIN]" \
         "--base.foreground=[Foreground Color]:foreground color:" \
         "--base.background=[Background Color]:background color:" \

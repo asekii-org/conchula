@@ -89,7 +89,7 @@ module Conchula::Commands
         cursor_style: v.style("cursor."), header_style: v.style("header."),
         item_style: v.style("item."), selected_item_style: v.style("selected."),
         show_help: v.bool("show-help"), toggle: no_limit || limit > 1, toggle_all: no_limit)
-      TUI::Program.new(model, timeout: v.duration("timeout")).run
+      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse")).run
       unless model.submitted?
         raise Exit.new(1) if v.bool("quiet-empty")
         raise Error.new("nothing selected")
@@ -120,6 +120,7 @@ module Conchula::Commands
       getter? submitted = false
 
       @quitting = false
+      @clicks = TUI::ClickTracker.new
       @help = Widgets::Help.new
       @toggle : Widgets::Binding
       @toggle_all : Widgets::Binding
@@ -135,6 +136,7 @@ module Conchula::Commands
       end
 
       def update(msg : TUI::Msg) : TUI::Cmd?
+        return mouse(msg) if msg.is_a?(TUI::MouseMsg)
         return nil unless msg.is_a?(TUI::KeyMsg)
         start, stop = @paginator.slice_bounds(@items.size)
         case msg
@@ -175,22 +177,9 @@ module Conchula::Commands
           @quitting = true
           return TUI::INTERRUPT
         when @toggle
-          return nil if @limit == 1
-          item = @items[@index]
-          if item.selected?
-            item.selected = false
-            @num_selected -= 1
-          elsif @num_selected < @limit
-            item.selected = true
-            item.order = @current_order
-            @num_selected += 1
-            @current_order += 1
-          end
+          toggle unless @limit == 1
         when SUBMIT
-          @quitting = true
-          @items[@index].selected = true if @limit <= 1 && @num_selected < 1
-          @submitted = true
-          return TUI::QUIT
+          return submit
         end
         nil
       end
@@ -198,19 +187,9 @@ module Conchula::Commands
       def view : String
         return "" if @quitting
         start, stop = @paginator.slice_bounds(@items.size)
-        cursor_pad = " " * UnicodeWidth.of(@cursor)
         s = String.build do |io|
           @items[start...stop].each_with_index do |item, i|
-            current = i == @index % @height
-            io << (current ? @cursor_style.render(@cursor) : cursor_pad)
-            if item.selected?
-              io << @selected_item_style.render(@selected_prefix + item.text)
-            elsif current
-              io << @cursor_style.render(@cursor_prefix + item.text)
-            else
-              io << @item_style.render(@unselected_prefix + item.text)
-            end
-            io << '\n'
+            io << row(item, i == @index % @height) << '\n'
           end
           if @paginator.total_pages > 1
             @paginator.active_dot = SUBDUED.render("•")
@@ -227,6 +206,67 @@ module Conchula::Commands
           parts << @help.short_view([@toggle, NAVIGATE, SUBMIT, @toggle_all])
         end
         Style.new.padding(*@padding).render(Conchula.join_vertical(Pos::LEFT, parts))
+      end
+
+      private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
+        clicked = @clicks.click?(msg)
+        case msg.button
+        when .wheel_up?   then move_to(@index - 1)
+        when .wheel_down? then move_to(@index + 1)
+        end
+        return nil unless clicked && (index = index_at(msg.y))
+        move_to(index)
+        return submit if @limit == 1
+        toggle
+        nil
+      end
+
+      private def move_to(index : Int32) : Nil
+        return if @items.empty?
+        @index = index.clamp(0, @items.size - 1)
+        @paginator.page = @index // @height
+      end
+
+      # An option takes several rows when its text or style does.
+      private def index_at(y : Int32) : Int32?
+        top = @padding[0] + @header_style.rows(@header)
+        return nil if y < top
+        start, stop = @paginator.slice_bounds(@items.size)
+        (start...stop).find do |i|
+          top += Style.lines(row(@items[i], i == @index))[0].size
+          y < top
+        end
+      end
+
+      private def row(item : Item, current : Bool) : String
+        lead = current ? @cursor_style.render(@cursor) : " " * UnicodeWidth.of(@cursor)
+        if item.selected?
+          lead + @selected_item_style.render(@selected_prefix + item.text)
+        elsif current
+          lead + @cursor_style.render(@cursor_prefix + item.text)
+        else
+          lead + @item_style.render(@unselected_prefix + item.text)
+        end
+      end
+
+      private def toggle : Nil
+        item = @items[@index]
+        if item.selected?
+          item.selected = false
+          @num_selected -= 1
+        elsif @num_selected < @limit
+          item.selected = true
+          item.order = @current_order
+          @num_selected += 1
+          @current_order += 1
+        end
+      end
+
+      private def submit : TUI::Cmd
+        @quitting = true
+        @items[@index].selected = true if @limit <= 1 && @num_selected < 1
+        @submitted = true
+        TUI::QUIT
       end
 
       private def select_all : Nil

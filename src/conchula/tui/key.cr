@@ -82,6 +82,11 @@ module Conchula::TUI
     @pending = Bytes.empty
     @paste : String::Builder? = nil
 
+    # Whether the next `ESC[row;colR` answers a cursor query. Otherwise it is F3 with modifiers, which some
+    # terminals send in the same form.
+    # :nodoc:
+    property? expect_cursor : Bool = false
+
     # Returns the messages *bytes* complete, keeping an unfinished sequence for the next call.
     #
     # With *flush*, an unfinished sequence is read as typed (a lone ESC is the esc key).
@@ -237,6 +242,12 @@ module Conchula::TUI
         return len
       end
       return len if params.starts_with?('<') || params.starts_with?('?') || params.starts_with?('>')
+
+      if final == 'R' && @expect_cursor && (row = params.partition(';')[0].to_i?)
+        @expect_cursor = false
+        msgs << CursorMsg.new(row - 1)
+        return len
+      end
 
       parts = params.split(';')
       mods = (parts[1]?.try(&.split(':').first.to_i?) || 1) - 1

@@ -58,6 +58,7 @@ module Conchula::Widgets
 
     # How close in time presses must come to count as a double or triple click.
     CLICK_TIME = 400.milliseconds
+    WHEEL_ROWS = 3
 
     # Styles of the parts of the editor; the `computed_*` styles inherit `base`.
     record Styles,
@@ -503,6 +504,10 @@ module Conchula::Widgets
         @dragging = false
         return copy
       end
+      case msg.button
+      when .wheel_up?   then scroll(-WHEEL_ROWS)
+      when .wheel_down? then scroll(WHEEL_ROWS)
+      end
       return nil if msg.wheel?
       if msg.motion?
         return nil unless @dragging
@@ -538,6 +543,17 @@ module Conchula::Widgets
         @anchor = {row, col}
       end
       nil
+    end
+
+    # The view always follows the cursor, so the cursor moves along when it would leave the view.
+    # The rows drawn below the text don't count as something to scroll to.
+    private def scroll(delta : Int32) : Nil
+      scroll_to(Math.min(@y_offset + delta, Math.max(0, rows - @height)))
+      row = cursor_line_number
+      kept = row.clamp(@y_offset, @y_offset + Math.max(1, @height) - 1)
+      return if kept == row
+      @anchor = nil unless @dragging
+      cursor_line_relative(kept - row)
     end
 
     # Returns the line and character under cell *x*, *y* of the view, the nearest one off the text.

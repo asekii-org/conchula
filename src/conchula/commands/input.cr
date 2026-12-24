@@ -27,7 +27,7 @@ module Conchula::Commands
         header: v.string("header"), header_style: v.style("header."),
         padding: CLI.spacing(v.string("padding")), auto_width: v.int("width") < 1,
         show_help: v.bool("show-help"))
-      TUI::Program.new(model, timeout: v.duration("timeout")).run
+      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse")).run
       raise Error.new("not submitted") unless model.submitted?
       Conchula.stdout.puts input.value
     end
@@ -38,6 +38,7 @@ module Conchula::Commands
 
       @quitting = false
       @help = Widgets::Help.new
+      @clicks = TUI::ClickTracker.new
 
       def initialize(@input : Widgets::TextInput, *, @header : String, @header_style : Style,
                      @padding : {Int32, Int32, Int32, Int32}, @auto_width : Bool, @show_help : Bool)
@@ -54,6 +55,10 @@ module Conchula::Commands
             # A width below one would mean no limit.
             @input.width = Math.max(1, msg.width - 1 - UnicodeWidth.of(@input.prompt) - @padding[1] - @padding[3])
           end
+        when TUI::MouseMsg
+          field = @padding[0] + @header_style.rows(@header)
+          return nil unless @clicks.click?(msg, msg.y == field ? field : nil)
+          return @input.move_to(msg.x - @padding[3])
         when TUI::KeyMsg
           case msg.key.to_s
           when "ctrl+c"
