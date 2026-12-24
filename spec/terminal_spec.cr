@@ -29,6 +29,23 @@ describe Gum::Widgets::Terminal do
     Gum::Ansi.strip(lines[2]).should eq "    x       "
   end
 
+  it "keeps underline shapes and colors, overlines and links" do
+    {
+      "\\033[4mx"                                  => "\e[0;4mx\e[0m",
+      "\\033[4:2mx"                                => "\e[0;4:2mx\e[0m",
+      "\\033[4:3;58:2::255:0:9mx"                  => "\e[0;4:3;58;2;255;0;9mx\e[0m",
+      "\\033[4;58:5:3mx"                           => "\e[0;4;58;5;3mx\e[0m",
+      "\\033[53mx"                                 => "\e[0;53mx\e[0m",
+      "\\033]8;;http://a.b\\007x\\033]8;;\\007"      => "\e]8;;http://a.b\ax\e]8;;\a",
+      "\\033]8;id=k;http://a.b\\007x\\033]8;;\\007"  => "\e]8;id=k;http://a.b\ax\e]8;;\a",
+    }.each do |output, drawn|
+      term = Terminal.new(["printf", output], 4, 1)
+      term.focused = false
+      drain(term)
+      term.view.should start_with drawn
+    end
+  end
+
   it "sizes the program's terminal to the pane" do
     term = Terminal.new(["sh", "-c", "sleep 0.2; stty size"], 10, 3)
     term.update(Gum::TUI::ResizeMsg.new(30, 5))
@@ -49,7 +66,7 @@ describe Gum::Widgets::Terminal do
   end
 
   it "maps gum keys to terminal key events" do
-    Terminal.event(key("tab", shift: true)).should eq TermUtil::KeyEvent.new(key: TermUtil::Key::Tab, mods: TermUtil::Mods::Shift)
+    Terminal.event(key("tab", shift: true)).should eq Tesserula::KeyEvent.new(key: Tesserula::Key::Tab, mods: Tesserula::Mods::Shift)
     Terminal.event(key("space", " ")).not_nil!.text.should eq " "
     Terminal.event(key("space", ctrl: true)).not_nil!.code.should eq ' '.ord
     Terminal.event(key("x", alt: true, shift: true)).not_nil!.code.should eq 'X'.ord
@@ -109,7 +126,7 @@ describe "Gum::Widgets::Terminal selection" do
     term = Terminal.new(["sh", "-c", "printf 'abc\\033[?1000h'; sleep 0.3"], 10, 2)
     msg = term.init.not_nil!.call.not_nil!
     term.update(msg)
-    term.term.mouse_tracking?.should be_true
+    term.emulator.mouse_tracking?.should be_true
     term.update(mouse(LEFT, 0, 0))
     term.selected.should be_nil
     term.update(mouse(LEFT, 0, 0, release: true))

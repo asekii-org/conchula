@@ -1,5 +1,4 @@
-require "termutil/terminal/terminal"
-require "termutil/pty/pty"
+require "tesserula/vt"
 
 module Gum::Widgets
   # A terminal in a pane: runs a program on a pseudo-terminal and shows its screen, sending it the keys, pastes and
@@ -31,16 +30,16 @@ module Gum::Widgets
 
     # gum's names of keys without text, and the terminal keys they are.
     KEYS = {
-      "up" => TermUtil::Key::Up, "down" => TermUtil::Key::Down, "left" => TermUtil::Key::Left,
-      "right" => TermUtil::Key::Right, "home" => TermUtil::Key::Home, "end" => TermUtil::Key::End,
-      "begin" => TermUtil::Key::KPBegin, "insert" => TermUtil::Key::Insert, "delete" => TermUtil::Key::Delete,
-      "pgup" => TermUtil::Key::PageUp, "pgdown" => TermUtil::Key::PageDown,
-      "backspace" => TermUtil::Key::Backspace, "enter" => TermUtil::Key::Return, "tab" => TermUtil::Key::Tab,
-      "esc" => TermUtil::Key::Escape,
-      "f1" => TermUtil::Key::F1, "f2" => TermUtil::Key::F2, "f3" => TermUtil::Key::F3, "f4" => TermUtil::Key::F4,
-      "f5" => TermUtil::Key::F5, "f6" => TermUtil::Key::F6, "f7" => TermUtil::Key::F7, "f8" => TermUtil::Key::F8,
-      "f9" => TermUtil::Key::F9, "f10" => TermUtil::Key::F10, "f11" => TermUtil::Key::F11,
-      "f12" => TermUtil::Key::F12,
+      "up" => Tesserula::Key::Up, "down" => Tesserula::Key::Down, "left" => Tesserula::Key::Left,
+      "right" => Tesserula::Key::Right, "home" => Tesserula::Key::Home, "end" => Tesserula::Key::End,
+      "begin" => Tesserula::Key::KPBegin, "insert" => Tesserula::Key::Insert, "delete" => Tesserula::Key::Delete,
+      "pgup" => Tesserula::Key::PageUp, "pgdown" => Tesserula::Key::PageDown,
+      "backspace" => Tesserula::Key::Backspace, "enter" => Tesserula::Key::Return, "tab" => Tesserula::Key::Tab,
+      "esc" => Tesserula::Key::Escape,
+      "f1" => Tesserula::Key::F1, "f2" => Tesserula::Key::F2, "f3" => Tesserula::Key::F3, "f4" => Tesserula::Key::F4,
+      "f5" => Tesserula::Key::F5, "f6" => Tesserula::Key::F6, "f7" => Tesserula::Key::F7, "f8" => Tesserula::Key::F8,
+      "f9" => Tesserula::Key::F9, "f10" => Tesserula::Key::F10, "f11" => Tesserula::Key::F11,
+      "f12" => Tesserula::Key::F12,
     }
 
     # gum's names of keys that stand for a character.
@@ -51,11 +50,14 @@ module Gum::Widgets
       TUI::MouseMsg::Button::Left => 1, TUI::MouseMsg::Button::Middle => 2, TUI::MouseMsg::Button::Right => 3,
     }
 
-    # SGR parameters of the cell flags.
+    # A cell without styles: `Cell.new` alone has palette color 0 for both colors.
+    PLAIN = Tesserula::Cell.new(fg: Tesserula::Palette::FOREGROUND, bg: Tesserula::Palette::BACKGROUND)
+
+    # SGR parameters of the cell flags; `.style` writes the underline, which has shapes.
     ATTRS = {
-      TermUtil::Attr::Bold => "1", TermUtil::Attr::Faint => "2", TermUtil::Attr::Italic => "3",
-      TermUtil::Attr::Underline => "4", TermUtil::Attr::Blink => "5", TermUtil::Attr::Reverse => "7",
-      TermUtil::Attr::Invisible => "8", TermUtil::Attr::Struck => "9",
+      {Tesserula::Attr::Bold, 1}, {Tesserula::Attr::Faint, 2}, {Tesserula::Attr::Italic, 3},
+      {Tesserula::Attr::Blink, 5}, {Tesserula::Attr::Reverse, 7}, {Tesserula::Attr::Invisible, 8},
+      {Tesserula::Attr::Struck, 9},
     }
 
     # Rows the wheel scrolls the history by.
@@ -65,14 +67,15 @@ module Gum::Widgets
     CLICK_TIME = 400.milliseconds
 
     # What a first, second and third click in a row select.
-    CLICK_KINDS = [TermUtil::Terminal::SelectionKind::Chars, TermUtil::Terminal::SelectionKind::Words,
-                   TermUtil::Terminal::SelectionKind::Lines]
+    CLICK_KINDS = [Tesserula::Terminal::SelectionKind::Chars, Tesserula::Terminal::SelectionKind::Words,
+                   Tesserula::Terminal::SelectionKind::Lines]
 
     @@ids = 0
 
     getter id : Int32
     getter argv : Array(String)
-    getter term : TermUtil::Terminal
+    getter term : Tesserula::Terminal
+    getter emulator : Tesserula::VT::Emulator
     getter process : Process
     # How the program ended, once it has.
     getter status : Process::Status? = nil
@@ -97,7 +100,10 @@ module Gum::Widgets
       @id = @@ids += 1
       cols = Math.max(cols, 1)
       rows = Math.max(rows, 1)
-      @term = TermUtil::Terminal.new(cols, rows, TermUtil::Terminal::Options.new(history: history))
+      @term = Tesserula::Terminal.new(cols, rows, Tesserula::Terminal::Options.new(history: history))
+      # Glyphs a program registers would need a view that draws them.
+      @emulator = Tesserula::VT::Emulator.new(@term, Tesserula::VT::Emulator::Options.new(glyphs: false))
+      @emulator.focused = @focused
       @pty = Term::Pty.new(cols, rows)
       @process = begin
         @pty.spawn(@argv, env)
@@ -144,7 +150,7 @@ module Gum::Widgets
       case msg
       when OutputMsg
         return nil unless msg.id == @id
-        @term.feed(msg.bytes)
+        @emulator.feed(msg.bytes)
         answer
         read
       when ExitMsg
@@ -161,7 +167,7 @@ module Gum::Widgets
       when TUI::PasteMsg
         return nil if exited?
         @term.scroll_to_bottom
-        @term.paste(msg.text)
+        @emulator.paste(msg.text)
         answer
         nil
       when TUI::MouseMsg
@@ -171,7 +177,7 @@ module Gum::Widgets
 
     def focused=(value : Bool) : Nil
       @focused = value
-      @term.focus(value)
+      @emulator.focused = value
       answer
     end
 
@@ -187,83 +193,120 @@ module Gum::Widgets
     end
 
     # Returns the terminal key event for *key*, or nil when there is none.
-    def self.event(key : TUI::Key) : TermUtil::KeyEvent?
-      mods = TermUtil::Mods::None
-      mods |= TermUtil::Mods::Control if key.ctrl?
-      mods |= TermUtil::Mods::Alt if key.alt?
+    def self.event(key : TUI::Key) : Tesserula::KeyEvent?
+      mods = Tesserula::Mods::None
+      mods |= Tesserula::Mods::Control if key.ctrl?
+      mods |= Tesserula::Mods::Alt if key.alt?
       unless key.text.empty?
         text = key.text
-        return TermUtil::KeyEvent.new(code: text[0].ord.to_u32, mods: mods, text: text)
+        return Tesserula::KeyEvent.new(code: text[0].ord.to_u32, mods: mods, text: text)
       end
       if named = KEYS[key.code]?
-        mods |= TermUtil::Mods::Shift if key.shift?
-        return TermUtil::KeyEvent.new(key: named, mods: mods)
+        mods |= Tesserula::Mods::Shift if key.shift?
+        return Tesserula::KeyEvent.new(key: named, mods: mods)
       end
       char = CHARS[key.code]? || (key.code.size == 1 ? key.code[0] : return nil)
       char = char.upcase if key.shift?
-      TermUtil::KeyEvent.new(code: char.ord.to_u32, mods: mods)
+      Tesserula::KeyEvent.new(code: char.ord.to_u32, mods: mods)
     end
 
     # Returns the program's screen as lines of styled text, scrolled back by `#scroll` rows, with the selection
     # and, while the pane has focus, the cursor reversed.
     def view : String
-      cols = @term.cols
       cx, cy = @term.cursor
       offset = @term.view_offset
       cursor = @focused && offset == 0 && @term.cursor_visible?
       selection = @term.selection?
-      String.build do |io|
+      String.build(@term.cols * @term.rows) do |io|
         @term.rows.times do |y|
           io << '\n' if y > 0
-          row = y - offset
           span = selection ? @term.selection_span(@term.view_ref(y)) : nil
-          last = ""
-          x = 0
-          while x < cols
-            cell = @term.cell(x, row)
-            if cell.attr.wdummy?
-              x += 1
-              next
-            end
-            invert = cursor && x == cx && y == cy
-            invert = !invert if span && span[0] <= x <= span[1]
-            sgr = Terminal.sgr(cell, invert)
-            if sgr != last
-              io << "\e[0" << sgr << 'm'
-              last = sgr
-            end
-            if cell.rune == 0 && cell.cluster.nil?
-              io << ' '
-            else
-              cell.to_s(io)
-            end
-            x += 1
-          end
-          io << "\e[0m" unless last.empty?
+          row(io, y - offset, cursor && y == cy ? cx : nil, span)
         end
       end
     end
 
-    # Returns the SGR parameters after a reset that draw *cell*, with its colors swapped when *invert* is set, as
-    # for the cursor and the selection; each starts with `;`.
-    def self.sgr(cell : TermUtil::Cell, invert : Bool = false) : String
-      attr = cell.attr
-      return invert ? ";7" : "" if attr.none? && cell.fg == TermUtil::Palette::FOREGROUND &&
-                                   cell.bg == TermUtil::Palette::BACKGROUND
-      String.build do |io|
-        ATTRS.each do |flag, param|
-          on = attr.includes?(flag)
-          on = !on if flag.reverse? && invert
-          io << ';' << param if on
+    # Writes row *y* to *io*, reversing the cell at column *cursor* and the cells of *span*.
+    private def row(io : IO, y : Int32, cursor : Int32?, span : {Int32, Int32}?) : Nil
+      last = PLAIN
+      last_invert = false
+      link = nil.as(Tesserula::Link?)
+      @term.cols.times do |x|
+        cell = @term.cell(x, y)
+        next if cell.attr.wdummy?
+        invert = x == cursor
+        invert = !invert if span && span[0] <= x <= span[1]
+        unless invert == last_invert && Terminal.same_style?(cell, last)
+          Terminal.style(io, cell, invert)
+          last = cell
+          last_invert = invert
         end
-        color(io, cell.fg, 30, 90, 38, TermUtil::Palette::FOREGROUND)
-        color(io, cell.bg, 40, 100, 48, TermUtil::Palette::BACKGROUND)
+        unless cell.link == link
+          link = cell.link
+          Terminal.link(io, link)
+        end
+        if cell.rune == 0 && cell.cluster.nil?
+          io << ' '
+        else
+          cell.to_s(io)
+        end
+      end
+      Terminal.link(io, nil) if link
+      io << "\e[0m" unless !last_invert && Terminal.same_style?(last, PLAIN)
+    end
+
+    # :nodoc:
+    def self.same_style?(a : Tesserula::Cell, b : Tesserula::Cell) : Bool
+      a.fg == b.fg && a.bg == b.bg && a.ul_color == b.ul_color && a.overline == b.overline &&
+        a.underline == b.underline && ATTRS.all? { |flag, _| a.attr.includes?(flag) == b.attr.includes?(flag) }
+    end
+
+    # Writes the sequence that draws *cell* to *io*, whatever style came before, with its colors swapped when
+    # *invert* is set, as for the cursor and the selection.
+    def self.style(io : IO, cell : Tesserula::Cell, invert : Bool = false) : Nil
+      io << "\e[0"
+      ATTRS.each do |flag, param|
+        on = cell.attr.includes?(flag)
+        on = !on if flag.reverse? && invert
+        io << ';' << param if on
+      end
+      underline = cell.underline
+      if underline.single?
+        io << ";4"
+      elsif !underline.none?
+        io << ";4:" << underline.value
+      end
+      io << ";53" if cell.overline
+      color(io, cell.fg, 30, 90, 38, Tesserula::Palette::FOREGROUND)
+      color(io, cell.bg, 40, 100, 48, Tesserula::Palette::BACKGROUND)
+      underline_color(io, cell.ul_color)
+      io << 'm'
+    end
+
+    # Writes the sequence that starts *link* to *io*, or ends the open one when it is nil.
+    def self.link(io : IO, link : Tesserula::Link?) : Nil
+      io << "\e]8;"
+      if link
+        io << "id=" << link.id unless link.id.empty?
+        io << ';' << link.uri
+      else
+        io << ';'
+      end
+      io << '\a'
+    end
+
+    # Underline colors have no short forms: `58` takes a palette index or a true color.
+    private def self.underline_color(io : IO, c : UInt32) : Nil
+      if Tesserula::TrueColor.true?(c)
+        color(io, c, 0, 0, 58, Tesserula::Palette::UNSET)
+      elsif c < 256
+        io << ";58;5;" << c
       end
     end
 
     private def self.color(io : IO, c : UInt32, base : Int32, bright : Int32, extended : Int32, default : UInt32) : Nil
       return if c == default
-      if TermUtil::TrueColor.true?(c)
+      if Tesserula::TrueColor.true?(c)
         io << ';' << extended << ";2;" << ((c >> 16) & 0xff) << ';' << ((c >> 8) & 0xff) << ';' << (c & 0xff)
       elsif c < 8
         io << ';' << base + c
@@ -287,8 +330,8 @@ module Gum::Widgets
 
     # Writes the replies, keys and reports the terminal has for the program.
     private def answer : Nil
-      return unless @term.output?
-      bytes = @term.take_output
+      return unless @emulator.output?
+      bytes = @emulator.take_output
       @pty.write(bytes) unless exited?
     end
 
@@ -306,23 +349,23 @@ module Gum::Widgets
       event = Terminal.event(key) || return
       @term.clear_selection
       @term.scroll_to_bottom
-      @term.key(event)
+      @emulator.key(event)
       answer
     end
 
     private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
-      mods = TermUtil::Mods::None
-      mods |= TermUtil::Mods::Shift if msg.shift?
-      mods |= TermUtil::Mods::Alt if msg.alt?
-      mods |= TermUtil::Mods::Control if msg.ctrl?
-      if @term.mouse_tracking? && !exited? && !msg.alt? && !@selecting && @term.view_offset == 0
+      mods = Tesserula::Mods::None
+      mods |= Tesserula::Mods::Shift if msg.shift?
+      mods |= Tesserula::Mods::Alt if msg.alt?
+      mods |= Tesserula::Mods::Control if msg.ctrl?
+      if @emulator.mouse_tracking? && !exited? && !msg.alt? && !@selecting && @term.view_offset == 0
         if msg.wheel?
           dy = msg.button.wheel_up? ? -1.0 : msg.button.wheel_down? ? 1.0 : 0.0
           dx = msg.button.wheel_left? ? -1.0 : msg.button.wheel_right? ? 1.0 : 0.0
-          @term.mouse_scroll(msg.x, msg.y, dx, dy, mods)
+          @emulator.mouse_scroll(msg.x, msg.y, dx, dy, mods)
         else
-          action = msg.release? ? TermUtil::Terminal::MouseAction::Release : msg.motion? ? TermUtil::Terminal::MouseAction::Motion : TermUtil::Terminal::MouseAction::Press
-          @term.mouse(action, BUTTONS[msg.button]? || 0, msg.x, msg.y, mods, held: msg.motion?)
+          action = msg.release? ? Tesserula::VT::Emulator::MouseAction::Release : msg.motion? ? Tesserula::VT::Emulator::MouseAction::Motion : Tesserula::VT::Emulator::MouseAction::Press
+          @emulator.mouse(action, BUTTONS[msg.button]? || 0, msg.x, msg.y, mods, held: msg.motion?)
         end
         answer
         return nil

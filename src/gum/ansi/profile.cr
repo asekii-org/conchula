@@ -111,6 +111,18 @@ module Gum::Ansi
       i = 0
       while i < ps.size
         p = ps.value(i)
+        if ps.more?(i) && !p.in?(38, 48, 58)
+          # Sub-parameters belong to their parameter: `4:3` is a curly underline, `4;3` underlined italics.
+          parts << String.build do |group|
+            group << p
+            while ps.more?(i)
+              i += 1
+              group << ':' << ps.value(i)
+            end
+          end
+          i += 1
+          next
+        end
         case p
         when 0
           parts << ""
