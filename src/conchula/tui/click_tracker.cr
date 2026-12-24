@@ -1,8 +1,7 @@
 module Conchula::TUI
-  # Pairs the press and release of the left button into clicks.
-  #
-  # A click counts on release, so that the release report is read before a prompt closes instead of landing in the shell.
+  # Pairs the press and release of the left button into clicks, which count on release.
   class ClickTracker
+    # Counting on the press would close a prompt before the release report is read, leaving it to the shell.
     @pressed : Int32? = nil
 
     # Returns true when *msg* releases the left button on the *target* where it was pressed.

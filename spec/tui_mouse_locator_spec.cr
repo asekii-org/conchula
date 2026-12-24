@@ -71,6 +71,21 @@ describe Conchula::TUI::MouseLocator do
     end
   end
 
+  it "counts the lines dropped from a view taller than the screen" do
+    pty = Xpty::UnixPty.new(40, 4)
+    begin
+      renderer = Conchula::TUI::Renderer.new(pty.slave)
+      locator = Conchula::TUI::MouseLocator.new(renderer)
+      renderer.render((0..9).join('\n'))
+      locator.locate(click(0)) { }.should be_nil
+      # Four of ten lines fit, so the first row shows line 6 and the cursor is on the last row.
+      locator.answer(3).map(&.y).should eq([6])
+      locator.locate(click(3)) { fail "asked" }.try(&.y).should eq(9)
+    ensure
+      pty.close
+    end
+  end
+
   it "never asks on the alternate screen" do
     locator(alt_screen: true) do |locator, renderer|
       renderer.render("a\nb")
