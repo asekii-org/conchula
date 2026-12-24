@@ -1,4 +1,4 @@
-Usage: gum confirm [<prompt>] [flags]
+Usage: conchula confirm [<prompt>] [flags]
 
 Ask a user to confirm an action
 
@@ -13,14 +13,15 @@ Flags:
       --show-output          Print prompt and chosen action to output
       --affirmative="Yes"    The title of the affirmative action
       --negative="No"        The title of the negative action
-      --[no-]show-help       Show help key binds ($GUM_CONFIRM_SHOW_HELP)
-      --timeout=0s           Timeout until confirm returns selected value or default if provided ($GUM_CONFIRM_TIMEOUT)
+      --[no-]show-help       Show help key binds ($CONCHULA_CONFIRM_SHOW_HELP)
+      --timeout=0s           Timeout until confirm returns selected value or default if provided
+                             ($CONCHULA_CONFIRM_TIMEOUT)
 
 Style Flags
-  --prompt.foreground="#7571F9"    Foreground Color ($GUM_CONFIRM_PROMPT_FOREGROUND)
-  --prompt.background=""           Background Color ($GUM_CONFIRM_PROMPT_BACKGROUND)
-  --selected.foreground="230"      Foreground Color ($GUM_CONFIRM_SELECTED_FOREGROUND)
-  --selected.background="212"      Background Color ($GUM_CONFIRM_SELECTED_BACKGROUND)
-  --unselected.foreground="254"    Foreground Color ($GUM_CONFIRM_UNSELECTED_FOREGROUND)
-  --unselected.background="235"    Background Color ($GUM_CONFIRM_UNSELECTED_BACKGROUND)
-  --padding="0 0"                  Padding ($GUM_CONFIRM_PADDING)
+  --prompt.foreground="#7571F9"    Foreground Color ($CONCHULA_CONFIRM_PROMPT_FOREGROUND)
+  --prompt.background=""           Background Color ($CONCHULA_CONFIRM_PROMPT_BACKGROUND)
+  --selected.foreground="230"      Foreground Color ($CONCHULA_CONFIRM_SELECTED_FOREGROUND)
+  --selected.background="212"      Background Color ($CONCHULA_CONFIRM_SELECTED_BACKGROUND)
+  --unselected.foreground="254"    Foreground Color ($CONCHULA_CONFIRM_UNSELECTED_FOREGROUND)
+  --unselected.background="235"    Background Color ($CONCHULA_CONFIRM_UNSELECTED_BACKGROUND)
+  --padding="0 0"                  Padding ($CONCHULA_CONFIRM_PADDING)

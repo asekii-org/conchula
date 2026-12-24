@@ -1,53 +1,60 @@
-Usage: gum file [<path>] [flags]
+Usage: conchula file [<path>] [flags]
 
 Pick a file from a folder
 
 Arguments:
-  [<path>]    The path to the folder to begin traversing ($GUM_FILE_PATH)
+  [<path>]    The path to the folder to begin traversing ($CONCHULA_FILE_PATH)
 
 Flags:
   -h, --help                Show context-sensitive help.
   -v, --version             Print the version number
 
-  -c, --cursor=">"          The cursor character ($GUM_FILE_CURSOR)
-  -a, --all                 Show hidden and 'dot' files ($GUM_FILE_ALL)
-  -p, --[no-]permissions    Show file permissions ($GUM_FILE_PERMISSION)
-  -s, --[no-]size           Show file size ($GUM_FILE_SIZE)
-      --file                Allow files selection ($GUM_FILE_FILE)
-      --directory           Allow directories selection ($GUM_FILE_DIRECTORY)
-      --[no-]show-help      Show help key binds ($GUM_FILE_SHOW_HELP)
+  -c, --cursor=">"          The cursor character ($CONCHULA_FILE_CURSOR)
+  -a, --all                 Show hidden and 'dot' files ($CONCHULA_FILE_ALL)
+  -p, --[no-]permissions    Show file permissions ($CONCHULA_FILE_PERMISSION)
+  -s, --[no-]size           Show file size ($CONCHULA_FILE_SIZE)
+      --file                Allow files selection ($CONCHULA_FILE_FILE)
+      --directory           Allow directories selection
+                            ($CONCHULA_FILE_DIRECTORY)
+      --[no-]show-help      Show help key binds ($CONCHULA_FILE_SHOW_HELP)
       --timeout=0s          Timeout until command aborts without a selection
-                            ($GUM_FILE_TIMEOUT)
-      --header=""           Header value ($GUM_FILE_HEADER)
+                            ($CONCHULA_FILE_TIMEOUT)
+      --header=""           Header value ($CONCHULA_FILE_HEADER)
       --height=10           Maximum number of files to display
-                            ($GUM_FILE_HEIGHT)
+                            ($CONCHULA_FILE_HEIGHT)
 
 Style Flags
-  --cursor.foreground="212"       Foreground Color ($GUM_FILE_CURSOR_FOREGROUND)
-  --cursor.background=""          Background Color ($GUM_FILE_CURSOR_BACKGROUND)
+  --cursor.foreground="212"       Foreground Color
+                                  ($CONCHULA_FILE_CURSOR_FOREGROUND)
+  --cursor.background=""          Background Color
+                                  ($CONCHULA_FILE_CURSOR_BACKGROUND)
   --symlink.foreground="36"       Foreground Color
-                                  ($GUM_FILE_SYMLINK_FOREGROUND)
+                                  ($CONCHULA_FILE_SYMLINK_FOREGROUND)
   --symlink.background=""         Background Color
-                                  ($GUM_FILE_SYMLINK_BACKGROUND)
+                                  ($CONCHULA_FILE_SYMLINK_BACKGROUND)
   --directory.foreground="99"     Foreground Color
-                                  ($GUM_FILE_DIRECTORY_FOREGROUND)
+                                  ($CONCHULA_FILE_DIRECTORY_FOREGROUND)
   --directory.background=""       Background Color
-                                  ($GUM_FILE_DIRECTORY_BACKGROUND)
-  --file.foreground=""            Foreground Color ($GUM_FILE_FILE_FOREGROUND)
-  --file.background=""            Background Color ($GUM_FILE_FILE_BACKGROUND)
+                                  ($CONCHULA_FILE_DIRECTORY_BACKGROUND)
+  --file.foreground=""            Foreground Color
+                                  ($CONCHULA_FILE_FILE_FOREGROUND)
+  --file.background=""            Background Color
+                                  ($CONCHULA_FILE_FILE_BACKGROUND)
   --permissions.foreground="244"
                                   Foreground Color
-                                  ($GUM_FILE_PERMISSIONS_FOREGROUND)
+                                  ($CONCHULA_FILE_PERMISSIONS_FOREGROUND)
   --permissions.background=""     Background Color
-                                  ($GUM_FILE_PERMISSIONS_BACKGROUND)
+                                  ($CONCHULA_FILE_PERMISSIONS_BACKGROUND)
   --selected.foreground="212"     Foreground Color
-                                  ($GUM_FILE_SELECTED_FOREGROUND)
+                                  ($CONCHULA_FILE_SELECTED_FOREGROUND)
   --selected.background=""        Background Color
-                                  ($GUM_FILE_SELECTED_BACKGROUND)
+                                  ($CONCHULA_FILE_SELECTED_BACKGROUND)
   --file-size.foreground="240"    Foreground Color
-                                  ($GUM_FILE_FILE_SIZE_FOREGROUND)
+                                  ($CONCHULA_FILE_FILE_SIZE_FOREGROUND)
   --file-size.background=""       Background Color
-                                  ($GUM_FILE_FILE_SIZE_BACKGROUND)
-  --header.foreground="99"        Foreground Color ($GUM_FILE_HEADER_FOREGROUND)
-  --header.background=""          Background Color ($GUM_FILE_HEADER_BACKGROUND)
-  --padding="0 0"                 Padding ($GUM_FILE_PADDING)
+                                  ($CONCHULA_FILE_FILE_SIZE_BACKGROUND)
+  --header.foreground="99"        Foreground Color
+                                  ($CONCHULA_FILE_HEADER_FOREGROUND)
+  --header.background=""          Background Color
+                                  ($CONCHULA_FILE_HEADER_BACKGROUND)
+  --padding="0 0"                 Padding ($CONCHULA_FILE_PADDING)

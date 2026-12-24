@@ -1,6 +1,6 @@
 require "./spec_helper"
 
-private alias Area = Gum::Widgets::TextArea
+private alias Area = Conchula::Widgets::TextArea
 
 private def area(text : String) : Area
   a = Area.new
@@ -13,15 +13,15 @@ private def area(text : String) : Area
   a
 end
 
-private def press(a : Area, code : String, text = "", *, ctrl = false, alt = false, shift = false) : Gum::TUI::Cmd?
-  a.update(Gum::TUI::KeyMsg.new(Gum::TUI::Key.new(code, text, ctrl: ctrl, alt: alt, shift: shift)))
+private def press(a : Area, code : String, text = "", *, ctrl = false, alt = false, shift = false) : Conchula::TUI::Cmd?
+  a.update(Conchula::TUI::KeyMsg.new(Conchula::TUI::Key.new(code, text, ctrl: ctrl, alt: alt, shift: shift)))
 end
 
-private def click(a : Area, x : Int32, y : Int32, *, release = false, motion = false) : Gum::TUI::Cmd?
-  a.update(Gum::TUI::MouseMsg.new(Gum::TUI::MouseMsg::Button::Left, x, y, release: release, motion: motion))
+private def click(a : Area, x : Int32, y : Int32, *, release = false, motion = false) : Conchula::TUI::Cmd?
+  a.update(Conchula::TUI::MouseMsg.new(Conchula::TUI::MouseMsg::Button::Left, x, y, release: release, motion: motion))
 end
 
-describe "Gum::Widgets::TextArea selection" do
+describe "Conchula::Widgets::TextArea selection" do
   it "selects with shift and arrows, across lines" do
     a = area("one two\nthree")
     press(a, "left", shift: true)
@@ -64,7 +64,7 @@ describe "Gum::Widgets::TextArea selection" do
   it "replaces the selection with a paste" do
     a = area("one two")
     press(a, "left", alt: true, shift: true)
-    a.update(Gum::TUI::PasteMsg.new("2"))
+    a.update(Conchula::TUI::PasteMsg.new("2"))
     a.value.should eq "one 2"
   end
 
@@ -93,7 +93,7 @@ describe "Gum::Widgets::TextArea selection" do
     a = area("abc")
     press(a, "left", shift: true)
     press(a, "left", shift: true)
-    a.view.should contain Gum::Style.new.reverse.render("b")
+    a.view.should contain Conchula::Style.new.reverse.render("b")
   end
 end
 
@@ -109,7 +109,7 @@ private def redo(a : Area) : Nil
   press(a, "y", ctrl: true)
 end
 
-describe "Gum::Widgets::TextArea undo" do
+describe "Conchula::Widgets::TextArea undo" do
   it "undoes and redoes typing a word at a time" do
     a = area("")
     type(a, "one two")
@@ -181,7 +181,7 @@ describe "Gum::Widgets::TextArea undo" do
 
   it "undoes a paste, a replaced selection and a replaced text in one step each" do
     a = area("one two")
-    a.update(Gum::TUI::PasteMsg.new("\nthree four"))
+    a.update(Conchula::TUI::PasteMsg.new("\nthree four"))
     a.value.should eq "one two\nthree four"
     undo(a)
     a.value.should eq "one two"

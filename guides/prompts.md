@@ -5,8 +5,8 @@ Every prompt shows its keys at the bottom; `--no-show-help` hides them where the
 ## choose: pick from a short list
 
 ```sh
-gum choose --header "Environment" staging production
-printf '%s\n' red green blue | gum choose --no-limit --header "Colors"
+conchula choose --header "Environment" staging production
+printf '%s\n' red green blue | conchula choose --no-limit --header "Colors"
 ```
 
 | Flag | Effect |
@@ -18,14 +18,14 @@ printf '%s\n' red green blue | gum choose --no-limit --header "Colors"
 | `--label-delimiter :` | show `label` and print `value` for options like `label:value` |
 
 ```sh
-gum choose --label-delimiter : "Production:prod-eu-1" "Staging:stage-eu-1"
+conchula choose --label-delimiter : "Production:prod-eu-1" "Staging:stage-eu-1"
 ```
 
 ## filter: search a long list
 
 ```sh
-git log --oneline | gum filter --height 15 --placeholder "Commit"
-gum filter --no-limit
+git log --oneline | conchula filter --height 15 --placeholder "Commit"
+conchula filter --no-limit
 ```
 
 Without input, `filter` lists the files below the current directory. Tab marks an entry. `--no-fuzzy` matches exact text,
@@ -34,8 +34,8 @@ Without input, `filter` lists the files below the current directory. Tab marks a
 ## confirm: yes or no
 
 ```sh
-gum confirm "Commit?" && git commit
-gum confirm "Discard changes?" --affirmative "Discard" --negative "Keep" --default=false
+conchula confirm "Commit?" && git commit
+conchula confirm "Discard changes?" --affirmative "Discard" --negative "Keep" --default=false
 ```
 
 The answer is the exit status: 0 for yes, 1 for no. `--show-output` also prints it.
@@ -43,9 +43,9 @@ The answer is the exit status: 0 for yes, 1 for no. `--show-output` also prints 
 ## input: one line
 
 ```sh
-gum input --header "Email" --placeholder "you@example.com"
-token=$(gum input --password --header "Token")
-gum input --value "$(git config user.name)"
+conchula input --header "Email" --placeholder "you@example.com"
+token=$(conchula input --password --header "Token")
+conchula input --value "$(git config user.name)"
 ```
 
 Input is limited to 400 characters; `--char-limit 0` removes the limit.
@@ -53,7 +53,7 @@ Input is limited to 400 characters; `--char-limit 0` removes the limit.
 ## write: several lines
 
 ```sh
-gum write --header "Release notes" --height 10 --show-line-numbers > notes.md
+conchula write --header "Release notes" --height 10 --show-line-numbers > notes.md
 ```
 
 | Key | Action |
@@ -68,8 +68,8 @@ gum write --header "Release notes" --height 10 --show-line-numbers > notes.md
 ## file: pick a file
 
 ```sh
-gum file ~/projects
-gum file --directory --all .
+conchula file ~/projects
+conchula file --directory --all .
 ```
 
 `--directory` allows folders as answers, `--all` shows hidden files.
@@ -77,7 +77,7 @@ gum file --directory --all .
 ## table: pick a row
 
 ```sh
-gum table --file servers.csv --return-column 1
+conchula table --file servers.csv --return-column 1
 ```
 
 The first row is the header unless `--columns` names the columns. `--return-column` prints one column, counted from 1;

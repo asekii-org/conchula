@@ -1,10 +1,10 @@
 # Examples
 
-Small scripts that show gum's commands at work. Run them from anywhere with `gum` on your `PATH`; the ones that
+Small scripts that show conchula's commands at work. Run them from anywhere with `conchula` on your `PATH`; the ones that
 read keys need a terminal.
 
-`make examples` builds gum and lists the examples by their first comment line: mark some with `x`, press enter, and
-they run in turn with the gum from `bin/` first on `PATH`. [`run.sh`](run.sh) is that list, and runs with any gum.
+`make examples` builds conchula and lists the examples by their first comment line: mark some with `x`, press enter, and
+they run in turn with the conchula from `bin/` first on `PATH`. [`run.sh`](run.sh) is that list, and runs with any conchula.
 
 | Script | Shows |
 |---|---|
@@ -15,10 +15,10 @@ they run in turn with the gum from `bin/` first on `PATH`. [`run.sh`](run.sh) is
 | [`commit.sh`](commit.sh) | `choose`, `input`, `write`, `format` and `confirm` building a Conventional Commits message |
 | [`pick-files.sh`](pick-files.sh) | `filter --no-limit` over the files below the current directory, then `pager` |
 | [`notes.sh`](notes.sh) | `write` a Markdown note, preview it with `format` and `pager`, save it after `confirm` |
-| [`session-run.sh`](session-run.sh) | `session run` around [`deploy.sh`](deploy.sh): its output in the log pane, its gum commands in side panes |
+| [`session-run.sh`](session-run.sh) | `session run` around [`deploy.sh`](deploy.sh): its output in the log pane, its conchula commands in side panes |
 | [`session-start.sh`](session-start.sh) | `session start` and `stop` inside a bash script |
-| [`terminal.sh`](terminal.sh) | a session with a shell in a `term` pane, and `gum term` opening `less` in the log pane |
-| [`session.fish`](session.fish) | the same in fish: `gum session start \| source`, and `gum session stop` on every way out |
+| [`terminal.sh`](terminal.sh) | a session with a shell in a `term` pane, and `conchula term` opening `less` in the log pane |
+| [`session.fish`](session.fish) | the same in fish: `conchula session start \| source`, and `conchula session stop` on every way out |
 | [`multiplexer.sh`](multiplexer.sh) | a small terminal multiplexer: shells side by side and in a tab, and new splits opened from any shell |
 
 In a session, `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` move the focus, `z` zooms, `o` cycles. ctrl+c aborts

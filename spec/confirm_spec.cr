@@ -1,16 +1,16 @@
 require "./spec_helper"
 
-private def confirm_model(prompt = "Sure?", *, affirmative = "Yes", negative = "No", default = true) : Gum::Commands::Confirm::Model
-  style = Gum::Style.new
-  Gum::Commands::Confirm::Model.new(prompt: prompt, affirmative: affirmative, negative: negative, default: default,
+private def confirm_model(prompt = "Sure?", *, affirmative = "Yes", negative = "No", default = true) : Conchula::Commands::Confirm::Model
+  style = Conchula::Style.new
+  Conchula::Commands::Confirm::Model.new(prompt: prompt, affirmative: affirmative, negative: negative, default: default,
     show_help: false, prompt_style: style, selected_style: style, unselected_style: style, padding: Drive::NO_PADDING)
 end
 
-describe Gum::Commands::Confirm::Model do
+describe Conchula::Commands::Confirm::Model do
   it "submits the default answer" do
     {true, false}.each do |default|
       model = confirm_model(default: default)
-      Drive.press(model, "enter").should eq Gum::TUI::QUIT
+      Drive.press(model, "enter").should eq Conchula::TUI::QUIT
       model.confirmation?.should eq default
     end
   end
@@ -18,7 +18,7 @@ describe Gum::Commands::Confirm::Model do
   it "answers yes with y and no with n, q and esc" do
     {"y" => true, "Y" => true, "n" => false, "N" => false, "q" => false, "esc" => false}.each do |name, answer|
       model = confirm_model(default: !answer)
-      Drive.press(model, name).should eq Gum::TUI::QUIT
+      Drive.press(model, name).should eq Conchula::TUI::QUIT
       model.confirmation?.should eq answer
     end
   end
@@ -41,13 +41,13 @@ describe Gum::Commands::Confirm::Model do
 
   it "interrupts with ctrl+c" do
     model = confirm_model
-    Drive.press(model, "ctrl+c").should eq Gum::TUI::INTERRUPT
+    Drive.press(model, "ctrl+c").should eq Conchula::TUI::INTERRUPT
     model.confirmation?.should be_false
   end
 
   it "takes keys typed ahead and stops at the first answer" do
     model = confirm_model
-    Drive.type_ahead(model, "\t\ry").should eq Gum::TUI::QUIT
+    Drive.type_ahead(model, "\t\ry").should eq Conchula::TUI::QUIT
     model.confirmation?.should be_false
   end
 

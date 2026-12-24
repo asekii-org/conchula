@@ -5,19 +5,19 @@ In a session, a script's output scrolls in one pane while its prompts, spinners 
 ## Run a script in a session
 
 ```sh
-gum session run --layout 'row(log, column(menu:8, info):40%)' -- ./deploy.sh
+conchula session run --layout 'row(log, column(menu:8, info):40%)' -- ./deploy.sh
 ```
 
-In `deploy.sh`, `GUM_PANE` says where a gum command draws. Everything else the script prints goes to the `log` pane:
+In `deploy.sh`, `CONCHULA_PANE` says where a conchula command draws. Everything else the script prints goes to the `log` pane:
 
 ```bash
-env=$(GUM_PANE=menu gum choose --header "Environment" staging production)
+env=$(CONCHULA_PANE=menu conchula choose --header "Environment" staging production)
 echo "Deploying to $env"
-GUM_PANE=info gum spin --title "Uploading" -- sleep 2
+CONCHULA_PANE=info conchula spin --title "Uploading" -- sleep 2
 ```
 
-Without `GUM_PANE`, a command uses the focused pane. When the script ends, its log is printed to the terminal and
-`gum session run` exits with its status.
+Without `CONCHULA_PANE`, a command uses the focused pane. When the script ends, its log is printed to the terminal and
+`conchula session run` exits with its status.
 
 ## Layouts
 
@@ -29,19 +29,19 @@ Without `GUM_PANE`, a command uses the focused pane. When the script ends, its l
 | `a:30`, `a:40%`, `a:2fr` | size in cells, in percent, or as a share |
 
 `log` is the pane for output. A pane whose name starts with `term` runs your shell. Other names are yours to choose; a
-`GUM_PANE` that the layout does not have opens a new pane next to the focused one, and closes with its command.
+`CONCHULA_PANE` that the layout does not have opens a new pane next to the focused one, and closes with its command.
 
-`GUM_SESSION_LAYOUT` sets the default layout.
+`CONCHULA_SESSION_LAYOUT` sets the default layout.
 
 ## Start a session inside a script
 
 Bash:
 
 ```bash
-eval "$(gum session start --layout 'row(log, side:40%)')"
-echo "Collecting" > "$GUM_SESSION_LOG"
-answer=$(GUM_PANE=side gum input --header "Tag")
-gum session stop
+eval "$(conchula session start --layout 'row(log, side:40%)')"
+echo "Collecting" > "$CONCHULA_SESSION_LOG"
+answer=$(CONCHULA_PANE=side conchula input --header "Tag")
+conchula session stop
 echo "Tagged $answer"
 ```
 
@@ -50,12 +50,12 @@ echo "Tagged $answer"
 Fish:
 
 ```fish
-gum session start --layout 'row(log, side:40%)' | source
+conchula session start --layout 'row(log, side:40%)' | source
 # …
-gum session stop
+conchula session stop
 ```
 
-Fish has no such trap: call `gum session stop` on every way out.
+Fish has no such trap: call `conchula session stop` on every way out.
 
 ## Keys
 
@@ -70,15 +70,15 @@ Press `ctrl+space`, then:
 | `x` | close |
 
 Clicking focuses a pane, the wheel scrolls it and a drag selects and copies. Hold alt to drag in a pane whose program
-uses the mouse. ctrl+c aborts the gum command in the focused pane, or interrupts the script when there is none; in a
+uses the mouse. ctrl+c aborts the conchula command in the focused pane, or interrupts the script when there is none; in a
 terminal pane it goes to the program there.
 
 ## Terminal panes
 
-`gum term` runs a program on a terminal in a pane, or your shell when no program is given:
+`conchula term` runs a program on a terminal in a pane, or your shell when no program is given:
 
 ```sh
-GUM_PANE=log gum term -- less CHANGELOG.md
+CONCHULA_PANE=log conchula term -- less CHANGELOG.md
 ```
 
 It exits with the program's status.
@@ -86,7 +86,7 @@ It exits with the program's status.
 ## A small multiplexer
 
 [`examples/multiplexer.sh`](https://github.com/shpeckman/gum-cr/blob/main/examples/multiplexer.sh) builds one from
-these parts: two shells side by side, a third in a tab, and `$MUX` to split off more from any of them. `gum session
+these parts: two shells side by side, a third in a tab, and `$MUX` to split off more from any of them. `conchula session
 stop` ends it.
 
 A session cannot be detached or run inside another session.

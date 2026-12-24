@@ -1,13 +1,13 @@
 require "./spec_helper"
 
-private def input_model(*, value = "", prompt = "> ", placeholder = "", char_limit = 0, width = 0, auto_width = true) : Gum::Commands::Input::Model
-  input = Gum::Widgets::TextInput.new
+private def input_model(*, value = "", prompt = "> ", placeholder = "", char_limit = 0, width = 0, auto_width = true) : Conchula::Commands::Input::Model
+  input = Conchula::Widgets::TextInput.new
   input.prompt = prompt
   input.placeholder = placeholder
   input.char_limit = char_limit
   input.width = width
   input.value = value
-  Gum::Commands::Input::Model.new(input, header: "", header_style: Gum::Style.new, padding: Drive::NO_PADDING,
+  Conchula::Commands::Input::Model.new(input, header: "", header_style: Conchula::Style.new, padding: Drive::NO_PADDING,
     auto_width: auto_width, show_help: false).tap(&.init)
 end
 
@@ -15,7 +15,7 @@ private def value(model) : String
   model.@input.value
 end
 
-describe Gum::Commands::Input::Model do
+describe Conchula::Commands::Input::Model do
   it "cuts a wide placeholder at the width" do
     {12 => "> 名前を入力", 5 => "> 名前を", 4 => "> 名前"}.each do |width, line|
       model = input_model(placeholder: "名前を入力", width: width, auto_width: false)
@@ -26,19 +26,19 @@ describe Gum::Commands::Input::Model do
   it "draws no control characters for a placeholder" do
     {"", "name", "名前を入力"}.each do |placeholder|
       model = input_model(placeholder: placeholder, width: 10, auto_width: false)
-      Gum::Ansi.strip(model.view).delete('\n').each_char.any?(&.control?).should be_false
+      Conchula::Ansi.strip(model.view).delete('\n').each_char.any?(&.control?).should be_false
     end
   end
 
   it "submits the typed text" do
     model = input_model
-    Drive.press(model, "h", "i", "enter").should eq Gum::TUI::QUIT
+    Drive.press(model, "h", "i", "enter").should eq Conchula::TUI::QUIT
     model.submitted?.should be_true
     value(model).should eq "hi"
   end
 
   it "leaves without submitting on esc and ctrl+c" do
-    {"esc" => Gum::TUI::QUIT, "ctrl+c" => Gum::TUI::INTERRUPT}.each do |name, cmd|
+    {"esc" => Conchula::TUI::QUIT, "ctrl+c" => Conchula::TUI::INTERRUPT}.each do |name, cmd|
       model = input_model(value: "x")
       Drive.press(model, name).should eq cmd
       model.submitted?.should be_false
@@ -47,7 +47,7 @@ describe Gum::Commands::Input::Model do
 
   it "takes text and enter typed ahead" do
     model = input_model
-    Drive.type_ahead(model, "héllo\rrest").should eq Gum::TUI::QUIT
+    Drive.type_ahead(model, "héllo\rrest").should eq Conchula::TUI::QUIT
     model.submitted?.should be_true
     value(model).should eq "héllo"
   end

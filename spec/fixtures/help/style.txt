@@ -1,4 +1,4 @@
-Usage: gum style [<text> ...] [flags]
+Usage: conchula style [<text> ...] [flags]
 
 Apply coloring, borders, spacing to text
 
@@ -11,7 +11,7 @@ Flags:
 
       --trim               Trim whitespaces on every input line
       --[no-]strip-ansi    Strip ANSI sequences when reading from STDIN
-                           ($GUM_STYLE_STRIP_ANSI)
+                           ($CONCHULA_STYLE_STRIP_ANSI)
 
 Style Flags
   --foreground=""           Foreground Color ($FOREGROUND)

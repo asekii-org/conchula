@@ -8,7 +8,7 @@ gum-cr,Crystal,1
 glow,Go,17000
 bat,Rust,52000'
 
-echo "$csv" | gum table --print --border inner
+echo "$csv" | conchula table --print --border inner
 
-repo=$(echo "$csv" | gum table --return-column 1 --height 6)
+repo=$(echo "$csv" | conchula table --return-column 1 --height 6)
 echo "picked $repo"

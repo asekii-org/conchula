@@ -1,4 +1,4 @@
-Usage: gum choose [<options> ...] [flags]
+Usage: conchula choose [<options> ...] [flags]
 
 Choose an option from a list of choices
 
@@ -10,34 +10,36 @@ Flags:
   -v, --version                   Print the version number
 
       --ordered                   Maintain the order of the selected options
-                                  ($GUM_CHOOSE_ORDERED)
-      --height=10                 Height of the list ($GUM_CHOOSE_HEIGHT)
+                                  ($CONCHULA_CHOOSE_ORDERED)
+      --height=10                 Height of the list ($CONCHULA_CHOOSE_HEIGHT)
       --cursor="> "               Prefix to show on item that corresponds to the
-                                  cursor position ($GUM_CHOOSE_CURSOR)
-      --[no-]show-help            Show help keybinds ($GUM_CHOOSE_SHOW_HELP)
+                                  cursor position ($CONCHULA_CHOOSE_CURSOR)
+      --[no-]show-help            Show help keybinds
+                                  ($CONCHULA_CHOOSE_SHOW_HELP)
       --timeout=0s                Timeout until choose returns selected element
-                                  ($GUM_CHOOSE_TIMEOUT)
-      --header="Choose:"          Header value ($GUM_CHOOSE_HEADER)
+                                  ($CONCHULA_CHOOSE_TIMEOUT)
+      --header="Choose:"          Header value ($CONCHULA_CHOOSE_HEADER)
       --cursor-prefix="• "        Prefix to show on the cursor item (hidden if
-                                  limit is 1) ($GUM_CHOOSE_CURSOR_PREFIX)
+                                  limit is 1) ($CONCHULA_CHOOSE_CURSOR_PREFIX)
       --selected-prefix="✓ "      Prefix to show on selected items (hidden if
-                                  limit is 1) ($GUM_CHOOSE_SELECTED_PREFIX)
+                                  limit is 1) ($CONCHULA_CHOOSE_SELECTED_PREFIX)
       --unselected-prefix="• "
-                                  Prefix to show on unselected items (hidden if
-                                  limit is 1) ($GUM_CHOOSE_UNSELECTED_PREFIX)
+                                  Prefix to show on unselected
+                                  items (hidden if limit is 1)
+                                  ($CONCHULA_CHOOSE_UNSELECTED_PREFIX)
       --selected=,...             Options that should start as selected (selects
-                                  all if given *) ($GUM_CHOOSE_SELECTED)
+                                  all if given *) ($CONCHULA_CHOOSE_SELECTED)
       --input-delimiter="\n"      Option delimiter when reading from STDIN
-                                  ($GUM_CHOOSE_INPUT_DELIMITER)
+                                  ($CONCHULA_CHOOSE_INPUT_DELIMITER)
       --output-delimiter="\n"     Option delimiter when writing to STDOUT
-                                  ($GUM_CHOOSE_OUTPUT_DELIMITER)
+                                  ($CONCHULA_CHOOSE_OUTPUT_DELIMITER)
       --label-delimiter=""        Allows to set a delimiter,
                                   so options can be set as label:value
-                                  ($GUM_CHOOSE_LABEL_DELIMITER)
+                                  ($CONCHULA_CHOOSE_LABEL_DELIMITER)
       --[no-]strip-ansi           Strip ANSI sequences when reading from STDIN
-                                  ($GUM_CHOOSE_STRIP_ANSI)
+                                  ($CONCHULA_CHOOSE_STRIP_ANSI)
       --[no-]quiet-empty          Do not print diagnostics if no options are
-                                  selected ($GUM_CHOOSE_QUIET_EMPTY)
+                                  selected ($CONCHULA_CHOOSE_QUIET_EMPTY)
 
 Selection
   --limit=1          Maximum number of options to pick
@@ -45,18 +47,20 @@ Selection
   --select-if-one    Select the given option if there is only one
 
 Style Flags
-  --padding="0 0"                Padding ($GUM_CHOOSE_PADDING)
+  --padding="0 0"                Padding ($CONCHULA_CHOOSE_PADDING)
   --cursor.foreground="212"      Foreground Color
-                                 ($GUM_CHOOSE_CURSOR_FOREGROUND)
+                                 ($CONCHULA_CHOOSE_CURSOR_FOREGROUND)
   --cursor.background=""         Background Color
-                                 ($GUM_CHOOSE_CURSOR_BACKGROUND)
+                                 ($CONCHULA_CHOOSE_CURSOR_BACKGROUND)
   --header.foreground="99"       Foreground Color
-                                 ($GUM_CHOOSE_HEADER_FOREGROUND)
+                                 ($CONCHULA_CHOOSE_HEADER_FOREGROUND)
   --header.background=""         Background Color
-                                 ($GUM_CHOOSE_HEADER_BACKGROUND)
-  --item.foreground=""           Foreground Color ($GUM_CHOOSE_ITEM_FOREGROUND)
-  --item.background=""           Background Color ($GUM_CHOOSE_ITEM_BACKGROUND)
+                                 ($CONCHULA_CHOOSE_HEADER_BACKGROUND)
+  --item.foreground=""           Foreground Color
+                                 ($CONCHULA_CHOOSE_ITEM_FOREGROUND)
+  --item.background=""           Background Color
+                                 ($CONCHULA_CHOOSE_ITEM_BACKGROUND)
   --selected.foreground="212"    Foreground Color
-                                 ($GUM_CHOOSE_SELECTED_FOREGROUND)
+                                 ($CONCHULA_CHOOSE_SELECTED_FOREGROUND)
   --selected.background=""       Background Color
-                                 ($GUM_CHOOSE_SELECTED_BACKGROUND)
+                                 ($CONCHULA_CHOOSE_SELECTED_BACKGROUND)

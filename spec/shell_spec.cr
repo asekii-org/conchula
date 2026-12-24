@@ -1,43 +1,43 @@
 require "file_utils"
 require "./spec_helper"
 
-private alias Shell = Gum::Commands::Shell
+private alias Shell = Conchula::Commands::Shell
 
 private def shell_model(fold : Shell::FoldPolicy = Shell::FoldPolicy::Auto, history_path : String? = nil) : Shell::Model
-  model = Shell::Model.new(shell: "/bin/sh", prompt: "> ", prompt_style: Gum::Style.new, placeholder: "",
-    command_style: Gum::Style.new, status_style: Gum::Style.new, history_path: history_path, scrollback: 100,
-    match_style: Gum::Style.new, match_highlight_style: Gum::Style.new, block_height: 3, fold: fold)
-  model.update(Gum::TUI::ResizeMsg.new(60, 20))
+  model = Shell::Model.new(shell: "/bin/sh", prompt: "> ", prompt_style: Conchula::Style.new, placeholder: "",
+    command_style: Conchula::Style.new, status_style: Conchula::Style.new, history_path: history_path, scrollback: 100,
+    match_style: Conchula::Style.new, match_highlight_style: Conchula::Style.new, block_height: 3, fold: fold)
+  model.update(Conchula::TUI::ResizeMsg.new(60, 20))
   model
 end
 
 private def ctrl(model : Shell::Model, letter : String) : Nil
-  model.update(Gum::TUI::KeyMsg.new(Gum::TUI::Key.new(letter, ctrl: true)))
+  model.update(Conchula::TUI::KeyMsg.new(Conchula::TUI::Key.new(letter, ctrl: true)))
 end
 
 private def mode(path : String) : Int32
   File.info(path).permissions.value.to_i & 0o777
 end
 
-private def key(name : String) : Gum::TUI::KeyMsg
-  Gum::TUI::KeyMsg.new(name.size == 1 ? Gum::TUI::Key.new(name, name) : Gum::TUI::Key.new(name))
+private def key(name : String) : Conchula::TUI::KeyMsg
+  Conchula::TUI::KeyMsg.new(name.size == 1 ? Conchula::TUI::Key.new(name, name) : Conchula::TUI::Key.new(name))
 end
 
-private def press(model : Shell::Model, *names : String) : Gum::TUI::Cmd?
+private def press(model : Shell::Model, *names : String) : Conchula::TUI::Cmd?
   cmd = nil
   names.each { |n| cmd = model.update(key(n)) }
   cmd
 end
 
 private def type(model : Shell::Model, text : String) : Nil
-  text.each_char { |c| model.update(Gum::TUI::KeyMsg.new(Gum::TUI::Key.new(c.to_s, c.to_s))) }
+  text.each_char { |c| model.update(Conchula::TUI::KeyMsg.new(Conchula::TUI::Key.new(c.to_s, c.to_s))) }
 end
 
-private def launch(channel : Channel(Gum::TUI::Msg), cmd : Gum::TUI::Cmd?) : Nil
+private def launch(channel : Channel(Conchula::TUI::Msg), cmd : Conchula::TUI::Cmd?) : Nil
   return unless cmd
   spawn do
     if msg = cmd.call
-      if msg.is_a?(Gum::TUI::BatchMsg)
+      if msg.is_a?(Conchula::TUI::BatchMsg)
         msg.cmds.each { |c| launch(channel, c) }
       else
         channel.send(msg)
@@ -49,7 +49,7 @@ end
 # Runs *line* at the prompt and feeds the model the messages its commands send until the command ends.
 private def run_line(model : Shell::Model, line : String) : Nil
   model.area.value = line
-  channel = Channel(Gum::TUI::Msg).new(64)
+  channel = Channel(Conchula::TUI::Msg).new(64)
   launch(channel, press(model, "enter"))
   deadline = Time.instant + 5.seconds
   while model.job
@@ -63,7 +63,7 @@ private def run_line(model : Shell::Model, line : String) : Nil
 end
 
 private def content(model : Shell::Model) : Array(String)
-  model.output.view.lines.map { |l| Gum::Ansi.strip(l).rstrip }
+  model.output.view.lines.map { |l| Conchula::Ansi.strip(l).rstrip }
 end
 
 describe Shell::Scrollback do
@@ -96,16 +96,16 @@ describe Shell::Scrollback do
   end
 end
 
-describe Gum::Term::Pty do
+describe Conchula::Term::Pty do
   it "counts the bytes of a character cut off at the end" do
-    Gum::Term::Pty.incomplete("aé".to_slice[0, 2]).should eq(1)
-    Gum::Term::Pty.incomplete("a€".to_slice[0, 3]).should eq(2)
-    Gum::Term::Pty.incomplete("a€".to_slice).should eq(0)
-    Gum::Term::Pty.incomplete("ab".to_slice).should eq(0)
+    Conchula::Term::Pty.incomplete("aé".to_slice[0, 2]).should eq(1)
+    Conchula::Term::Pty.incomplete("a€".to_slice[0, 3]).should eq(2)
+    Conchula::Term::Pty.incomplete("a€".to_slice).should eq(0)
+    Conchula::Term::Pty.incomplete("ab".to_slice).should eq(0)
   end
 end
 
-describe "Gum::Commands::Shell.incomplete?" do
+describe "Conchula::Commands::Shell.incomplete?" do
   it "reads finished commands as complete" do
     ["echo done", "if true; then echo; fi", "for i in 1 2; do echo $i; done", "echo 'a b'", "a | b",
      "echo # (", "f() { echo; }", "for i in 1 2\ndo echo $i\ndone", "while true; do :; done", "cat <<EOF\nx\nEOF", "echo \"fi\"", "echo if"].each do |text|
@@ -126,14 +126,14 @@ describe "Gum::Commands::Shell.incomplete?" do
   end
 end
 
-describe "Gum::Commands::Shell history entries" do
+describe "Conchula::Commands::Shell history entries" do
   it "keeps lines of an entry together" do
     lines = [Shell.history_entry("ls"), Shell.history_entry("if a\nthen b\nfi")].join('\n').split('\n')
     Shell.history_entries(lines).should eq(["ls", "if a\nthen b\nfi"])
   end
 end
 
-describe "Gum::Commands::Shell.duration" do
+describe "Conchula::Commands::Shell.duration" do
   it "shows milliseconds, seconds or minutes" do
     Shell.duration(12.milliseconds).should eq("12ms")
     Shell.duration(1500.milliseconds).should eq("1.5s")
@@ -144,13 +144,13 @@ end
 describe Shell::Model do
   it "exports and unsets variables for its commands, each in a block" do
     model = shell_model(Shell::FoldPolicy::None)
-    run_line(model, "export GUM_SHELL_SPEC=yes")
-    run_line(model, "echo spec=$GUM_SHELL_SPEC")
-    ENV["GUM_SHELL_SPEC"]?.should be_nil
-    run_line(model, "unset GUM_SHELL_SPEC")
-    run_line(model, "echo spec=$GUM_SHELL_SPEC.")
-    model.blocks.map(&.command).should eq(["export GUM_SHELL_SPEC=yes", "echo spec=$GUM_SHELL_SPEC",
-                                           "unset GUM_SHELL_SPEC", "echo spec=$GUM_SHELL_SPEC."])
+    run_line(model, "export CONCHULA_SHELL_SPEC=yes")
+    run_line(model, "echo spec=$CONCHULA_SHELL_SPEC")
+    ENV["CONCHULA_SHELL_SPEC"]?.should be_nil
+    run_line(model, "unset CONCHULA_SHELL_SPEC")
+    run_line(model, "echo spec=$CONCHULA_SHELL_SPEC.")
+    model.blocks.map(&.command).should eq(["export CONCHULA_SHELL_SPEC=yes", "echo spec=$CONCHULA_SHELL_SPEC",
+                                           "unset CONCHULA_SHELL_SPEC", "echo spec=$CONCHULA_SHELL_SPEC."])
     model.blocks.none?(&.failed?).should be_true
     content(model).should contain("spec=yes")
     content(model).should contain("spec=.")
@@ -252,7 +252,7 @@ describe Shell::Model do
   end
 
   it "keeps the history file from other users" do
-    dir = File.tempname("gum-spec")
+    dir = File.tempname("conchula-spec")
     path = File.join(dir, "history")
     run_line(shell_model(history_path: path), "true")
     mode(path).should eq(0o600)
@@ -332,11 +332,11 @@ describe Shell::Model do
     cmd = press(model, "q").not_nil!
     msg = cmd.call.not_nil!
     quit = model.update(msg).not_nil!
-    quit.call.should be_a(Gum::TUI::QuitMsg)
+    quit.call.should be_a(Conchula::TUI::QuitMsg)
   end
 end
 
-describe "Gum::Commands::Shell::Model folds" do
+describe "Conchula::Commands::Shell::Model folds" do
   it "keeps a box that shows its last lines through later layouts" do
     model = shell_model
     run_line(model, "seq 1 30")
@@ -347,12 +347,12 @@ describe "Gum::Commands::Shell::Model folds" do
   end
 end
 
-describe "Gum::Commands::Shell::Model r" do
+describe "Conchula::Commands::Shell::Model r" do
   it "runs a command again with its output" do
     model = shell_model
     run_line(model, "echo again")
     press(model, "esc")
-    channel = Channel(Gum::TUI::Msg).new(64)
+    channel = Channel(Conchula::TUI::Msg).new(64)
     launch(channel, press(model, "r"))
     deadline = Time.instant + 5.seconds
     while model.blocks.size < 2 || model.job
@@ -368,25 +368,25 @@ describe "Gum::Commands::Shell::Model r" do
   end
 end
 
-describe "Gum::Commands::Shell::Model prompt" do
+describe "Conchula::Commands::Shell::Model prompt" do
   it "grows with its lines and keeps the first in view" do
     model = shell_model
     model.area.value = "for i in 1 2"
     press(model, "enter")
     type(model, "do echo $i")
     press(model, "enter")
-    view = model.view.lines.map { |l| Gum::Ansi.strip(l).rstrip }
+    view = model.view.lines.map { |l| Conchula::Ansi.strip(l).rstrip }
     view.should contain("> for i in 1 2")
     view.should contain("> do echo $i")
   end
 end
 
-describe "Gum::Commands::Shell::Model while a command runs" do
+describe "Conchula::Commands::Shell::Model while a command runs" do
   it "keeps a selection through output and ticks" do
     model = shell_model(Shell::FoldPolicy::None)
     run_line(model, "echo first")
     model.area.value = "sleep 2"
-    channel = Channel(Gum::TUI::Msg).new(64)
+    channel = Channel(Conchula::TUI::Msg).new(64)
     launch(channel, press(model, "enter"))
     press(model, "esc", "ctrl+p", "alt+a", "o")
     before = model.output.selected
@@ -406,7 +406,7 @@ describe "Gum::Commands::Shell::Model while a command runs" do
   end
 end
 
-describe "Gum::Commands::Shell::Model / commands" do
+describe "Conchula::Commands::Shell::Model / commands" do
   it "takes a command after / on an empty prompt and goes back after it" do
     model = shell_model
     run_line(model, "echo one")
@@ -465,8 +465,8 @@ describe "Gum::Commands::Shell::Model / commands" do
     model = shell_model
     type(model, "/quit")
     cmd = press(model, "enter").not_nil!
-    msgs = [] of Gum::TUI::Msg
-    channel = Channel(Gum::TUI::Msg).new(8)
+    msgs = [] of Conchula::TUI::Msg
+    channel = Channel(Conchula::TUI::Msg).new(8)
     launch(channel, cmd)
     3.times do
       select
@@ -476,7 +476,7 @@ describe "Gum::Commands::Shell::Model / commands" do
         break
       end
     end
-    msgs.any?(Gum::TUI::QuitMsg).should be_true
+    msgs.any?(Conchula::TUI::QuitMsg).should be_true
   end
 
   it "clears a message when the next command runs" do
@@ -490,7 +490,7 @@ describe "Gum::Commands::Shell::Model / commands" do
   it "sends a / to a running command" do
     model = shell_model
     model.area.value = "head -n 1"
-    channel = Channel(Gum::TUI::Msg).new(64)
+    channel = Channel(Conchula::TUI::Msg).new(64)
     launch(channel, press(model, "enter"))
     type(model, "/x")
     model.area.prompt.should eq("> ")
@@ -522,21 +522,21 @@ describe "Gum::Commands::Shell::Model / commands" do
   end
 end
 
-describe "Gum::Commands::Shell ! commands" do
+describe "Conchula::Commands::Shell ! commands" do
   it "runs on a terminal in place of the output and keeps its text in the block" do
-    model = shell_model(Gum::Commands::Shell::FoldPolicy::None)
-    model.update(Gum::TUI::ResizeMsg.new(40, 10))
+    model = shell_model(Conchula::Commands::Shell::FoldPolicy::None)
+    model.update(Conchula::TUI::ResizeMsg.new(40, 10))
     cmd = model.submit("!printf 'on a tty: '; test -t 1 && echo yes")
     queue = [cmd]
     while c = queue.shift?
       next unless c
       msg = c.call || next
       case msg
-      when Gum::TUI::BatchMsg then queue.concat(msg.cmds)
-      else                         queue << model.update(msg)
+      when Conchula::TUI::BatchMsg then queue.concat(msg.cmds)
+      else                              queue << model.update(msg)
       end
     end
-    Gum::Ansi.strip(model.view).should contain "on a tty: yes"
-    Gum::Ansi.strip(model.view).should contain "✓"
+    Conchula::Ansi.strip(model.view).should contain "on a tty: yes"
+    Conchula::Ansi.strip(model.view).should contain "✓"
   end
 end

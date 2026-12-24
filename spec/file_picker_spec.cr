@@ -1,8 +1,8 @@
 require "./spec_helper"
 require "file_utils"
 
-private def picker_in(dir : String, height : Int32) : Gum::Widgets::FilePicker
-  picker = Gum::Widgets::FilePicker.new(dir)
+private def picker_in(dir : String, height : Int32) : Conchula::Widgets::FilePicker
+  picker = Conchula::Widgets::FilePicker.new(dir)
   picker.height = height
   picker.auto_height = false
   msg = picker.init.not_nil!.call
@@ -11,7 +11,7 @@ private def picker_in(dir : String, height : Int32) : Gum::Widgets::FilePicker
 end
 
 private def with_files(count : Int32, &)
-  dir = File.tempname("gum-files")
+  dir = File.tempname("conchula-files")
   Dir.mkdir(dir)
   count.times { |i| File.write(File.join(dir, "f#{i.to_s.rjust(2, '0')}"), "") }
   yield dir
@@ -19,22 +19,22 @@ ensure
   FileUtils.rm_rf(dir) if dir
 end
 
-private def press(target, key : Gum::TUI::Key) : Nil
-  target.update(Gum::TUI::KeyMsg.new(key))
+private def press(target, key : Conchula::TUI::Key) : Nil
+  target.update(Conchula::TUI::KeyMsg.new(key))
 end
 
-private def rows(picker : Gum::Widgets::FilePicker) : Array(String)
-  Gum::Ansi.strip(picker.view).lines
+private def rows(picker : Conchula::Widgets::FilePicker) : Array(String)
+  Conchula::Ansi.strip(picker.view).lines
 end
 
-describe Gum::Widgets::FilePicker do
+describe Conchula::Widgets::FilePicker do
   it "draws exactly its height after paging past either end" do
     with_files(12) do |dir|
       picker = picker_in(dir, 10)
-      press(picker, Gum::TUI::Key.char('K'))
+      press(picker, Conchula::TUI::Key.char('K'))
       rows(picker).size.should eq 10
       rows(picker).first.should contain "f00"
-      2.times { press(picker, Gum::TUI::Key.char('J')) }
+      2.times { press(picker, Conchula::TUI::Key.char('J')) }
       rows(picker).size.should eq 10
       rows(picker).last.should match /^>.*f11$/
     end
@@ -45,7 +45,7 @@ describe Gum::Widgets::FilePicker do
       picker = picker_in(dir, -1)
       picker.height.should eq 1
       {'J' => "f01", 'j' => "f02", 'G' => "f04", 'K' => "f03", 'g' => "f00"}.each do |key, name|
-        press(picker, Gum::TUI::Key.char(key))
+        press(picker, Conchula::TUI::Key.char(key))
         rows(picker).size.should eq 1
         rows(picker).first.should match /^>.*#{name}$/
       end
@@ -55,7 +55,7 @@ describe Gum::Widgets::FilePicker do
   it "stays usable in an empty directory" do
     with_files(0) do |dir|
       picker = picker_in(dir, 3)
-      "jkJKgG".each_char { |c| press(picker, Gum::TUI::Key.char(c)) }
+      "jkJKgG".each_char { |c| press(picker, Conchula::TUI::Key.char(c)) }
       rows(picker).first.should contain "No Files Found"
     end
   end
@@ -64,11 +64,11 @@ describe Gum::Widgets::FilePicker do
     with_files(20) do |dir|
       "abcde".each_char { |c| Dir.mkdir(File.join(dir, c.to_s)) }
       picker = picker_in(dir, 3)
-      "jjjjk".each_char { |c| press(picker, Gum::TUI::Key.char(c)) }
+      "jjjjk".each_char { |c| press(picker, Conchula::TUI::Key.char(c)) }
       before = rows(picker)
       before[1].should match /^>.* d$/
       {'l', 'h'}.each do |key|
-        cmd = picker.update(Gum::TUI::KeyMsg.new(Gum::TUI::Key.char(key))).not_nil!
+        cmd = picker.update(Conchula::TUI::KeyMsg.new(Conchula::TUI::Key.char(key))).not_nil!
         picker.update(cmd.call.not_nil!)
       end
       rows(picker).should eq before
@@ -106,22 +106,22 @@ describe Gum::Widgets::FilePicker do
   it "keeps the selected entry shown when the height shrinks" do
     with_files(20) do |dir|
       picker = picker_in(dir, 10)
-      12.times { picker.update(Gum::TUI::KeyMsg.new(Gum::TUI::Key.char('j'))) }
+      12.times { picker.update(Conchula::TUI::KeyMsg.new(Conchula::TUI::Key.char('j'))) }
       picker.height = 4
-      Gum::Ansi.strip(picker.view).should contain "f12"
+      Conchula::Ansi.strip(picker.view).should contain "f12"
     end
   end
 end
 
-describe Gum::Commands::FilePicker::Model do
+describe Conchula::Commands::FilePicker::Model do
   it "keeps --height as the most rows across resizes, inside the window" do
     with_files(20) do |dir|
       picker = picker_in(dir, 6)
-      model = Gum::Commands::FilePicker::Model.new(picker, header: "", header_style: Gum::Style.new,
+      model = Conchula::Commands::FilePicker::Model.new(picker, header: "", header_style: Conchula::Style.new,
         show_help: true, padding: {0, 0, 0, 0})
-      model.update(Gum::TUI::ResizeMsg.new(60, 30))
+      model.update(Conchula::TUI::ResizeMsg.new(60, 30))
       picker.height.should eq 6
-      model.update(Gum::TUI::ResizeMsg.new(60, 5))
+      model.update(Conchula::TUI::ResizeMsg.new(60, 5))
       picker.height.should eq 4
       model.view.count('\n').should be < 5
     end
@@ -131,9 +131,9 @@ describe Gum::Commands::FilePicker::Model do
     with_files(40) do |dir|
       picker = picker_in(dir, 0)
       picker.auto_height = true
-      model = Gum::Commands::FilePicker::Model.new(picker, header: "1\n2\n3\n4\n5\n6",
-        header_style: Gum::Style.new, show_help: true, padding: {3, 0, 0, 0})
-      model.update(Gum::TUI::ResizeMsg.new(60, 20))
+      model = Conchula::Commands::FilePicker::Model.new(picker, header: "1\n2\n3\n4\n5\n6",
+        header_style: Conchula::Style.new, show_help: true, padding: {3, 0, 0, 0})
+      model.update(Conchula::TUI::ResizeMsg.new(60, 20))
       picker.height.should eq 10
       model.view.lines.size.should eq 20
     end
@@ -143,11 +143,11 @@ describe Gum::Commands::FilePicker::Model do
     with_files(0) do |dir|
       {"a", "b\nb", "c"}.each { |name| File.write(File.join(dir, name), "") }
       picker = picker_in(dir, 10)
-      model = Gum::Commands::FilePicker::Model.new(picker, header: "h\nh", header_style: Gum::Style.new,
+      model = Conchula::Commands::FilePicker::Model.new(picker, header: "h\nh", header_style: Conchula::Style.new,
         show_help: true, padding: {1, 0, 0, 0})
-      model.update(Gum::TUI::ResizeMsg.new(60, 3))
-      press(model, Gum::TUI::Key.char('J'))
-      press(model, Gum::TUI::Key.new("enter"))
+      model.update(Conchula::TUI::ResizeMsg.new(60, 3))
+      press(model, Conchula::TUI::Key.char('J'))
+      press(model, Conchula::TUI::Key.new("enter"))
       model.selected_path.should eq File.join(dir, "b\nb")
     end
   end

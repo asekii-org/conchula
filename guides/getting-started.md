@@ -5,7 +5,7 @@
 Download the `.run` file of the [latest release](https://github.com/shpeckman/gum-cr/releases/latest) and run it:
 
 ```sh
-sh ./gum-VERSION.run --prefix ~/.local
+sh ./conchula-VERSION.run --prefix ~/.local
 ```
 
 Or build it from a checkout, which needs Crystal 1.23 or later (the [README](https://github.com/shpeckman/gum-cr#build)
@@ -15,11 +15,11 @@ lists the rest):
 make install PREFIX=~/.local
 ```
 
-Either way two programs are installed, `gum` and `gum-service`. Keep them in the same folder: `gum` runs the other.
-Check that `gum` is on your `PATH`:
+Either way two programs are installed, `conchula` and `conchula-service`. Keep them in the same folder: `conchula` runs the other.
+`gum` is installed as an alias of `conchula`, so scripts written for gum run unchanged. Check that `conchula` is on your `PATH`:
 
 ```sh
-gum --version
+conchula --version
 ```
 
 ## A first script
@@ -28,13 +28,13 @@ gum --version
 #!/usr/bin/env bash
 set -euo pipefail
 
-name=$(gum input --header "Project name" --placeholder "my-app")
-kind=$(gum choose --header "Kind" library program)
+name=$(conchula input --header "Project name" --placeholder "my-app")
+kind=$(conchula choose --header "Kind" library program)
 
-gum confirm "Create $kind $name?" || exit 0
+conchula confirm "Create $kind $name?" || exit 0
 
-gum spin --title "Creating $name" -- mkdir -p "$name"
-gum style --border rounded --padding "0 2" "Created $kind $name"
+conchula spin --title "Creating $name" -- mkdir -p "$name"
+conchula style --border rounded --padding "0 2" "Created $kind $name"
 ```
 
 Each prompt draws on stderr and prints only its answer to stdout, so `$(…)` captures the answer alone.
@@ -45,10 +45,10 @@ Each prompt draws on stderr and prints only its answer to stdout, so `$(…)` ca
 `make install` installs both. To write them yourself:
 
 ```sh
-gum completion bash > ~/.local/share/bash-completion/completions/gum
-gum completion fish > ~/.config/fish/completions/gum.fish
-gum completion zsh > _gum    # move it to a folder in $fpath
-gum man > gum.1
+conchula completion bash > ~/.local/share/bash-completion/completions/conchula
+conchula completion fish > ~/.config/fish/completions/conchula.fish
+conchula completion zsh > _conchula    # move it to a folder in $fpath
+conchula man > conchula.1
 ```
 
 Next: [Prompts](prompts.md) and [Output](output.md).

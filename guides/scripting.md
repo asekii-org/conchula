@@ -2,12 +2,12 @@
 
 ## Streams
 
-- Answers go to **stdout**, the interface to **stderr**. `answer=$(gum input)` works, `gum input 2>/dev/null` hides
+- Answers go to **stdout**, the interface to **stderr**. `answer=$(conchula input)` works, `conchula input 2>/dev/null` hides
   the prompt.
 - When stdin is a pipe, it carries the options or the text, and keys are read from the terminal:
 
 ```sh
-git branch --format '%(refname:short)' | gum filter --header "Branch"
+git branch --format '%(refname:short)' | conchula filter --header "Branch"
 ```
 
 ## Exit statuses
@@ -20,13 +20,13 @@ git branch --format '%(refname:short)' | gum filter --header "Branch"
 | 124 | `--timeout` ran out, except in `confirm` |
 | 130 | aborted with ctrl+c |
 
-`gum spin` and `gum term` exit with the status of the command they run.
+`conchula spin` and `conchula term` exit with the status of the command they run.
 
 Tell "no" from "aborted" when it matters:
 
 ```bash
 status=0
-gum confirm "Delete the old backups?" || status=$?
+conchula confirm "Delete the old backups?" || status=$?
 case $status in
     0) rm -r backups/old ;;
     1) echo "Kept them." ;;
@@ -37,7 +37,7 @@ esac
 An optional answer in a script with `set -e`:
 
 ```bash
-notes=$(gum write --header "Notes (optional)" || true)
+notes=$(conchula write --header "Notes (optional)" || true)
 ```
 
 ## Several answers
@@ -45,18 +45,18 @@ notes=$(gum write --header "Notes (optional)" || true)
 Answers are printed one per line. In bash, read them into an array:
 
 ```bash
-mapfile -t files < <(gum filter --no-limit)
+mapfile -t files < <(conchula filter --no-limit)
 [ "${#files[@]}" -gt 0 ] || exit 0
 printf 'picked %s\n' "${files[@]}"
 ```
 
-`mapfile` hides the status of `gum`, so test for an empty array. `--output-delimiter` changes what separates the answers.
+`mapfile` hides the status of `conchula`, so test for an empty array. `--output-delimiter` changes what separates the answers.
 
 ## Timeouts
 
 ```sh
-name=$(gum input --header "Name" --timeout 30s) || name=anonymous
-gum confirm "Restart now?" --default=false --timeout 10s && ./restart.sh
+name=$(conchula input --header "Name" --timeout 30s) || name=anonymous
+conchula confirm "Restart now?" --default=false --timeout 10s && ./restart.sh
 ```
 
 When time runs out, a command exits with 124. `confirm` answers with its default instead: status 0 for yes, 1 for no.
@@ -65,11 +65,11 @@ Yes is the default, so pass `--default=false` when silence must not mean yes.
 ## Check the version
 
 ```sh
-gum version-check '>=2.0.0' || exit 1
+conchula version-check '>=2.0.0' || exit 1
 ```
 
 It compares with 2.0.2, the version of the original gum that this port follows, not with the port's own version from
-`gum --version`.
+`conchula --version`.
 
 ## Without a terminal
 
@@ -77,7 +77,7 @@ Prompts need a terminal. In a script that also runs in CI, ask only when there i
 
 ```bash
 if [ -t 2 ]; then
-    env=$(gum choose staging production)
+    env=$(conchula choose staging production)
 else
     env=${DEPLOY_ENV:?set DEPLOY_ENV}
 fi

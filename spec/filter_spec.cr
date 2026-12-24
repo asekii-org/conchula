@@ -1,12 +1,12 @@
 require "./spec_helper"
 
-private def filter_model(*texts : String, height = 10, limit = 1, reverse = false) : Gum::Commands::Filter::Model
+private def filter_model(*texts : String, height = 10, limit = 1, reverse = false) : Conchula::Commands::Filter::Model
   options = texts.to_a
-  style = Gum::Style.new
-  Gum::Commands::Filter::Model.new(Gum::Widgets::TextInput.new, Gum::Widgets::Viewport.new(height, 40),
+  style = Conchula::Style.new
+  Conchula::Commands::Filter::Model.new(Conchula::Widgets::TextInput.new, Conchula::Widgets::Viewport.new(height, 40),
     choices: options.to_h { |o| {o, o} }, filtering: options,
-    matches: Gum::Commands::Filter::Model.match_all(options), indicator: "•", header: "",
-    styles: Gum::Commands::Filter::Model::Styles.new(style, style, style, style, style, style, style),
+    matches: Conchula::Commands::Filter::Model.match_all(options), indicator: "•", header: "",
+    styles: Conchula::Commands::Filter::Model::Styles.new(style, style, style, style, style, style, style),
     selected_prefix: "", unselected_prefix: "", height: height, padding: {0, 0, 0, 0}, limit: limit,
     reverse: reverse, fuzzy: true, sort: true, strict: true, show_help: false).tap(&.init)
 end
@@ -15,7 +15,7 @@ private def texts(model) : Array(String)
   model.matches.map(&.str)
 end
 
-describe Gum::Commands::Filter::Model do
+describe Conchula::Commands::Filter::Model do
   it "keeps the cursor in view at both ends" do
     {false, true}.each do |reverse|
       model = filter_model("a", "b", "c", "d", "e", "f", "g", "h", height: 3, reverse: reverse)
@@ -31,27 +31,27 @@ describe Gum::Commands::Filter::Model do
 
   it "filters on typed text" do
     model = filter_model("uber", "über")
-    model.update(Gum::TUI::KeyMsg.new(Gum::TUI::Key.char('ü')))
+    model.update(Conchula::TUI::KeyMsg.new(Conchula::TUI::Key.char('ü')))
     texts(model).should eq ["über"]
   end
 
   it "filters on pasted text" do
     model = filter_model("uber", "über")
-    model.update(Gum::TUI::PasteMsg.new("üb"))
+    model.update(Conchula::TUI::PasteMsg.new("üb"))
     texts(model).should eq ["über"]
   end
 
   it "filters on text pasted from the clipboard" do
     model = filter_model("apple", "banana")
-    model.update(Gum::Widgets::TextInput::ClipboardMsg.new("ban"))
+    model.update(Conchula::Widgets::TextInput::ClipboardMsg.new("ban"))
     texts(model).should eq ["banana"]
   end
 
   it "keeps its asked height across resizes" do
     model = filter_model(*Tuple(String, String, String).from(%w(a b c)), height: 6)
-    model.update(Gum::TUI::ResizeMsg.new(60, 20))
+    model.update(Conchula::TUI::ResizeMsg.new(60, 20))
     first = model.@viewport.height
-    3.times { model.update(Gum::TUI::ResizeMsg.new(50, 18)) }
+    3.times { model.update(Conchula::TUI::ResizeMsg.new(50, 18)) }
     model.@viewport.height.should eq first
     first.should be > 0
   end
@@ -64,7 +64,7 @@ describe Gum::Commands::Filter::Model do
 
   it "submits the match under the cursor" do
     model = filter_model("apple", "banana", "bandana")
-    Drive.type_ahead(model, "ban\e[B\rx").should eq Gum::TUI::QUIT
+    Drive.type_ahead(model, "ban\e[B\rx").should eq Conchula::TUI::QUIT
     model.submitted?.should be_true
     model.matches[model.cursor].str.should eq texts(model)[1]
   end
@@ -97,11 +97,11 @@ describe Gum::Commands::Filter::Model do
 
   it "leaves without submitting on ctrl+c and on a second esc" do
     model = filter_model("a")
-    Drive.press(model, "ctrl+c").should eq Gum::TUI::INTERRUPT
+    Drive.press(model, "ctrl+c").should eq Conchula::TUI::INTERRUPT
     model.submitted?.should be_false
     model = filter_model("a")
-    Drive.press(model, "esc").should_not eq Gum::TUI::QUIT
-    Drive.press(model, "esc").should eq Gum::TUI::QUIT
+    Drive.press(model, "esc").should_not eq Conchula::TUI::QUIT
+    Drive.press(model, "esc").should eq Conchula::TUI::QUIT
     model.submitted?.should be_false
   end
 

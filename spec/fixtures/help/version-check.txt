@@ -1,4 +1,4 @@
-Usage: gum version-check <constraint> [flags]
+Usage: conchula version-check <constraint> [flags]
 
 Semver check current gum version
 

@@ -1,4 +1,4 @@
-Usage: gum input [flags]
+Usage: conchula input [flags]
 
 Prompt for some input
 
@@ -7,30 +7,37 @@ Flags:
   -v, --version                Print the version number
 
       --placeholder="Type something..."
-                               Placeholder value ($GUM_INPUT_PLACEHOLDER)
-      --prompt="> "            Prompt to display ($GUM_INPUT_PROMPT)
-      --cursor.mode="blink"    Cursor mode ($GUM_INPUT_CURSOR_MODE)
+                               Placeholder value ($CONCHULA_INPUT_PLACEHOLDER)
+      --prompt="> "            Prompt to display ($CONCHULA_INPUT_PROMPT)
+      --cursor.mode="blink"    Cursor mode ($CONCHULA_INPUT_CURSOR_MODE)
       --value=""               Initial value (can also be passed via stdin)
       --char-limit=400         Maximum value length (0 for no limit)
       --width=0                Input width (0 for terminal width)
-                               ($GUM_INPUT_WIDTH)
+                               ($CONCHULA_INPUT_WIDTH)
       --password               Mask input characters
-      --[no-]show-help         Show help keybinds ($GUM_INPUT_SHOW_HELP)
-      --header=""              Header value ($GUM_INPUT_HEADER)
-      --timeout=0s             Timeout until input aborts ($GUM_INPUT_TIMEOUT)
+      --[no-]show-help         Show help keybinds ($CONCHULA_INPUT_SHOW_HELP)
+      --header=""              Header value ($CONCHULA_INPUT_HEADER)
+      --timeout=0s             Timeout until input aborts
+                               ($CONCHULA_INPUT_TIMEOUT)
       --[no-]strip-ansi        Strip ANSI sequences when reading from STDIN
-                               ($GUM_INPUT_STRIP_ANSI)
+                               ($CONCHULA_INPUT_STRIP_ANSI)
 
 Style Flags
-  --prompt.foreground=""         Foreground Color ($GUM_INPUT_PROMPT_FOREGROUND)
-  --prompt.background=""         Background Color ($GUM_INPUT_PROMPT_BACKGROUND)
+  --prompt.foreground=""         Foreground Color
+                                 ($CONCHULA_INPUT_PROMPT_FOREGROUND)
+  --prompt.background=""         Background Color
+                                 ($CONCHULA_INPUT_PROMPT_BACKGROUND)
   --placeholder.foreground="240"
                                  Foreground Color
-                                 ($GUM_INPUT_PLACEHOLDER_FOREGROUND)
+                                 ($CONCHULA_INPUT_PLACEHOLDER_FOREGROUND)
   --placeholder.background=""    Background Color
-                                 ($GUM_INPUT_PLACEHOLDER_BACKGROUND)
-  --cursor.foreground="212"      Foreground Color ($GUM_INPUT_CURSOR_FOREGROUND)
-  --cursor.background=""         Background Color ($GUM_INPUT_CURSOR_BACKGROUND)
-  --header.foreground="240"      Foreground Color ($GUM_INPUT_HEADER_FOREGROUND)
-  --header.background=""         Background Color ($GUM_INPUT_HEADER_BACKGROUND)
-  --padding="0 0"                Padding ($GUM_INPUT_PADDING)
+                                 ($CONCHULA_INPUT_PLACEHOLDER_BACKGROUND)
+  --cursor.foreground="212"      Foreground Color
+                                 ($CONCHULA_INPUT_CURSOR_FOREGROUND)
+  --cursor.background=""         Background Color
+                                 ($CONCHULA_INPUT_CURSOR_BACKGROUND)
+  --header.foreground="240"      Foreground Color
+                                 ($CONCHULA_INPUT_HEADER_FOREGROUND)
+  --header.background=""         Background Color
+                                 ($CONCHULA_INPUT_HEADER_BACKGROUND)
+  --padding="0 0"                Padding ($CONCHULA_INPUT_PADDING)

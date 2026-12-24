@@ -1,0 +1,62 @@
+module Conchula::Commands::Shell
+  # How a block shows its output: in a box that scrolls, whole, or not at all.
+  enum Fold
+    Box
+    Full
+    Header
+
+    # Returns the next way, after `Header` the first.
+    def succ : Fold
+      Fold.from_value((value + 1) % 3)
+    end
+  end
+
+  # How blocks start: `Auto` boxes long output but shows a failed command's whole, `All` boxes every block and
+  # `None` shows every block whole.
+  enum FoldPolicy
+    Auto
+    All
+    None
+  end
+
+  # A command and its output.
+  class Block
+    getter id : Int32
+    getter command : String
+    getter output : Scrollback
+    property fold : Fold
+    # Whether the user changed `#fold`, which the end of the command then leaves alone.
+    property? folded_by_hand = false
+    # Whether the command is one of the prompt's `/` commands rather than a shell command.
+    property? slash = false
+    getter started = Time.instant
+    getter elapsed : Time::Span? = nil
+    getter note : String? = nil
+    getter? failed = false
+
+    def initialize(@id : Int32, @command : String, @fold : Fold, limit : Int32)
+      @output = Scrollback.new(limit)
+    end
+
+    def running? : Bool
+      @elapsed.nil?
+    end
+
+    # Ends the block, *failed* or not, with *note* shown beside the command.
+    def finish(@failed : Bool, @note : String? = nil) : Nil
+      @elapsed = Time.instant - @started
+    end
+
+    # Returns the output lines, the line being written included, without blank lines at the end.
+    def lines : Array(String)
+      all = @output.partial.empty? ? @output.lines.dup : @output.lines + [@output.partial]
+      while all.last?.try { |l| Ansi.strip(l).blank? }
+        all.pop
+      end
+      all
+    end
+  end
+
+  # The content lines of a block: its first header line, its first output line and its last line.
+  record Span, header : Int32, body : Int32, last : Int32
+end

@@ -1,4 +1,4 @@
-Usage: gum join <text> ... [flags]
+Usage: conchula join <text> ... [flags]
 
 Join text vertically or horizontally
 

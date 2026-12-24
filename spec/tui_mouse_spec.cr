@@ -1,24 +1,24 @@
 require "./spec_helper"
 
-private def feed(bytes : String) : Array(Gum::TUI::Msg)
-  Gum::TUI::InputParser.new.feed(bytes.to_slice)
+private def feed(bytes : String) : Array(Conchula::TUI::Msg)
+  Conchula::TUI::InputParser.new.feed(bytes.to_slice)
 end
 
-describe "Gum::TUI mouse input" do
+describe "Conchula::TUI mouse input" do
   it "decodes SGR wheel reports with modifiers" do
-    m = feed("\e[<69;10;4M").first.as(Gum::TUI::MouseMsg)
-    m.button.should eq(Gum::TUI::MouseMsg::Button::WheelDown)
+    m = feed("\e[<69;10;4M").first.as(Conchula::TUI::MouseMsg)
+    m.button.should eq(Conchula::TUI::MouseMsg::Button::WheelDown)
     m.shift?.should be_true
     {m.x, m.y}.should eq({9, 3})
   end
 
   it "decodes presses and releases" do
-    feed("\e[<0;1;1M").first.as(Gum::TUI::MouseMsg).button.left?.should be_true
-    feed("\e[<0;1;1m").first.as(Gum::TUI::MouseMsg).release?.should be_true
+    feed("\e[<0;1;1M").first.as(Conchula::TUI::MouseMsg).button.left?.should be_true
+    feed("\e[<0;1;1m").first.as(Conchula::TUI::MouseMsg).release?.should be_true
   end
 
   it "decodes drags and skips moves without a button" do
-    m = feed("\e[<32;5;5M").first.as(Gum::TUI::MouseMsg)
+    m = feed("\e[<32;5;5M").first.as(Conchula::TUI::MouseMsg)
     {m.button.left?, m.motion?, m.x, m.y}.should eq({true, true, 4, 4})
     feed("\e[<35;5;5M").should be_empty
   end
@@ -30,20 +30,20 @@ describe "Gum::TUI mouse input" do
   end
 end
 
-describe Gum::Widgets::Viewport do
+describe Conchula::Widgets::Viewport do
   it "scrolls with the wheel and sideways with shift" do
-    vp = Gum::Widgets::Viewport.new(3, 10)
+    vp = Conchula::Widgets::Viewport.new(3, 10)
     vp.content = (1..20).map { |i| "line #{i} " + "x" * 30 }.join('\n')
-    vp.update(Gum::TUI::MouseMsg.new(:wheel_down, 0, 0))
+    vp.update(Conchula::TUI::MouseMsg.new(:wheel_down, 0, 0))
     vp.y_offset.should eq(3)
-    vp.update(Gum::TUI::MouseMsg.new(:wheel_down, 0, 0, shift: true))
+    vp.update(Conchula::TUI::MouseMsg.new(:wheel_down, 0, 0, shift: true))
     vp.x_offset.should eq(6)
-    vp.update(Gum::TUI::MouseMsg.new(:wheel_left, 0, 0))
+    vp.update(Conchula::TUI::MouseMsg.new(:wheel_left, 0, 0))
     vp.x_offset.should eq(0)
   end
 
   it "keeps the gutter in place while lines scroll sideways" do
-    vp = Gum::Widgets::Viewport.new(2, 12)
+    vp = Conchula::Widgets::Viewport.new(2, 12)
     vp.gutter = ->(i : Int32) { "#{i + 1}| " }
     vp.gutter_width = 3
     vp.content = "abcdefghijklmn\nopqrstuvwxyz"

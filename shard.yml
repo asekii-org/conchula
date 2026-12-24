@@ -1,4 +1,4 @@
-name: gum
+name: conchula
 version: 0.13.3
 
 description: |
@@ -12,7 +12,7 @@ crystal: ">= 1.23.0"
 license: MIT
 
 targets:
-  gum-service:
+  conchula-service:
     main: src/main.cr
 
 dependencies:

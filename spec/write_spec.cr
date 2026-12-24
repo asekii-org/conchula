@@ -1,14 +1,14 @@
 require "./spec_helper"
 
-private def write_model(*, value = "", auto_width = true) : Gum::Commands::Write::Model
-  area = Gum::Widgets::TextArea.new
+private def write_model(*, value = "", auto_width = true) : Conchula::Commands::Write::Model
+  area = Conchula::Widgets::TextArea.new
   area.prompt = ""
   area.show_line_numbers = false
-  area.insert_newline = Gum::Commands::Write::Model::INSERT_NEWLINE
+  area.insert_newline = Conchula::Commands::Write::Model::INSERT_NEWLINE
   area.width = 40
   area.height = 5
   area.value = value
-  Gum::Commands::Write::Model.new(area, header: "", header_style: Gum::Style.new, auto_width: auto_width,
+  Conchula::Commands::Write::Model.new(area, header: "", header_style: Conchula::Style.new, auto_width: auto_width,
     show_help: false, padding: Drive::NO_PADDING).tap(&.init)
 end
 
@@ -16,16 +16,16 @@ private def value(model) : String
   model.@area.value
 end
 
-describe Gum::Commands::Write::Model do
+describe Conchula::Commands::Write::Model do
   it "adds lines with ctrl+j and submits with enter" do
     model = write_model
-    Drive.press(model, "a", "ctrl+j", "b", "enter").should eq Gum::TUI::QUIT
+    Drive.press(model, "a", "ctrl+j", "b", "enter").should eq Conchula::TUI::QUIT
     model.submitted?.should be_true
     value(model).should eq "a\nb"
   end
 
   it "leaves without submitting on esc and ctrl+c" do
-    {"esc" => Gum::TUI::QUIT, "ctrl+c" => Gum::TUI::INTERRUPT}.each do |name, cmd|
+    {"esc" => Conchula::TUI::QUIT, "ctrl+c" => Conchula::TUI::INTERRUPT}.each do |name, cmd|
       model = write_model(value: "x")
       Drive.press(model, name).should eq cmd
       model.submitted?.should be_false
@@ -34,7 +34,7 @@ describe Gum::Commands::Write::Model do
 
   it "takes text and enter typed ahead" do
     model = write_model
-    Drive.type_ahead(model, "a\nb\rrest").should eq Gum::TUI::QUIT
+    Drive.type_ahead(model, "a\nb\rrest").should eq Conchula::TUI::QUIT
     value(model).should eq "a\nb"
   end
 
@@ -57,24 +57,24 @@ describe Gum::Commands::Write::Model do
 
   it "takes the text back from the editor" do
     model = write_model(value: "old")
-    model.update(Gum::Commands::Write::Model::EditedMsg.new("new\ntext"))
+    model.update(Conchula::Commands::Write::Model::EditedMsg.new("new\ntext"))
     value(model).should eq "new\ntext"
   end
 
   it "keeps the text given to the editor from other users" do
     model = write_model(value: "secret")
     cmd = Drive.press(model, "ctrl+e").not_nil!
-    msg = cmd.call.as(Gum::TUI::ExecMsg)
+    msg = cmd.call.as(Conchula::TUI::ExecMsg)
     path = msg.argv.last.sub(/:\d+$/, "")
     (File.info(path).permissions.value & 0o777).should eq 0o600
     File.read(path).should eq "secret"
-    msg.callback.call(true).as(Gum::Commands::Write::Model::EditedMsg)
+    msg.callback.call(true).as(Conchula::Commands::Write::Model::EditedMsg)
     File.exists?(path).should be_false
   end
 
   it "interrupts when the editor fails" do
     model = write_model(value: "old")
-    model.update(Gum::Commands::Write::Model::EditedMsg.new(nil)).should eq Gum::TUI::INTERRUPT
+    model.update(Conchula::Commands::Write::Model::EditedMsg.new(nil)).should eq Conchula::TUI::INTERRUPT
     model.submitted?.should be_false
   end
 end
