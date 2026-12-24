@@ -67,12 +67,14 @@ has its own, along with its output and its running command.
 |---|---|
 | `h` `j` `k` `l` | goes to the shell that way |
 | `o` | goes to the next shell |
-| `H` `J` `K` `L` | moves the divider |
+| `H` `J` `K` `L` | moves the edge between two shells |
 | `z` | zooms the shell, or shows all again |
 | `x` | closes the shell, unless a command runs |
 
 After `ctrl+space` the bottom line lists the keys that apply and the frame of the shell they act on lights up, until you
 press one. esc or a click cancels.
+
+Dragging the edge where two shells meet resizes them too; the pointer shows a resize arrow over it.
 
 `j`, `k`, `J` and `K` act on the prompt and output of a shell first, and go to the next shell from its edge. `exit`, ctrl+d
 and `/quit` close one shell; the last one ends the program.

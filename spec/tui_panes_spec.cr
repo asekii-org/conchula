@@ -640,4 +640,30 @@ describe "Conchula::TUI::Panes dividers" do
     settle(panes, panes.update(key("l")))
     a.keys.should contain "l"
   end
+
+  it "drags touching panes by either of their facing edges, without a divider line" do
+    [Conchula::TUI::Axis::Row, Conchula::TUI::Axis::Column].each do |axis|
+      a, b = Fake.new("a"), Fake.new("b")
+      split = Conchula::TUI::Split.new(axis, [Conchula::TUI.pane("a", a).as(Conchula::TUI::Node), Conchula::TUI.pane("b", b).as(Conchula::TUI::Node)])
+      split.touching = true
+      panes = Conchula::TUI::Panes.new(split)
+      settle(panes, panes.update(Conchula::TUI::ResizeMsg.new(40, 20)))
+      Conchula::Ansi.strip(panes.view).should_not match(/[│─]/)
+
+      row = axis.row?
+      at = ->(cell : Int32) { row ? {cell, 5} : {5, cell} }
+      start = -> { row ? panes["b"].rect.x : panes["b"].rect.y }
+      edge = start.call
+      (row ? panes["a"].rect.right : panes["a"].rect.bottom).should eq edge
+      [edge - 1, edge].each { |cell| panes.pointer_shape(*at.call(cell)).css.should eq(row ? "ew-resize" : "ns-resize") }
+      [edge - 2, edge + 1].each { |cell| panes.pointer_shape(*at.call(cell)).css.should_not match(/resize/) }
+
+      drag(panes, at.call(edge - 1), at.call(edge + 2))
+      start.call.should eq edge + 3
+      drag(panes, at.call(edge + 3), at.call(edge))
+      start.call.should eq edge
+      a.mice.should be_empty
+      b.mice.should be_empty
+    end
+  end
 end

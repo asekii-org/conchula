@@ -194,6 +194,9 @@ module Conchula::TUI
     property padding : {Int32, Int32, Int32, Int32}
     # Whether the user may move the dividers between the children.
     property? resizable = true
+    # Whether the facing edges of the children take the place of a divider line, for children that draw frames
+    # of their own. Dragging either edge moves both.
+    property? touching = false
 
     def initialize(@axis : Axis, children : Array(Node), size : Size = Size.fill, *, @frame : Border = Border::NONE,
                    @gap : Int32? = nil, @padding : {Int32, Int32, Int32, Int32} = {0, 0, 0, 0})
@@ -206,7 +209,19 @@ module Conchula::TUI
 
     # :nodoc:
     def separator : Int32
-      @gap || 1
+      @gap || (@touching ? 0 : 1)
+    end
+
+    # :nodoc:
+    # Whether a line is drawn between each two children.
+    def ruled? : Bool
+      @gap.nil? && !@touching
+    end
+
+    # :nodoc:
+    # The cells that hold the divider at *start*, where the child before it ends.
+    def grip(start : Int32) : Range(Int32, Int32)
+      @touching && separator == 0 ? (start - 1...start + 1) : (start...start + separator)
     end
 
     # :nodoc:
@@ -394,6 +409,8 @@ module Conchula::TUI
     getter width = 0
     getter height = 0
     property divider_style : Style = Style.new.foreground("240")
+    # Whether the splits `#add` makes are `Split#touching?`.
+    property? touching = false
     property tab_style : Style = Style.new.foreground("245")
     property active_tab_style : Style = Style.new.foreground("212").bold
 
@@ -480,6 +497,7 @@ module Conchula::TUI
         target.adopt(node)
       else
         split = Split.new(axis, [] of Node, target.size)
+        split.touching = @touching
         replace(target, split)
         target.size = Size.fill
         split.adopt(target)
@@ -686,19 +704,19 @@ module Conchula::TUI
       if drag = @drag
         return resize_shape(drag.split)
       end
+      root = @root
+      if root && !@zoomed && !@capture && (divider = divider_at(root, x, y))
+        return resize_shape(divider[0])
+      end
       if leaf = @capture || @visible.find(&.rect.contains?(x, y))
         return leaf.model.pointer_shape(x - leaf.rect.x, y - leaf.rect.y)
       end
-      root = @root
       return Tesserula::PointerShape::Default if root.nil? || @zoomed
-      if divider = divider_at(root, x, y)
-        return resize_shape(divider[0])
-      end
       titled(root, x, y) ? Tesserula::PointerShape::Pointer : Tesserula::PointerShape::Default
     end
 
     private def resize_shape(split : Split) : Tesserula::PointerShape
-      split.axis.row? ? Tesserula::PointerShape::ColResize : Tesserula::PointerShape::NsResize
+      split.axis.row? ? Tesserula::PointerShape::EwResize : Tesserula::PointerShape::NsResize
     end
 
     # Gives *leaf* the size *size* and lays the panes out again.
@@ -830,10 +848,10 @@ module Conchula::TUI
       if drag = @drag
         return drag(drag, msg)
       end
+      return nil if msg.press? && msg.button.left? && grab(msg)
       leaf = @visible.find(&.rect.contains?(msg.x, msg.y))
       unless leaf
         return nil if msg.release? || msg.motion? || msg.wheel?
-        return nil if msg.button.left? && grab(msg)
         return title_click(msg)
       end
       if msg.motion?
@@ -963,16 +981,16 @@ module Conchula::TUI
         row = node.axis.row?
         at = row ? x : y
         node.children.each_with_index do |child, i|
+          start = row ? child.rect.right : child.rect.bottom
+          if i < node.children.size - 1 && node.grip(start).includes?(at) && node.inside.contains?(x, y)
+            return nil unless node.resizable?
+            before = child.folded? ? open_before(node, i) : child
+            after = open_after(node, i)
+            return before && after ? {node, before, after} : nil
+          end
           if child.rect.contains?(x, y)
             return child.folded? ? nil : divider_at(child, x, y)
           end
-          next if i == node.children.size - 1
-          start = row ? child.rect.right : child.rect.bottom
-          next unless start <= at < start + node.separator && node.inside.contains?(x, y)
-          return nil unless node.resizable?
-          before = child.folded? ? open_before(node, i) : child
-          after = open_after(node, i)
-          return before && after ? {node, before, after} : nil
         end
         nil
       end
@@ -1260,7 +1278,7 @@ module Conchula::TUI
       body = Array.new(top, blank)
       node.children.each_with_index do |c, i|
         if i > 0
-          rules << body.size unless node.gap
+          rules << body.size if node.ruled?
           node.separator.times { body << blank }
         end
         draw(c).each { |l| body << "#{before}#{l}#{after}" }
@@ -1276,12 +1294,11 @@ module Conchula::TUI
     private def row_body(node : Split, bar : String, joints : Array(Int32)) : Array(String)
       inside = node.inside
       top, right, _, left = node.padding
-      gap = node.gap
-      between = gap ? " " * gap : bar
+      between = node.ruled? ? bar : " " * node.separator
       x = left
       node.children.each_with_index do |c, i|
         if i > 0
-          joints << x unless gap
+          joints << x if node.ruled?
           x += node.separator
         end
         x += c.rect.width

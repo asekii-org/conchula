@@ -248,6 +248,11 @@ module Conchula::Commands::Shell
       end
     end
 
+    # Whether the shell draws a frame around itself.
+    def framed? : Bool
+      @box.framed?
+    end
+
     # Draws the frame in *style*, or in its own with nil.
     def highlight=(style : Style?) : Nil
       @highlight = style
