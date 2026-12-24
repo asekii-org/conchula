@@ -87,7 +87,8 @@ Press `ctrl+space`, then:
 | `x` | close |
 
 Clicking focuses a pane, the wheel scrolls it and a drag selects and copies. Hold alt to drag in a pane whose program
-uses the mouse. ctrl+c aborts the conchula command in the focused pane, or interrupts the script when there is none; in a
+uses the mouse. Prompts in a pane take clicks without `--mouse`, and the click that focuses the pane counts: clicking an
+option there answers right away. ctrl+c aborts the conchula command in the focused pane, or interrupts the script when there is none; in a
 terminal pane it goes to the program there.
 
 ## Terminal panes

@@ -376,7 +376,6 @@ module Conchula::Commands
     class Guest
       getter model : TUI::Model
       getter context : Context
-      getter? mouse : Bool
       # Whether the guest reads keys and takes the focus.
       getter? input : Bool
       # The pane the client asked for, nil for the focused one.
@@ -386,7 +385,7 @@ module Conchula::Commands
       getter error : String? = nil
       @over = false
 
-      def initialize(@model : TUI::Model, @context : Context, @pane : String?, *, @mouse : Bool, @input : Bool)
+      def initialize(@model : TUI::Model, @context : Context, @pane : String?, *, @input : Bool)
       end
 
       # Ends the guest with *outcome*; later calls change nothing.
@@ -542,7 +541,6 @@ module Conchula::Commands
           if (overlay = @overlay) && (msg.is_a?(TUI::KeyMsg) || msg.is_a?(TUI::MouseMsg) || msg.is_a?(TUI::PasteMsg))
             overlay[0].update(msg)
           elsif guest = @guest
-            return nil if msg.is_a?(TUI::MouseMsg) && !guest.mouse?
             wrap(guest, guest.update(msg))
           else
             @base.try(&.update(msg))
@@ -669,7 +667,7 @@ module Conchula::Commands
       # Runs *program*'s model in a pane of the session until it quits.
       def run(program : TUI::Program) : Nil
         raise Aborted.new if @gone
-        guest = Guest.new(program.model, @context, @pane, mouse: program.mouse?, input: program.input?)
+        guest = Guest.new(program.model, @context, @pane, input: program.input?)
         @guest = guest
         @inbox.send(StartMsg.new(guest))
         outcome = if (span = program.timeout) > Time::Span.zero
