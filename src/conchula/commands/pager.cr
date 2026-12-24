@@ -118,12 +118,6 @@ module Conchula::Commands
       CANCEL   = Widgets::Binding.new(%w(ctrl+c ctrl+d esc), "esc", "cancel")
       COMPLETE = Widgets::Binding.new(%w(tab), "tab", "complete")
       ABORT    = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "abort")
-      CLOSE    = Widgets::Binding.new(%w(f1 q esc), "f1", "close")
-      # The keys that scroll the help pane.
-      HELP_DOWN = Widgets::Binding.new(%w(j down ctrl+e), "j", "down")
-      HELP_UP   = Widgets::Binding.new(%w(k up ctrl+y), "k", "up")
-      HELP_PAGE = Widgets::Binding.new(%w(pgdown ctrl+d ctrl+f space), "pgdn", "page down")
-      HELP_BACK = Widgets::Binding.new(%w(pgup ctrl+u ctrl+b), "pgup", "page up")
 
       # The keys the footer lists.
       FOOTER = [
@@ -148,9 +142,7 @@ module Conchula::Commands
       @pending_count = 0
       @count = 0
       @message : String? = nil
-      @show_help = false
-      # The first row of the help pane in view.
-      @help_top = 0
+      @help_pane = HelpPane.new
       @term_width = 0
       @term_height = 0
       @buffers = 0
@@ -305,7 +297,7 @@ module Conchula::Commands
         when TUI::KeyMsg
           handle_key(msg)
         when TUI::MouseMsg
-          handle_mouse(msg) unless @show_help || @prompt
+          handle_mouse(msg) unless @help_pane.open? || @prompt
           nil
         else
           @input.update(msg)
@@ -320,7 +312,9 @@ module Conchula::Commands
       def view : String
         @viewport.content = visible_rows.join('\n')
         base = @viewport.render + "\n" + footer
-        @show_help ? Pager.overlay(base, help_pane, @term_width, @term_height) : base
+        return base unless @help_pane.open?
+        # The commands go below the keys, full width, so their long usages leave the key columns packed.
+        @help_pane.view(base, help_sections, [{"Commands (:)", @commands.help_rows}], @term_width, @term_height)
       end
 
       private def footer : String
@@ -338,46 +332,12 @@ module Conchula::Commands
         @help.short_view(@footer_keys) + hint
       end
 
-      # Returns the pane listing every key in as many columns as fit the screen, from row `@help_top`, with the
-      # wrap, view and code states.
-      private def help_pane : String
-        key_style = Style.new.foreground("212")
-        text_style = Style.new.foreground("250")
-        title_style = Style.new.bold
+      # Returns the keys the help pane lists, with the wrap, view and code states.
+      private def help_sections : Array(HelpPane::Section)
         own = SECTIONS.map do |(title, entries)|
           {title, entries.reject(&.label.empty?).map { |e| {e.label, help_text(e)} }}
         end
-        section = ->(title : String, pairs : Array({String, String})) do
-          width = pairs.max_of? { |(label, _)| Ansi.width(label) } || 0
-          [title_style.render(title)] + pairs.map do |(label, help)|
-            key_style.render(label.ljust(width)) + "  " + text_style.render(help)
-          end
-        end
-        sections = (own + @extra_help).map { |(title, pairs)| section.call(title, pairs) }
-        frame = Style.new.border(Border::ROUNDED).border_foreground("212").padding(0, 2)
-        widest = sections.max_of { |rows| rows.max_of { |r| Ansi.width(r) } }
-        fit = (@term_width - frame.horizontal_frame_size + 3) // (widest + 3)
-        count = fit.clamp(1, sections.size)
-        total = sections.sum(&.size) + sections.size - 1
-        columns = [[] of String]
-        sections.each do |rows|
-          column = columns.last
-          if !column.empty? && columns.size < count && column.size + rows.size > total // count
-            columns << rows.dup
-          else
-            column << "" unless column.empty?
-            column.concat(rows)
-          end
-        end
-        # The commands go below the keys, full width, so their long usages leave the key columns packed.
-        lines = Pager.side_by_side(columns).split('\n') + [""] + section.call("Commands (:)", @commands.help_rows)
-        room = Math.max(@term_height - 1 - frame.vertical_frame_size, 1)
-        @help_top = @help_top.clamp(0, Math.max(lines.size - room, 0))
-        shown = lines[@help_top, room]
-        shown[-1] = Style.new.faint.render("↓ j/k scroll") if @help_top + room < lines.size
-        # Every line padded to the widest of all, so the frame keeps its size while it scrolls.
-        full = lines.max_of { |l| Ansi.width(l) }
-        frame.render(shown.join('\n') { |l| l + " " * Math.max(full - Ansi.width(l), 0) })
+        own + @extra_help
       end
 
       private def help_text(entry : Entry) : String
@@ -390,15 +350,9 @@ module Conchula::Commands
       end
 
       private def handle_key(msg : TUI::KeyMsg) : TUI::Cmd?
-        if @show_help
-          case msg
-          when ABORT     then return TUI::INTERRUPT
-          when CLOSE     then @show_help = false
-          when HELP_DOWN then @help_top += 1
-          when HELP_UP   then @help_top -= 1
-          when HELP_PAGE then @help_top += page // 2
-          when HELP_BACK then @help_top -= page // 2
-          end
+        if @help_pane.open?
+          return TUI::INTERRUPT if ABORT === msg
+          @help_pane.update(msg, @term_height)
           return nil
         end
         return handle_prompt(msg) if @prompt
@@ -458,11 +412,9 @@ module Conchula::Commands
         case cmd
         when .quit?  then return TUI::QUIT
         when .abort? then return TUI::INTERRUPT
-        when .help?
-          @show_help = true
-          @help_top = 0
-        when .wrap? then relayout { @soft_wrap = !@soft_wrap }
-        when .raw?  then relayout { @rendered = !@rendered }
+        when .help?  then @help_pane.open
+        when .wrap?  then relayout { @soft_wrap = !@soft_wrap }
+        when .raw?   then relayout { @rendered = !@rendered }
         when .code_mode?
           relayout { @code_mode = @code_mode.succ }
           @message = "code blocks: #{@code_mode.to_s.downcase}"

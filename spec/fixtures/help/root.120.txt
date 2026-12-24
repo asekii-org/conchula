@@ -9,6 +9,7 @@ Flags:
 Commands:
   choose           Choose an option from a list of choices
   confirm          Ask a user to confirm an action
+  edit             Edit a file
   file             Pick a file from a folder
   filter           Filter items from a list
   format           Format a string using a template
