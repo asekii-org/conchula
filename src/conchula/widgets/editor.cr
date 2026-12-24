@@ -296,8 +296,8 @@ module Conchula::Widgets
       elsif inserting?
         if effect = @keymap[key.to_s, insert: true]?
           apply(effect, 0)
-        elsif !key.ctrl? && !key.alt? && (text = key.text.presence)
-          run(Calamus::Actions::Type.new(text))
+        elsif !key.ctrl? && !key.alt? && !key.text.empty?
+          run(Calamus::Actions::Type.new(key.text))
         end
       elsif digit = count_digit(key)
         @count = Math.min(@count.to_i64 * 10 + digit, 1_000_000).to_i

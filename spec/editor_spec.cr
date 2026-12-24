@@ -68,6 +68,13 @@ describe Conchula::Widgets::Editor do
       e.inserting?.should be_false
     end
 
+    it "types spaces" do
+      e = editor("abc")
+      Drive.press(e, "i")
+      Drive.type_ahead(e, "x y ")
+      e.value.should eq "x y abc\n"
+    end
+
     it "undoes an insertion in one step" do
       e = editor("abc")
       Drive.press(e, "i", "X", "enter", "Y", "backspace", "Z", "esc", "u")
