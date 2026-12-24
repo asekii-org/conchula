@@ -371,7 +371,7 @@ module Gum::Commands::Shell
 
     # A command that does nothing, which tells `#update` the key is handled.
     private def true_cmd : TUI::Cmd
-      ->{ nil.as(TUI::Msg?) }
+      -> { nil.as(TUI::Msg?) }
     end
 
     private def pane_quit(leaf : TUI::Leaf, interrupted : Bool) : TUI::Cmd?
@@ -554,14 +554,14 @@ module Gum::Commands::Shell
       folds = Fold.values.map(&.to_s.downcase)
       table << Pager::CommandSpec.new("fold", "[#{folds.join('|')}] [n|all]",
         "fold commands so, or the next way", ->(args : Array(String)) : TUI::Cmd? {
-          indices = targets(args)
-          mode = args.first?.try { |a| Fold.parse?(a) }
-          raise Pager::CommandError.new("unknown fold: #{args.first}") if mode.nil? && args.first?.try(&.[0]?.try(&.letter?)) && args.first != "all"
-          fold = mode || next_fold(@blocks[indices.first].fold)
-          raise Pager::CommandError.new("commands have no box with --block-height 0") if fold.box? && @block_height <= 0
-          fold_blocks(indices, fold, indices.size == 1 ? indices.first : (block_at(@output.content_line) || indices.last))
-          nil
-        }, choices: folds)
+        indices = targets(args)
+        mode = args.first?.try { |a| Fold.parse?(a) }
+        raise Pager::CommandError.new("unknown fold: #{args.first}") if mode.nil? && args.first?.try(&.[0]?.try(&.letter?)) && args.first != "all"
+        fold = mode || next_fold(@blocks[indices.first].fold)
+        raise Pager::CommandError.new("commands have no box with --block-height 0") if fold.box? && @block_height <= 0
+        fold_blocks(indices, fold, indices.size == 1 ? indices.first : (block_at(@output.content_line) || indices.last))
+        nil
+      }, choices: folds)
       table << Pager::CommandSpec.new("clear", "", "drop every command but a running one", ->(_args : Array(String)) : TUI::Cmd? {
         clear
         nil
@@ -630,16 +630,16 @@ module Gum::Commands::Shell
 
     private def update_hint : Nil
       hint = if @command_mode
-                       "tab complete • enter run • esc back   #{@output.commands.hint(area.value)}"
-                     elsif search = @search
-                       "history holding \"#{search[0]}\" • ctrl+r older • esc back to it"
-                     elsif (term = @panes.focused.try(&.model.as?(Widgets::Terminal)))
-                       "keys go to #{term.title} • ctrl+space j prompt • ctrl+space k back"
-                     elsif block = running
-                       "input goes to #{block.command.lines.first? || ""} • ctrl+c interrupt • ctrl+d end input"
-                     else
-                       "enter run • alt+enter newline • / commands • esc output • ctrl+d exit"
-                     end
+               "tab complete • enter run • esc back   #{@output.commands.hint(area.value)}"
+             elsif search = @search
+               "history holding \"#{search[0]}\" • ctrl+r older • esc back to it"
+             elsif (term = @panes.focused.try(&.model.as?(Widgets::Terminal)))
+               "keys go to #{term.title} • ctrl+space j prompt • ctrl+space k back"
+             elsif block = running
+               "input goes to #{block.command.lines.first? || ""} • ctrl+c interrupt • ctrl+d end input"
+             else
+               "enter run • alt+enter newline • / commands • esc output • ctrl+d exit"
+             end
       @prompt.hint = hint
       return unless @box.framed?
       @box.caption = @status_style.render(hint)
@@ -704,7 +704,7 @@ module Gum::Commands::Shell
 
     private def read(job : Job) : TUI::Cmd
       id = job.id
-      ->{
+      -> {
         text = job.read
         (text ? OutputMsg.new(id, text) : DoneMsg.new(id, job.process.wait)).as(TUI::Msg?)
       }

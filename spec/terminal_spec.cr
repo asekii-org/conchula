@@ -31,13 +31,13 @@ describe Gum::Widgets::Terminal do
 
   it "keeps underline shapes and colors, overlines and links" do
     {
-      "\\033[4mx"                                  => "\e[0;4mx\e[0m",
-      "\\033[4:2mx"                                => "\e[0;4:2mx\e[0m",
-      "\\033[4:3;58:2::255:0:9mx"                  => "\e[0;4:3;58;2;255;0;9mx\e[0m",
-      "\\033[4;58:5:3mx"                           => "\e[0;4;58;5;3mx\e[0m",
-      "\\033[53mx"                                 => "\e[0;53mx\e[0m",
-      "\\033]8;;http://a.b\\007x\\033]8;;\\007"      => "\e]8;;http://a.b\ax\e]8;;\a",
-      "\\033]8;id=k;http://a.b\\007x\\033]8;;\\007"  => "\e]8;id=k;http://a.b\ax\e]8;;\a",
+      "\\033[4mx"                                   => "\e[0;4mx\e[0m",
+      "\\033[4:2mx"                                 => "\e[0;4:2mx\e[0m",
+      "\\033[4:3;58:2::255:0:9mx"                   => "\e[0;4:3;58;2;255;0;9mx\e[0m",
+      "\\033[4;58:5:3mx"                            => "\e[0;4;58;5;3mx\e[0m",
+      "\\033[53mx"                                  => "\e[0;53mx\e[0m",
+      "\\033]8;;http://a.b\\007x\\033]8;;\\007"     => "\e]8;;http://a.b\ax\e]8;;\a",
+      "\\033]8;id=k;http://a.b\\007x\\033]8;;\\007" => "\e]8;id=k;http://a.b\ax\e]8;;\a",
     }.each do |output, drawn|
       term = Terminal.new(["printf", output], 4, 1)
       term.focused = false

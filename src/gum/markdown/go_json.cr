@@ -25,12 +25,12 @@ module Gum::Markdown
     # Returns Go's name for the kind of *value* in an `UnmarshalTypeError`.
     def self.kind(value : Value) : String
       case value
-      in Nil         then "null"
-      in Bool        then "bool"
-      in String      then "string"
-      in Number      then "number"
-      in Array       then "array"
-      in Object      then "object"
+      in Nil    then "null"
+      in Bool   then "bool"
+      in String then "string"
+      in Number then "number"
+      in Array  then "array"
+      in Object then "object"
       end
     end
 
@@ -104,14 +104,14 @@ module Gum::Markdown
         when '['.ord
           @stack << Parse::ArrayValue
           go(->begin_value_or_empty(UInt8))
-        when '"'.ord then go(->in_string(UInt8))
-        when '-'.ord then go(->neg(UInt8))
-        when '0'.ord then go(->zero(UInt8))
+        when '"'.ord          then go(->in_string(UInt8))
+        when '-'.ord          then go(->neg(UInt8))
+        when '0'.ord          then go(->zero(UInt8))
         when '1'.ord..'9'.ord then go(->digits(UInt8))
-        when 't'.ord then go(literal("true", 1))
-        when 'f'.ord then go(literal("false", 1))
-        when 'n'.ord then go(literal("null", 1))
-        else              fail(c, "looking for beginning of value")
+        when 't'.ord          then go(literal("true", 1))
+        when 'f'.ord          then go(literal("false", 1))
+        when 'n'.ord          then go(literal("null", 1))
+        else                       fail(c, "looking for beginning of value")
         end
       end
 
@@ -236,9 +236,9 @@ module Gum::Markdown
 
       private def zero(c : UInt8) : Nil
         case c
-        when '.'.ord           then go(->dot(UInt8))
-        when 'e'.ord, 'E'.ord  then go(->exponent(UInt8))
-        else                        end_value(c)
+        when '.'.ord          then go(->dot(UInt8))
+        when 'e'.ord, 'E'.ord then go(->exponent(UInt8))
+        else                       end_value(c)
         end
       end
 

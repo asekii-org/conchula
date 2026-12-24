@@ -1,6 +1,5 @@
 require "./spec_helper"
 
-
 describe "Gum::TUI::Renderer.rows" do
   it "counts one row a line while the width holds or grows" do
     Gum::TUI::Renderer.rows(["abcdef", "ab"], 6, 6).should eq 2

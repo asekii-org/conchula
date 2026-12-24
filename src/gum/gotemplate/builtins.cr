@@ -178,14 +178,14 @@ module Gum::GoTemplate
 
   # Go's predefined template functions; `and`, `or` and `call` are evaluated by the executor.
   BUILTINS = {
-    "and"      => fn([ANY], ANY) { |a| a.last },
-    "or"       => fn([ANY], ANY) { |a| a.last },
-    "call"     => fn([ANY], ANY) { |a| a.first },
-    "html"     => fn(Array(Param).new, ANY) { |a| Builtins.html(Builtins.eval_args(a)).as(Value) },
-    "index"    => fn([ANY], ANY) { |a| Builtins.index(a[0], a[1..]) },
-    "slice"    => fn([ANY], ANY) { |a| Builtins.slice(a[0], a[1..]) },
-    "js"       => fn(Array(Param).new, ANY) { |a| Builtins.js(Builtins.eval_args(a)).as(Value) },
-    "len"      => fn([ANY]) do |a|
+    "and"   => fn([ANY], ANY) { |a| a.last },
+    "or"    => fn([ANY], ANY) { |a| a.last },
+    "call"  => fn([ANY], ANY) { |a| a.first },
+    "html"  => fn(Array(Param).new, ANY) { |a| Builtins.html(Builtins.eval_args(a)).as(Value) },
+    "index" => fn([ANY], ANY) { |a| Builtins.index(a[0], a[1..]) },
+    "slice" => fn([ANY], ANY) { |a| Builtins.slice(a[0], a[1..]) },
+    "js"    => fn(Array(Param).new, ANY) { |a| Builtins.js(Builtins.eval_args(a)).as(Value) },
+    "len"   => fn([ANY]) do |a|
       v = a[0]
       raise CallError.new("reflect: call of reflect.Value.Type on zero Value") if v.nil?
       raise CallError.new("len of type #{GoFmt.type_name(v)}") unless v.is_a?(String)

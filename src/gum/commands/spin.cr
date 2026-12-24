@@ -122,7 +122,7 @@ module Gum::Commands
 
       def init : TUI::Cmd?
         result, command, capture = @result, @command, @out_tty
-        start = ->{
+        start = -> {
           begin
             Spin.execute(command, result, capture)
           rescue ex : File::NotFoundError | IO::Error | Error

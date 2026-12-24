@@ -114,11 +114,11 @@ module Gum::Commands
     # keys and the mouse.
     class Model < TUI::Model
       @focused = true
-      CONFIRM = Widgets::Binding.new(%w(enter), "enter", "confirm")
-      CANCEL  = Widgets::Binding.new(%w(ctrl+c ctrl+d esc), "esc", "cancel")
+      CONFIRM  = Widgets::Binding.new(%w(enter), "enter", "confirm")
+      CANCEL   = Widgets::Binding.new(%w(ctrl+c ctrl+d esc), "esc", "cancel")
       COMPLETE = Widgets::Binding.new(%w(tab), "tab", "complete")
-      ABORT   = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "abort")
-      CLOSE   = Widgets::Binding.new(%w(f1 q esc), "f1", "close")
+      ABORT    = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "abort")
+      CLOSE    = Widgets::Binding.new(%w(f1 q esc), "f1", "close")
       # The keys that scroll the help pane.
       HELP_DOWN = Widgets::Binding.new(%w(j down ctrl+e), "j", "down")
       HELP_UP   = Widgets::Binding.new(%w(k up ctrl+y), "k", "up")

@@ -5,33 +5,33 @@ module Gum::Widgets
     DEFAULT_MAX_WIDTH =   500
     MAX_LINES         = 10000
 
-    CHARACTER_FORWARD     = Binding.new(%w(right ctrl+f))
-    CHARACTER_BACKWARD    = Binding.new(%w(left ctrl+b))
-    WORD_FORWARD          = Binding.new(%w(alt+right alt+f))
-    WORD_BACKWARD         = Binding.new(%w(alt+left alt+b))
-    LINE_NEXT             = Binding.new(%w(down ctrl+n))
-    LINE_PREVIOUS         = Binding.new(%w(up ctrl+p))
-    DELETE_WORD_BACKWARD  = Binding.new(%w(alt+backspace ctrl+w))
-    DELETE_WORD_FORWARD   = Binding.new(%w(alt+delete alt+d))
-    DELETE_AFTER_CURSOR   = Binding.new(%w(ctrl+k))
-    DELETE_BEFORE_CURSOR  = Binding.new(%w(ctrl+u))
-    DELETE_CHAR_BACKWARD  = Binding.new(%w(backspace ctrl+h))
-    DELETE_CHAR_FORWARD   = Binding.new(%w(delete ctrl+d))
-    LINE_START            = Binding.new(%w(home ctrl+a))
-    LINE_END              = Binding.new(%w(end ctrl+e))
-    PAGE_UP               = Binding.new(%w(pgup))
-    PAGE_DOWN             = Binding.new(%w(pgdown))
-    PASTE                 = Binding.new(%w(ctrl+v))
-    INPUT_BEGIN           = Binding.new(%w(alt+< ctrl+home))
-    INPUT_END             = Binding.new(%w(alt+> ctrl+end))
-    CAPITALIZE_WORD       = Binding.new(%w(alt+c))
-    LOWERCASE_WORD        = Binding.new(%w(alt+l))
-    UPPERCASE_WORD        = Binding.new(%w(alt+u))
-    TRANSPOSE_BACKWARD    = Binding.new(%w(ctrl+t))
-    COPY                  = Binding.new(%w(alt+w))
-    CUT                   = Binding.new(%w(ctrl+x))
-    UNDO                  = Binding.new(%w(ctrl+z ctrl+_))
-    REDO                  = Binding.new(%w(ctrl+y alt+z))
+    CHARACTER_FORWARD    = Binding.new(%w(right ctrl+f))
+    CHARACTER_BACKWARD   = Binding.new(%w(left ctrl+b))
+    WORD_FORWARD         = Binding.new(%w(alt+right alt+f))
+    WORD_BACKWARD        = Binding.new(%w(alt+left alt+b))
+    LINE_NEXT            = Binding.new(%w(down ctrl+n))
+    LINE_PREVIOUS        = Binding.new(%w(up ctrl+p))
+    DELETE_WORD_BACKWARD = Binding.new(%w(alt+backspace ctrl+w))
+    DELETE_WORD_FORWARD  = Binding.new(%w(alt+delete alt+d))
+    DELETE_AFTER_CURSOR  = Binding.new(%w(ctrl+k))
+    DELETE_BEFORE_CURSOR = Binding.new(%w(ctrl+u))
+    DELETE_CHAR_BACKWARD = Binding.new(%w(backspace ctrl+h))
+    DELETE_CHAR_FORWARD  = Binding.new(%w(delete ctrl+d))
+    LINE_START           = Binding.new(%w(home ctrl+a))
+    LINE_END             = Binding.new(%w(end ctrl+e))
+    PAGE_UP              = Binding.new(%w(pgup))
+    PAGE_DOWN            = Binding.new(%w(pgdown))
+    PASTE                = Binding.new(%w(ctrl+v))
+    INPUT_BEGIN          = Binding.new(%w(alt+< ctrl+home))
+    INPUT_END            = Binding.new(%w(alt+> ctrl+end))
+    CAPITALIZE_WORD      = Binding.new(%w(alt+c))
+    LOWERCASE_WORD       = Binding.new(%w(alt+l))
+    UPPERCASE_WORD       = Binding.new(%w(alt+u))
+    TRANSPOSE_BACKWARD   = Binding.new(%w(ctrl+t))
+    COPY                 = Binding.new(%w(alt+w))
+    CUT                  = Binding.new(%w(ctrl+x))
+    UNDO                 = Binding.new(%w(ctrl+z ctrl+_))
+    REDO                 = Binding.new(%w(ctrl+y alt+z))
 
     # Cursor moves, which keys with shift make into selections.
     enum Move
@@ -444,7 +444,7 @@ module Gum::Widgets
       when CHARACTER_FORWARD  then character_right
       when LINE_NEXT          then cursor_line_relative(1)
       when WORD_FORWARD       then word_right { }
-      when PASTE              then return ->{ Clipboard.read.try { |t| TextInput::ClipboardMsg.new(t).as(TUI::Msg?) } }
+      when PASTE              then return -> { Clipboard.read.try { |t| TextInput::ClipboardMsg.new(t).as(TUI::Msg?) } }
       when CHARACTER_BACKWARD then character_left(false)
       when LINE_PREVIOUS      then cursor_line_relative(-1)
       when WORD_BACKWARD      then word_left
@@ -492,7 +492,7 @@ module Gum::Widgets
     # Returns the command that puts the selected text on the clipboard.
     private def copy : TUI::Cmd?
       text = selected || return nil
-      ->{ Clipboard.copy(text); nil.as(TUI::Msg?) }
+      -> { Clipboard.copy(text); nil.as(TUI::Msg?) }
     end
 
     # A press places the cursor and starts a selection, a second selects the word there and a third the line; a

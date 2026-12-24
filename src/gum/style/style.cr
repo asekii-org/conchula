@@ -383,7 +383,7 @@ module Gum
     private def convert_tabs(str : String) : String
       case tw = tab_width
       when -1 then str
-      when 0  then str.delete('\t')
+      when  0 then str.delete('\t')
       else         str.gsub('\t', " " * tw)
       end
     end

@@ -132,7 +132,7 @@ describe Gum::TUI::Panes do
 
   it "sends a command's answer to the pane that asked" do
     panes, a, b, _ = layout
-    b.reply = ->{ Answer.new.as(Gum::TUI::Msg?) }
+    b.reply = -> { Answer.new.as(Gum::TUI::Msg?) }
     panes.update(prefix)
     panes.update(key("l"))
     cmd = panes.update(key("y"))
@@ -202,7 +202,7 @@ describe Gum::TUI::Panes do
 
   it "addresses the answer to a handed-over terminal" do
     panes, a, _, _ = layout
-    a.reply = ->{ Gum::TUI::ExecMsg.new(["true"]) { |_| Answer.new.as(Gum::TUI::Msg?) }.as(Gum::TUI::Msg?) }
+    a.reply = -> { Gum::TUI::ExecMsg.new(["true"]) { |_| Answer.new.as(Gum::TUI::Msg?) }.as(Gum::TUI::Msg?) }
     cmd = panes.update(key("e"))
     a.reply = nil
     exec = cmd.not_nil!.call.as(Gum::TUI::ExecMsg)

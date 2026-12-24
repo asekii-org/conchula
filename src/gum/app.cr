@@ -289,7 +289,6 @@ module Gum
     app.command("version-check", "Semver check current gum version") { |v| Commands::VersionCheck.run(v) }
       .arg("constraint", :string, "Semantic version constraint")
 
-
     app
   end
 end

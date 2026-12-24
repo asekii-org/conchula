@@ -322,7 +322,7 @@ module Gum::Widgets
       pty = @pty
       buffer = @buffer
       process = @process
-      ->{
+      -> {
         n = pty.read(buffer)
         (n > 0 ? OutputMsg.new(id, buffer[0, n].dup) : ExitMsg.new(id, process.wait)).as(TUI::Msg?)
       }
@@ -390,7 +390,7 @@ module Gum::Widgets
           return nil
         end
         text = selected || return nil
-        return ->{ Widgets::Clipboard.copy(text); nil.as(TUI::Msg?) }
+        return -> { Widgets::Clipboard.copy(text); nil.as(TUI::Msg?) }
       end
       if msg.motion?
         return nil unless @selecting

@@ -335,7 +335,7 @@ module Gum::GoTemplate
         end
         token = next_token
         case token.type
-        when .space?                     then next
+        when .space?                      then next
         when .right_delim?, .right_paren? then backup
         when .pipe?
         else unexpected(token, "operand")
@@ -370,11 +370,11 @@ module Gum::GoTemplate
       when .identifier?
         errorf("function #{GoFmt.quote(token.val)} not defined") unless @functions.includes?(token.val)
         IdentifierNode.new(token.pos, token.val)
-      when .dot?      then DotNode.new(token.pos)
+      when .dot?         then DotNode.new(token.pos)
       when ItemType::Nil then NilNode.new(token.pos)
-      when .variable? then use_var(token.pos, token.val)
-      when .field?    then FieldNode.new(token.pos, token.val)
-      when .bool?     then BoolNode.new(token.pos, token.val == "true")
+      when .variable?    then use_var(token.pos, token.val)
+      when .field?       then FieldNode.new(token.pos, token.val)
+      when .bool?        then BoolNode.new(token.pos, token.val == "true")
       when .char_constant?, .complex?, .number?
         number(token)
       when .left_paren?

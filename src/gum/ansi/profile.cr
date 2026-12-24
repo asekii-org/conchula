@@ -77,7 +77,7 @@ module Gum::Ansi
     # Returns *text* with its colors reduced to this profile; `NoTTY` and lower strip every escape sequence.
     def convert(text : String) : String
       case self
-      when .true_color? then text
+      when .true_color?        then text
       when .no_tty?, .unknown? then Ansi.strip(text)
       else
         return text unless text.includes?('\e')
@@ -130,10 +130,10 @@ module Gum::Ansi
           if self >= ANSI
             fg = p < 40 || 90 <= p <= 97
             n = case p
-                when 30..37  then p - 30
-                when 40..47  then p - 40
-                when 90..97  then p - 90 + 8
-                else              p - 100 + 8
+                when 30..37 then p - 30
+                when 40..47 then p - 40
+                when 90..97 then p - 90 + 8
+                else             p - 100 + 8
                 end
             c = convert(Color.basic(n)).not_nil!
             parts << (fg ? c.fg_sgr : c.bg_sgr)
@@ -158,7 +158,6 @@ module Gum::Ansi
       end
       io << SGR.new(parts)
     end
-
   end
 
   # SGR parameters split on `;` and `:`, each remembering whether a `:` sub-parameter follows.

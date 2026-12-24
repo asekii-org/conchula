@@ -133,7 +133,7 @@ module Gum::Commands
       private def open_editor : TUI::Cmd
         content = @area.value
         line = @area.line + 1
-        ->{
+        -> {
           path = File.tempname("gum.", ".md")
           File.write(path, content)
           TUI::ExecMsg.new(Write.editor_command(path, line)) do |ok|
