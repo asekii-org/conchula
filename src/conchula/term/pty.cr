@@ -1,3 +1,4 @@
+require "c/termios"
 require "xpty"
 
 module Conchula::Term
@@ -59,6 +60,15 @@ module Conchula::Term
     # Stops this process's own use of the programs' side, so reads end once the programs are gone.
     def release : Nil
       @pty.close_slave
+    end
+
+    # Returns whether the program reads keys itself or hides what is typed, as editors, pagers and password prompts
+    # do, instead of leaving lines to the terminal.
+    def raw? : Bool
+      return false if @pty.closed?
+      mode = uninitialized LibC::Termios
+      return false unless LibC.tcgetattr(@pty.fd, pointerof(mode)) == 0
+      mode.c_lflag & LibC::ICANON == 0 || mode.c_lflag & LibC::ECHO == 0
     end
 
     # Sends *signal* to the job in the terminal's foreground, as a terminal does for ctrl+c; returns false when
@@ -125,6 +135,13 @@ module Conchula::Term
       keep = Pty.incomplete(bytes)
       @carry = bytes[bytes.size - keep, keep].dup
       String.new(bytes[0, bytes.size - keep]).scrub
+    end
+
+    # Returns the bytes `#read_text` holds back for its next call, and forgets them.
+    def take_carry : Bytes
+      carry = @carry
+      @carry = Bytes.empty
+      carry
     end
 
     # Returns how many bytes at the end of *bytes* start a UTF-8 character that has not ended.

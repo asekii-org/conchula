@@ -103,6 +103,24 @@ module Conchula
       w
     end
 
+    # Returns *line* with each tab as the spaces up to the next multiple of *size* columns.
+    def self.expand_tabs(line : String, size : Int32 = 8) : String
+      return line unless line.includes?('\t')
+      col = 0
+      String.build(line.bytesize + size) do |io|
+        each_token(line) do |kind, offset, bytes, width|
+          if bytes == 1 && line.byte_at(offset) == 0x09
+            pad = size - col % size
+            pad.times { io << ' ' }
+            col += pad
+          else
+            io.write(line.to_slice[offset, bytes])
+            col += width if kind.text?
+          end
+        end
+      end
+    end
+
     # Returns the widest line of *s*.
     def self.max_line_width(s : String) : Int32
       s.split('\n').max_of { |line| width(line) }

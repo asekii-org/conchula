@@ -93,8 +93,19 @@ module Conchula::Widgets
     # added to the command's environment.
     #
     # Raises `Conchula::Error` when *argv*'s program cannot be started.
-    def initialize(@argv : Array(String), cols : Int32 = 80, rows : Int32 = 24, *, history : Int32 = 10_000,
-                   env : Hash(String, String)? = nil)
+    def self.new(argv : Array(String), cols : Int32 = 80, rows : Int32 = 24, *, history : Int32 = 10_000,
+                 env : Hash(String, String)? = nil) : self
+      pty = Term::Pty.new(cols, rows)
+      new(argv, pty, pty.spawn(argv, env), cols, rows, history: history, reads: true)
+    end
+
+    # Takes over *process*, started as *argv* and running on *pty*, on a terminal of *cols* by *rows* cells that
+    # shows *seed*, the output so far.
+    #
+    # Unless *reads* is set, the first `OutputMsg` for `#id` must come from whoever read *pty* until now; the
+    # terminal reads from then on.
+    def initialize(@argv : Array(String), @pty : Term::Pty, @process : Process, cols : Int32, rows : Int32, *,
+                   seed : Bytes = Bytes.empty, history : Int32 = 10_000, @reads : Bool = false)
       @id = @@ids += 1
       cols = Math.max(cols, 1)
       rows = Math.max(rows, 1)
@@ -102,8 +113,10 @@ module Conchula::Widgets
       # Glyphs a program registers would need a view that draws them.
       @emulator = Tesserula::VT::Emulator.new(@term, Tesserula::VT::Emulator::Options.new(glyphs: false))
       @emulator.focused = @focused
-      @pty = Term::Pty.new(cols, rows)
-      @process = @pty.spawn(@argv, env)
+      @pty.resize(cols, rows)
+      return if seed.empty?
+      @emulator.feed(seed)
+      answer
     end
 
     # Returns the window title the program set, else the `#label` or the command.
@@ -135,7 +148,7 @@ module Conchula::Widgets
     end
 
     def init : TUI::Cmd?
-      read
+      read if @reads
     end
 
     def update(msg : TUI::Msg) : TUI::Cmd?

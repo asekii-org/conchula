@@ -14,7 +14,7 @@ conchula shell --shell bash --fold none --history -
 | enter | run, or start a new line while the command is unfinished |
 | shift+enter, alt+enter, ctrl+j | new line |
 | alt+shift+w | wrap lines |
-| tab | complete |
+| tab | complete commands, files and variables |
 | up, down | history |
 | ctrl+r | search history |
 | ctrl+z, ctrl+y | undo, redo |
@@ -30,14 +30,26 @@ conchula shell --shell bash --fold none --history -
 | `d` | drop the block |
 | `i`, `a`, esc | back to the prompt |
 
-Start a line with `!` to run a program that needs the whole terminal, such as an editor or `top`:
+sh, bash, zsh and fish read their startup files once, when the prompt opens, so your aliases and functions work. The
+directory, variables, aliases and functions a line sets are there for the next one:
 
 ```
-!vim notes.md
+cd src && ls
+export EDITOR=vim
+```
+
+Other shells keep only what `cd`, `export` and `unset` change on a line of their own.
+
+Programs that need the whole terminal, such as `vim`, `top` or the pager of `git log`, open full screen by themselves and
+return to the prompt when they end. Start a line with `!` to open one full screen from the start:
+
+```
+!ssh host
 ```
 
 Lines starting with `/` are commands of the prompt: `/fold`, `/clear`, `/drop`, `/rerun`, `/recall`, `/history`, `/wrap`,
-`/help`, `/quit`. Type `//` for a line that starts with a slash.
+`/help`, `/quit`. The path of a program, such as `/usr/bin/env`, runs as typed; type `//` for any other line that starts
+with a slash. `clear` empties the output, and `exit` on its own leaves.
 
 History is kept in `$XDG_STATE_HOME/conchula/shell_history` (`~/.local/state` by default). `--history FILE` moves it and
 `--history -` turns it off. It holds commands as typed, so avoid typing secrets in them.

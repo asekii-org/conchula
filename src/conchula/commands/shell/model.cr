@@ -31,6 +31,7 @@ module Conchula::Commands::Shell
     FoldLast
     Search
     Wrap
+    Complete
   end
 
   # The output pane above the prompt.
@@ -59,6 +60,7 @@ module Conchula::Commands::Shell
       "pgdown" => PromptAction::PageDown, "shift+pgdown" => PromptAction::PageDown,
       "alt+up" => PromptAction::BlockUp, "alt+down" => PromptAction::BlockDown, "esc" => PromptAction::Output,
       "ctrl+o" => PromptAction::FoldLast, "ctrl+r" => PromptAction::Search, "alt+shift+w" => PromptAction::Wrap,
+      "tab" => PromptAction::Complete,
     }
 
     FOOTER = [
@@ -101,15 +103,20 @@ module Conchula::Commands::Shell
     @command_history = [] of String
     # The block of each terminal a `!` command runs on, by the terminal's id.
     @terminals = {} of Int32 => Int32
-    # The working directory and environment of the commands.
-    @dir : String = Conchula.context.dir || Dir.current
-    @vars : Hash(String, String) = Conchula.context.vars.try(&.dup) || ENV.to_h
+    # Runs the lines and keeps the state they leave: directory, environment, words.
+    @interpreter : Interpreter
+    # The commands that moved to a terminal pane: its leaf, its terminal and the pseudo-terminal, by the job's id.
+    @handoffs = {} of Int32 => {TUI::Leaf, Int32, Term::Pty}
+    # The ways to complete the prompt's text that the last tab found, or nil after any other key.
+    @offers : Array(String)? = nil
 
     def initialize(*, @shell : String, prompt : String, prompt_style : Style, @placeholder : String,
                    @command_style : Style, @status_style : Style, @history_path : String?, scrollback : Int32,
                    match_style : Style, match_highlight_style : Style, @max_lines : Int32 = 10,
                    @block_height : Int32 = 15, @fold : FoldPolicy = FoldPolicy::Auto,
                    border : Border = Border::NONE, border_style : Style = Style.new)
+      @interpreter = Interpreter.new(@shell, Conchula.context.dir || Dir.current,
+        Conchula.context.vars.try(&.dup) || ENV.to_h)
       @limit = Math.max(scrollback, 1)
       @prompt_text = prompt
       @output = Pager::Model.new(Widgets::Viewport.new(0), "", Pager.renderer(""),
@@ -147,7 +154,13 @@ module Conchula::Commands::Shell
     end
 
     def init : TUI::Cmd?
+      @interpreter.load
       @panes.init
+    end
+
+    # Ends what the shell keeps between commands.
+    def close : Nil
+      @interpreter.close
     end
 
     def update(msg : TUI::Msg) : TUI::Cmd?
@@ -160,18 +173,20 @@ module Conchula::Commands::Shell
     private def handle(msg : TUI::Msg) : TUI::Cmd?
       case msg
       when OutputMsg
+        output(msg)
+      when DoneMsg
+        done(msg)
+      when TickMsg
         job = @job
         return nil unless job && job.id == msg.job
-        running.try(&.output.<<(msg.text))
-        refresh
-        read(job)
-      when DoneMsg
-        finish(msg) if @job.try(&.id) == msg.job
-        nil
-      when TickMsg
-        return nil unless @job.try(&.id) == msg.job
+        return promote(job) if job.interactive?
         refresh
         tick(msg.job)
+      when ProbeMsg
+        job = @job
+        return nil unless job && job.id == msg.job
+        job.probing = false
+        settle_output(job)
       when TUI::ResizeMsg
         cmd = @panes.update(msg)
         resize_job
@@ -211,7 +226,15 @@ module Conchula::Commands::Shell
       rescue ArgumentError
         [] of String
       end
-      if (name = args.first?) && BUILTINS.includes?(name) && plain?(line)
+      case line
+      when "exit", "logout"
+        return quit
+      when "clear"
+        clear
+        return true_cmd
+      end
+      # A shell that hands its state on runs these itself.
+      if !@interpreter.dialect.stateful? && (name = args.first?) && BUILTINS.includes?(name) && plain?(line)
         return builtin(line, name, args[1..])
       end
       start(line)
@@ -221,6 +244,7 @@ module Conchula::Commands::Shell
     private def key(msg : TUI::KeyMsg) : TUI::Cmd?
       return nil if @panes.pending? || @panes.focused.try(&.name) != "prompt"
       name = msg.key.to_s
+      @offers = nil
       if (search = @search) && name != "ctrl+r"
         @search = nil
         if name == "esc"
@@ -251,7 +275,7 @@ module Conchula::Commands::Shell
           return TUI.batch(true_cmd, fit_prompt)
         end
         # An empty last line runs what reads as unfinished all the same.
-        if Shell.incomplete?(text) && !text.ends_with?('\n')
+        if unfinished?(text) && !text.ends_with?('\n')
           return TUI.batch(area.update(TUI::KeyMsg.new(TUI::Key.new("j", ctrl: true))), fit_prompt, true_cmd)
         end
         area.value = ""
@@ -301,7 +325,22 @@ module Conchula::Commands::Shell
       in .wrap?
         area.soft_wrap = !area.soft_wrap?
         TUI.batch(true_cmd, fit_prompt)
+      in .complete?
+        complete(area.text_before) unless job
+        TUI.batch(true_cmd, fit_prompt)
       end
+    end
+
+    # Completes the word at the end of *text*, what the prompt's cursor follows.
+    private def complete(text : String) : Nil
+      found = Completion.of(text, area.char_after, dir: @interpreter.dir, vars: @interpreter.vars,
+        words: @interpreter.words, grammar: @interpreter.dialect.grammar)
+      area.insert(found.insert) unless found.insert.empty?
+      @offers = found.candidates if found.candidates.size > 1 || (found.insert.empty? && found.candidates.empty?)
+    end
+
+    private def unfinished?(text : String) : Bool
+      Shell.incomplete?(text, @interpreter.dialect.grammar)
     end
 
     # Runs a key of the output pane; what it starts waits in `@later`.
@@ -382,6 +421,8 @@ module Conchula::Commands::Shell
           settle(block)
         end
         term.close
+        @interpreter.finish(id)
+        @handoffs.reject! { |_, handoff| handoff[1] == term.id }
         cmd = @panes.close(leaf)
         refresh
         return TUI.batch(cmd, @panes.focus(@panes["prompt"]), tail, fit_prompt)
@@ -392,20 +433,13 @@ module Conchula::Commands::Shell
       @panes.focus(@panes["prompt"])
     end
 
-    # Returns the context commands run in: the shell's directory and environment, which `cd`, `export` and
-    # `unset` change, with the streams of the context the shell started in.
-    private def context : Context
-      outer = Conchula.context
-      Context.new(outer.stdin, outer.stdout, outer.stderr, @vars, @dir)
-    end
-
     # Returns whether a command runs, at the prompt or on a terminal.
     private def busy? : Bool
       !@job.nil? || !@terminals.empty?
     end
 
     private def busy_message : String
-      @job ? "a command is still running: ctrl+c interrupts it" : "a ! command is still open: ctrl+space k goes to it"
+      @job ? "a command is still running: ctrl+c interrupts it" : "a program is still open: ctrl+space k goes to it"
     end
 
     # Quits, unless a command still runs.
@@ -419,13 +453,23 @@ module Conchula::Commands::Shell
     private def terminal(block : Block, command : String) : TUI::Cmd?
       rect = @panes["output"].rect
       term = begin
-        Conchula.with_context(context) { Widgets::Terminal.new([@shell, "-c", command], rect.width, rect.height) }
+        argv = @interpreter.argv(block.id, command)
+        notice(block)
+        Conchula.with_context(@interpreter.context(Conchula.context)) do
+          Widgets::Terminal.new(argv, rect.width, rect.height)
+        end
       rescue e : Error
+        @interpreter.finish(block.id)
         block.finish(true, e.message)
         settle(block)
         refresh
         return tail
       end
+      cover(block, term, command)
+    end
+
+    # Shows *term*, which runs *command* for *block*, over the output.
+    private def cover(block : Block, term : Widgets::Terminal, command : String) : TUI::Cmd?
       term.label = command
       @terminals[term.id] = block.id
       TUI.batch(@panes.cover(TUI.pane("term #{block.id}", term), @panes["output"]), tail)
@@ -510,7 +554,12 @@ module Conchula::Commands::Shell
         area.value = "/"
         true_cmd
       when "tab"
-        area.replace(@output.commands.complete(area.value))
+        name = area.value.split(limit: 2).first? || ""
+        if @output.commands.specs.any?(&.name.starts_with?(name))
+          area.replace(@output.commands.complete(area.value))
+        else
+          complete("/#{area.text_before}")
+        end
         true_cmd
       when "up", "down"
         browse(@command_history, name == "up" ? -1 : 1)
@@ -523,7 +572,13 @@ module Conchula::Commands::Shell
       @output.message = nil
       @output.commands.run(line)
     rescue e : Pager::CommandError
-      @output.message = e.message
+      name = line.split(limit: 2).first? || ""
+      message = e.message
+      if @output.commands[name].nil? && !name.empty?
+        return submit("/#{line}") if File.exists?("/#{name}")
+        message = "#{message} (// starts a command with a path)" if name.includes?('/')
+      end
+      @output.message = message
       nil
     end
 
@@ -631,45 +686,58 @@ module Conchula::Commands::Shell
     end
 
     private def update_hint : Nil
-      hint = if @command_mode
-               "tab complete • enter run • esc back   #{@output.commands.hint(area.value)}"
+      hint = if offers = @offers
+               offers.empty? ? "no matches" : offers.join("  ")
+             elsif @command_mode
+               "tab complete • enter run • esc back   #{command_hint(area.value)}"
              elsif search = @search
                "history holding \"#{search[0]}\" • ctrl+r older • esc back to it"
              elsif (term = @panes.focused.try(&.model.as?(Widgets::Terminal)))
                "keys go to #{term.title} • ctrl+space j prompt • ctrl+space k back"
              elsif block = running
                "input goes to #{block.command.lines.first? || ""} • ctrl+c interrupt • ctrl+d end input"
+             elsif area.value.includes?('\n') && unfinished?(area.value)
+               "unfinished: enter on an empty line runs it • ctrl+c drops it"
              else
-               "enter run • alt+enter newline • / commands • esc output • ctrl+d exit"
+               "enter run • tab complete • / commands • esc output • ctrl+d exit"
              end
       @prompt.hint = hint
       return unless @box.framed?
       @box.caption = @status_style.render(hint)
-      @box.heading = Shell.place(@dir)
+      @box.heading = Shell.place(@interpreter.dir)
+    end
+
+    # A path typed as a line starts with the `/` that opened the commands.
+    private def command_hint(text : String) : String
+      name = text.split(limit: 2).first? || ""
+      return @output.commands.hint(text) if @output.commands.specs.any?(&.name.starts_with?(name))
+      File.exists?("/#{name}") ? "runs /#{name}" : @output.commands.hint(text)
     end
 
     private def builtin(line : String, name : String, args : Array(String)) : TUI::Cmd?
       block = add_block(line)
       failure = nil
+      vars = @interpreter.vars
+      dir = @interpreter.dir
       case name
       when "cd"
-        target = args.first? || @vars["HOME"]? || Path.home.to_s
-        target = @vars["OLDPWD"]? || @dir if target == "-"
-        target = Path[target].expand(base: @dir, home: true).normalize.to_s
+        target = args.first? || vars["HOME"]? || Path.home.to_s
+        target = vars["OLDPWD"]? || dir if target == "-"
+        target = Path[target].expand(base: dir, home: true).normalize.to_s
         if Dir.exists?(target)
-          @vars["OLDPWD"] = @dir
-          @dir = target
-          @vars["PWD"] = target
+          vars["OLDPWD"] = dir
+          @interpreter.dir = target
+          vars["PWD"] = target
         else
           failure = "cd: #{target}: #{File.exists?(target) ? "not a directory" : "no such directory"}"
         end
       when "export"
         args.each do |arg|
           key, eq, value = arg.partition('=')
-          @vars[key] = value unless eq.empty? || key.empty?
+          vars[key] = value unless eq.empty? || key.empty?
         end
       when "unset"
-        args.each { |k| @vars.delete(k) }
+        args.each { |k| vars.delete(k) }
       end
       block.output.line(failure) if failure
       block.finish(!failure.nil?, failure ? "failed" : nil)
@@ -684,12 +752,21 @@ module Conchula::Commands::Shell
       !line.matches?(/[;&|<>`$()\n]/)
     end
 
+    private def notice(block : Block) : Nil
+      @interpreter.take_notice.try { |text| block.output.line(@status_style.render(text)) }
+    end
+
     private def start(line : String) : TUI::Cmd?
       rect = @panes["output"].rect
       block = add_block(line)
       job = begin
-        Conchula.with_context(context) { Job.new(block.id, [@shell, "-c", line], rect.width, Math.max(rect.height - 1, 1)) }
+        argv = @interpreter.argv(block.id, line)
+        notice(block)
+        Conchula.with_context(@interpreter.context(Conchula.context)) do
+          Job.new(block.id, argv, rect.width, Math.max(rect.height - 1, 1))
+        end
       rescue e : Error
+        @interpreter.finish(block.id)
         block.output.line(e.message || "cannot start")
         block.finish(true, "failed")
         settle(block)
@@ -715,9 +792,72 @@ module Conchula::Commands::Shell
       TUI.tick(1.second) { TickMsg.new(id).as(TUI::Msg?) }
     end
 
-    private def finish(msg : DoneMsg) : Nil
-      @job.try(&.close)
+    # Takes in output of the running command, or passes it to the terminal pane the command moved to.
+    private def output(msg : OutputMsg) : TUI::Cmd?
+      if handoff = @handoffs.delete(msg.job)
+        leaf, id, pty = handoff
+        bytes = IO::Memory.new
+        bytes << msg.text
+        bytes.write(pty.take_carry)
+        # The terminal reads on by itself from here.
+        return @panes.deliver(leaf, Widgets::Terminal::OutputMsg.new(id, bytes.to_slice))
+      end
+      job = @job
+      return nil unless job && job.id == msg.job
+      job.hold(msg.text)
+      TUI.batch(read(job), settle_output(job))
+    end
+
+    private def done(msg : DoneMsg) : TUI::Cmd?
+      if handoff = @handoffs.delete(msg.job)
+        return @panes.deliver(handoff[0], Widgets::Terminal::ExitMsg.new(handoff[1], msg.status))
+      end
+      finish(msg) if @job.try(&.id) == msg.job
+      nil
+    end
+
+    # Shows what *job* wrote, unless it reads keys itself: then it moves to a terminal pane once that lasts.
+    private def settle_output(job : Job) : TUI::Cmd?
+      return promote(job) if job.interactive?
+      if job.raw?
+        return nil if job.probing?
+        job.probing = true
+        id = job.id
+        return TUI.tick(100.milliseconds) { ProbeMsg.new(id).as(TUI::Msg?) }
+      end
+      flush(job)
+      refresh
+      nil
+    end
+
+    private def flush(job : Job) : Nil
+      held = job.take_held
+      running.try(&.output.<<(held)) unless held.empty?
+    end
+
+    # Moves *job* to a terminal pane over the output, for a program that draws the screen or reads keys itself.
+    private def promote(job : Job) : TUI::Cmd?
+      block = running || return nil
+      rect = @panes["output"].rect
+      seed = block.output.take_partial + job.take_held
+      term = Widgets::Terminal.new([@shell, "-c", block.command], job.pty, job.process, rect.width, rect.height,
+        seed: seed.to_slice)
       @job = nil
+      block.kind = :terminal
+      cmd = cover(block, term, block.command)
+      leaf = @panes["term #{block.id}"]
+      @handoffs[job.id] = {leaf, term.id, job.pty}
+      refresh
+      TUI.batch(cmd, fit_prompt)
+    end
+
+    private def finish(msg : DoneMsg) : Nil
+      if job = @job
+        flush(job)
+        job.close
+      end
+      @job = nil
+      @interpreter.finish(msg.job)
       note = Shell.note(msg.status)
       if block = running
         block.finish(!note.nil?, note)

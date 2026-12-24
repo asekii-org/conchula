@@ -3,11 +3,19 @@ require "./spec_helper"
 
 private alias Shell = Conchula::Commands::Shell
 
+private MODELS = [] of Shell::Model
+
+Spec.after_each do
+  MODELS.each(&.close)
+  MODELS.clear
+end
+
 private def shell_model(fold : Shell::FoldPolicy = Shell::FoldPolicy::Auto, history_path : String? = nil) : Shell::Model
   model = Shell::Model.new(shell: "/bin/sh", prompt: "> ", prompt_style: Conchula::Style.new, placeholder: "",
     command_style: Conchula::Style.new, status_style: Conchula::Style.new, history_path: history_path, scrollback: 100,
     match_style: Conchula::Style.new, match_highlight_style: Conchula::Style.new, block_height: 3, fold: fold)
   model.update(Conchula::TUI::ResizeMsg.new(60, 20))
+  MODELS << model
   model
 end
 
@@ -98,7 +106,7 @@ end
 describe "Conchula::Commands::Shell.incomplete?" do
   it "reads finished commands as complete" do
     ["echo done", "if true; then echo; fi", "for i in 1 2; do echo $i; done", "echo 'a b'", "a | b",
-     "echo # (", "f() { echo; }", "for i in 1 2\ndo echo $i\ndone", "while true; do :; done", "cat <<EOF\nx\nEOF", "echo \"fi\"", "echo if"].each do |text|
+     "echo # (", "f() { echo; }", "for i in 1 2\ndo echo $i\ndone", "while true; do :; done", "cat <<EOF\nx\nEOF", "echo \"fi\"", "echo if", "|", "| b"].each do |text|
       Shell.incomplete?(text).should be_false, text
     end
   end
@@ -113,6 +121,15 @@ describe "Conchula::Commands::Shell.incomplete?" do
   it "ends a heredoc at its line only" do
     Shell.incomplete?("cat <<-END\n\tEND").should be_false
     Shell.incomplete?("cat <<END\n\tEND").should be_true
+  end
+
+  it "reads fish by its own keywords" do
+    ["for i in 1 2; echo $i; end", "if true; echo; else if false; echo; end", "echo 'it\\'s'", "echo end"].each do |text|
+      Shell.incomplete?(text, Shell::Grammar::FISH).should be_false, text
+    end
+    ["for i in 1 2", "if true", "function f", "begin", "a |", "echo 'it\\'"].each do |text|
+      Shell.incomplete?(text, Shell::Grammar::FISH).should be_true, text
+    end
   end
 end
 
@@ -155,7 +172,7 @@ describe Shell::Model do
     Dir.current.should eq(here)
     content(model).should contain("/")
     model.blocks.last.failed?.should be_true
-    content(model).should contain("cd: /no/such/dir: no such directory")
+    content(model).join('\n').should match(/cd: .*\/no\/such\/dir/)
   end
 
   it "deletes a word with ctrl+w and wraps with alt+shift+w" do
@@ -546,5 +563,71 @@ describe "Conchula::Commands::Shell ! commands" do
     end
     Conchula::Ansi.strip(model.view).should contain "on a tty: yes"
     Conchula::Ansi.strip(model.view).should contain "✓"
+  end
+end
+
+describe "Conchula::Commands::Shell full-screen programs" do
+  # Runs *line*, feeding the model until the block passes or five seconds went by.
+  drive = ->(model : Shell::Model, line : String, keys : String?, ready : Proc(Bool)) do
+    model.area.value = line
+    channel = Channel(Conchula::TUI::Msg).new(64)
+    launch(channel, Drive.press(model, "enter"))
+    deadline = Time.instant + 5.seconds
+    until ready.call
+      select
+      when msg = channel.receive
+        launch(channel, model.update(msg))
+      when timeout(deadline - Time.instant)
+        fail "#{line} did not get there"
+      end
+    end
+    if keys
+      launch(channel, Drive.press(model, keys))
+      while model.blocks.last.running?
+        select
+        when msg = channel.receive
+          launch(channel, model.update(msg))
+        when timeout(deadline - Time.instant)
+          fail "#{line} did not end"
+        end
+      end
+    end
+  end
+
+  it "gives the screen to a program that reads single keys" do
+    model = shell_model(Shell::FoldPolicy::None)
+    line = "stty -icanon -echo; printf 'press: '; head -c 1 >/dev/null; stty sane; exit 4"
+    drive.call(model, line, "q", -> { model.job.nil? })
+    model.blocks.last.kind.terminal?.should be_true
+    model.blocks.last.note.should eq("exit 4")
+  end
+
+  it "gives the screen to a program that opens the alternate screen" do
+    model = shell_model(Shell::FoldPolicy::None)
+    drive.call(model, "printf '\\033[?1049hfull'; read x", "enter", -> { model.job.nil? })
+    model.blocks.last.kind.terminal?.should be_true
+  end
+
+  it "leaves a program that reads lines at the prompt" do
+    model = shell_model(Shell::FoldPolicy::None)
+    run_line(model, "sleep 0.3; echo done")
+    model.blocks.last.kind.terminal?.should be_false
+    content(model).should contain("done")
+  end
+end
+
+describe "Conchula::Commands::Shell::Model tab" do
+  it "completes the word before the cursor" do
+    model = shell_model
+    type(model, "cat shard.y")
+    Drive.press(model, "tab")
+    model.area.value.should eq("cat shard.yml ")
+  end
+
+  it "lists the candidates when several fit" do
+    model = shell_model
+    type(model, "cat shard.")
+    Drive.press(model, "tab")
+    Conchula::Ansi.strip(model.view).should contain("shard.yml")
   end
 end

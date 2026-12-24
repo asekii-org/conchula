@@ -233,6 +233,7 @@ module Conchula::TUI
         Signal::WINCH.trap { send_size(@tty) }
         Signal::INT.trap { @channel.send(InterruptMsg.new) }
         Signal::TERM.trap { @channel.send(InterruptMsg.new) }
+        Signal::HUP.trap { @channel.send(InterruptMsg.new) }
         spawn_reader(tty) if tty
         start_timeout
         send_size(tty)
@@ -245,6 +246,7 @@ module Conchula::TUI
         Signal::WINCH.reset
         Signal::INT.reset
         Signal::TERM.reset
+        Signal::HUP.reset
         report_mouse(false)
         renderer.stop(reason == :quit ? @model.view : "")
         @tty.try do |t|

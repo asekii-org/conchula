@@ -1,13 +1,18 @@
 module Conchula::Commands::Shell
-  # Words that open and close a compound command, and by how much.
-  KEYWORDS = {"if" => 1, "case" => 1, "for" => 1, "while" => 1, "until" => 1, "select" => 1, "{" => 1,
-              "fi" => -1, "esac" => -1, "done" => -1, "}" => -1}
-  # Words after which a command starts.
-  LEADERS = %w(if then else elif do while until ! { time)
+  # What `.incomplete?` must know of a shell's language: the words that open and close a compound command and by how
+  # much, the words after which a command starts, and how it quotes.
+  record Grammar, keywords : Hash(String, Int32), leaders : Array(String), heredocs : Bool, backticks : Bool,
+    raw_quotes : Bool do
+    POSIX = new({"if" => 1, "case" => 1, "for" => 1, "while" => 1, "until" => 1, "select" => 1, "{" => 1,
+                 "fi" => -1, "esac" => -1, "done" => -1, "}" => -1},
+      %w(if then else elif do while until ! { time), heredocs: true, backticks: true, raw_quotes: true)
+    FISH = new({"if" => 1, "while" => 1, "for" => 1, "function" => 1, "begin" => 1, "switch" => 1, "end" => -1},
+      %w(if else while begin and or not ! time), heredocs: false, backticks: false, raw_quotes: false)
+  end
 
   # Returns whether *text* reads as a shell command that goes on: a trailing `\`, `|`, `&&` or `||`, an open
-  # quote or parenthesis, an `if`, `case`, loop or `{` without its end, or a heredoc without its end line.
-  def self.incomplete?(text : String) : Bool
+  # quote or parenthesis, a compound command without its end, or a heredoc without its end line.
+  def self.incomplete?(text : String, grammar : Grammar = Grammar::POSIX) : Bool
     chars = text.chars
     quote : Char? = nil
     depth = 0
@@ -16,11 +21,17 @@ module Conchula::Commands::Shell
     word = String::Builder.new
     command = true
     trailing = false
+    seen = false
+    last = ""
     ends = ->(w : String) do
       unless w.empty?
-        balance += KEYWORDS[w]? || 0 if command
-        command = command && (LEADERS.includes?(w) || KEYWORDS[w]?.try(&.> 0) || false)
+        weight = grammar.keywords[w]? || 0
+        # `else if` goes on with the block that is open.
+        balance += weight if command && !(last == "else" && w == "if" && !grammar.heredocs)
+        command = command && (grammar.leaders.includes?(w) || weight > 0)
         trailing = false
+        seen = true
+        last = w
       end
       nil
     end
@@ -28,7 +39,7 @@ module Conchula::Commands::Shell
     while i < chars.size
       c = chars[i]
       if q = quote
-        if c == '\\' && q != '\''
+        if c == '\\' && !(q == '\'' && grammar.raw_quotes)
           i += 2
           next
         end
@@ -43,7 +54,7 @@ module Conchula::Commands::Shell
         i += 2
         next
       when '\'', '"', '`'
-        quote = c
+        quote = c if c != '`' || grammar.backticks
         word << c
       when '#'
         if word.empty?
@@ -59,6 +70,7 @@ module Conchula::Commands::Shell
       when '\n'
         ends.call(word.to_s)
         word = String::Builder.new
+        last = ""
         command = true unless trailing
         until heredocs.empty?
           term, dash = heredocs.shift
@@ -73,6 +85,7 @@ module Conchula::Commands::Shell
       when ';', '&', '|', '(', ')', '<'
         ends.call(word.to_s)
         word = String::Builder.new
+        last = ""
         case c
         when ';'
           command = true
@@ -80,7 +93,7 @@ module Conchula::Commands::Shell
         when '&', '|'
           double = chars[i + 1]? == c
           i += 1 if double
-          trailing = double || c == '|'
+          trailing = (double || c == '|') && seen
           command = true
         when '('
           depth += 1
@@ -89,7 +102,7 @@ module Conchula::Commands::Shell
           depth -= 1
           command = true
         when '<'
-          if chars[i + 1]? == '<' && chars[i + 2]? != '<'
+          if grammar.heredocs && chars[i + 1]? == '<' && chars[i + 2]? != '<'
             i += 2
             dash = chars[i]? == '-'
             i += 1 if dash
