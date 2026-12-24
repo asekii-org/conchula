@@ -1,13 +1,14 @@
 require "./spec_helper"
 
-private def input_model(*, value = "", prompt = "> ", placeholder = "", char_limit = 0, width = 0, auto_width = true) : Conchula::Commands::Input::Model
+private def input_model(*, value = "", prompt = "> ", placeholder = "", char_limit = 0, width = 0, auto_width = true,
+                        header = "", padding = Drive::NO_PADDING) : Conchula::Commands::Input::Model
   input = Conchula::Widgets::TextInput.new
   input.prompt = prompt
   input.placeholder = placeholder
   input.char_limit = char_limit
   input.width = width
   input.value = value
-  Conchula::Commands::Input::Model.new(input, header: "", header_style: Conchula::Style.new, padding: Drive::NO_PADDING,
+  Conchula::Commands::Input::Model.new(input, header: header, header_style: Conchula::Style.new, padding: padding,
     auto_width: auto_width, show_help: false).tap(&.init)
 end
 
@@ -90,5 +91,31 @@ describe Conchula::Commands::Input::Model do
     model = input_model(value: "a long value", prompt: "name> ")
     Drive.resize(model, 5)
     Drive.widest(model).should be <= "name> ".size + 2
+  end
+
+  it "places the cursor with a click, past the header and padding" do
+    model = input_model(value: "hello", header: "Your\nname", padding: {1, 0, 0, 2})
+    Drive.lines(model)[3].should eq "  > hello"
+    Drive.click(model, 5, 3)
+    model.@input.pos.should eq 1
+    Drive.press(model, "X")
+    value(model).should eq "hXello"
+  end
+
+  it "places the cursor on wide characters and past the text" do
+    model = input_model(value: "日本語")
+    {4 => 1, 6 => 2, 2 => 0, 30 => 3}.each do |x, pos|
+      Drive.click(model, x, 0)
+      model.@input.pos.should eq pos
+    end
+  end
+
+  it "ignores clicks off the field and the wheel" do
+    model = input_model(value: "hello", header: "Name")
+    Drive.click(model, 3, 0)
+    Drive.click(model, 3, 2)
+    Drive.wheel(model, 2, 3, 1)
+    model.@input.pos.should eq 5
+    model.submitted?.should be_false
   end
 end

@@ -147,6 +147,7 @@ module Conchula
       .flag("header", :string, "Header value", default: "", env: "CONCHULA_INPUT_HEADER")
       .styles("header.", "CONCHULA_INPUT_HEADER_", {"foreground" => "240"})
       .flag("timeout", :duration, "Timeout until input aborts", default: "0s", env: "CONCHULA_INPUT_TIMEOUT")
+      .flag("mouse", :bool, "Place the cursor with a click", default: "false", env: "CONCHULA_INPUT_MOUSE")
       .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: "CONCHULA_INPUT_STRIP_ANSI")
       .flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: "CONCHULA_INPUT_PADDING")
 
@@ -269,6 +270,7 @@ module Conchula
       .flag("show-help", :bool, "Show help key binds", default: "true", negatable: true, env: "CONCHULA_WRITE_SHOW_HELP")
       .flag("cursor.mode", :string, "Cursor mode", default: "blink", env: "CONCHULA_WRITE_CURSOR_MODE", choices: %w(blink hide static))
       .flag("timeout", :duration, "Timeout until choose returns selected element", default: "0s", env: "CONCHULA_WRITE_TIMEOUT")
+      .flag("mouse", :bool, "Place the cursor and select with the mouse and scroll with the wheel", default: "false", env: "CONCHULA_WRITE_MOUSE")
       .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: "CONCHULA_WRITE_STRIP_ANSI")
       .styles("base.", "CONCHULA_WRITE_BASE_")
       .styles("cursor-line-number.", "CONCHULA_WRITE_CURSOR_LINE_NUMBER_", {"foreground" => "7"})

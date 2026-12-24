@@ -53,13 +53,13 @@ module Conchula::Commands
         when TUI::ResizeMsg
           height = msg.height - @padding[0] - @padding[2]
           height -= help_view.count('\n') + 1 if @show_help
-          height -= header_height
+          height -= @header_style.rows(@header)
           # --height asks for at most that many rows; the window still bounds it.
           @picker.height = @asked > 0 ? Math.min(@asked, height) : height
           # Not passed on: the picker's own auto height knows nothing of the header, help and padding.
           return nil
         when TUI::MouseMsg
-          msg = msg.at(msg.x - @padding[3], msg.y - @padding[0] - header_height)
+          msg = msg.at(msg.x - @padding[3], msg.y - @padding[0] - @header_style.rows(@header))
         when TUI::KeyMsg
           case msg
           when ABORT
@@ -86,10 +86,6 @@ module Conchula::Commands
         parts << @picker.view
         parts << help_view if @show_help
         Style.new.padding(*@padding).render(Conchula.join_vertical(Pos::LEFT, parts))
-      end
-
-      private def header_height : Int32
-        @header.empty? ? 0 : @header_style.render(@header).count('\n') + 1
       end
 
       private def help_view : String

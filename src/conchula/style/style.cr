@@ -465,6 +465,11 @@ module Conchula
       str
     end
 
+    # Returns how many rows *text* takes once rendered, none when it is empty.
+    def rows(text : String) : Int32
+      text.empty? ? 0 : Style.lines(render(text))[0].size
+    end
+
     # Returns the lines of *s* (tabs expanded to 4 spaces) and the widest one's width.
     def self.lines(s : String) : {Array(String), Int32}
       lines = s.gsub('\t', "    ").gsub("\r\n", "\n").split('\n')

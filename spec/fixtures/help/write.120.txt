@@ -19,6 +19,8 @@ Flags:
       --[no-]show-help                      Show help key binds ($CONCHULA_WRITE_SHOW_HELP)
       --cursor.mode="blink"                 Cursor mode ($CONCHULA_WRITE_CURSOR_MODE)
       --timeout=0s                          Timeout until choose returns selected element ($CONCHULA_WRITE_TIMEOUT)
+      --mouse                               Place the cursor and select with the mouse and scroll with the wheel
+                                            ($CONCHULA_WRITE_MOUSE)
       --[no-]strip-ansi                     Strip ANSI sequences when reading from STDIN ($CONCHULA_WRITE_STRIP_ANSI)
 
 Style Flags

@@ -229,8 +229,7 @@ module Conchula::Commands
 
       # An option takes several rows when its text or style does.
       private def index_at(y : Int32) : Int32?
-        top = @padding[0]
-        top += Style.lines(@header_style.render(@header))[0].size unless @header.empty?
+        top = @padding[0] + @header_style.rows(@header)
         return nil if y < top
         start, stop = @paginator.slice_bounds(@items.size)
         (start...stop).find do |i|

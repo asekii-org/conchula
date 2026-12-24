@@ -168,7 +168,7 @@ module Conchula::Commands
                              else
                                @height
                              end
-          @viewport.height -= (@styles.header.render(@header)).count('\n') + 1 unless @header.empty?
+          @viewport.height -= @styles.header.rows(@header)
           @viewport.height -= (help_view).count('\n') + 1 if @show_help
           @viewport.height -= @padding[0] + @padding[2]
           @viewport.width = msg.width - @padding[1] - @padding[3]
@@ -312,7 +312,7 @@ module Conchula::Commands
 
       # The match drawn at row *y*, `INPUT_TARGET` for the input's row, or nil.
       private def target_at(y : Int32) : Int32?
-        header = @header.empty? ? 0 : Style.lines(@styles.header.render(@header))[0].size
+        header = @styles.header.rows(@header)
         input = @padding[0] + header
         top = input + 1
         if @reverse

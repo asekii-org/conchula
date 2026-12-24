@@ -168,6 +168,7 @@ _conchula_input() {
         "--header.foreground=[Foreground Color]:foreground color:" \
         "--header.background=[Background Color]:background color:" \
         "--timeout=[Timeout until input aborts]:timeout until input aborts:" \
+        "--mouse[Place the cursor with a click]" \
         "--strip-ansi[Strip ANSI sequences when reading from STDIN]" \
         "--padding=[Padding]:padding:"
 }
@@ -364,6 +365,7 @@ _conchula_write() {
         "--show-help[Show help key binds]" \
         "--cursor.mode=[Cursor mode]:cursor mode:(blink hide static)" \
         "--timeout=[Timeout until choose returns selected element]:timeout until choose returns selected element:" \
+        "--mouse[Place the cursor and select with the mouse and scroll with the wheel]" \
         "--strip-ansi[Strip ANSI sequences when reading from STDIN]" \
         "--base.foreground=[Foreground Color]:foreground color:" \
         "--base.background=[Background Color]:background color:" \
