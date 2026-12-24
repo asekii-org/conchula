@@ -213,23 +213,14 @@ module Conchula::Widgets
 
     private def insert(text : String) : Nil
       paste = sanitize(text)
-      avail = 0
       if @char_limit > 0
         avail = @char_limit - @value.size
         return if avail <= 0
         paste = paste[0, avail] if avail < paste.size
       end
-      tail = @value[@pos..]
-      head = @value[0, @pos]
-      paste.each do |c|
-        head << c
-        @pos += 1
-        if @char_limit > 0
-          avail -= 1
-          break if avail <= 0
-        end
-      end
-      self.value = (head + tail).join
+      text = (@value[0, @pos] + paste + @value[@pos..]).join
+      @pos += paste.size
+      self.value = text
     end
 
     private def handle_overflow : Nil

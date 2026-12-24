@@ -815,8 +815,7 @@ module Conchula::Commands
                      @script : Process? = nil, @owner : Int64 = 0, scrollback : Int32 = 10_000,
                      border : Style = Style.new.foreground("240"))
         @scrollback = Shell::Scrollback.new(Math.max(scrollback, 1))
-        @log = Pager::Model.new(Widgets::Viewport.new(0), "", Pager.renderer(""), rendered: false,
-          show_line_numbers: false, line_number_style: Style.new, soft_wrap: true,
+        @log = Pager::Model.new(Widgets::Viewport.new(0), "", Pager.renderer(""),
           match_style: Style.new.foreground("212").bold, match_highlight_style: Style.new.foreground("235").background("225"))
         @panes = TUI::Panes.new(layout)
         @panes.divider_style = border

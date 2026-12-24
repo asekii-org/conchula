@@ -21,22 +21,31 @@ module Conchula::Commands::Shell
 
   # A command and its output.
   class Block
+    # What made a block: a shell command, a `!` command in a terminal of its own, or one of the prompt's `/`
+    # commands.
+    enum Kind
+      Shell
+      Terminal
+      Slash
+    end
+
     getter id : Int32
     getter command : String
+    getter kind : Kind
     getter output : Scrollback
     property fold : Fold
     # Whether the user changed `#fold`, which the end of the command then leaves alone.
     property? folded_by_hand = false
-    # Whether the command is one of the prompt's `/` commands rather than a shell command.
-    property? slash = false
     getter started = Time.instant
     getter elapsed : Time::Span? = nil
     getter note : String? = nil
     getter? failed = false
 
-    def initialize(@id : Int32, @command : String, @fold : Fold, limit : Int32)
+    def initialize(@id : Int32, @command : String, @fold : Fold, limit : Int32, @kind : Kind = Kind::Shell)
       @output = Scrollback.new(limit)
     end
+
+    delegate slash?, terminal?, to: @kind
 
     def running? : Bool
       @elapsed.nil?

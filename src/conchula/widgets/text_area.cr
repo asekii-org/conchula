@@ -56,6 +56,15 @@ module Conchula::Widgets
       "ctrl+shift+home" => Move::InputBegin, "ctrl+shift+end" => Move::InputEnd,
     }
 
+    # The keys that move the cursor without selecting.
+    MOVES = [
+      {CHARACTER_BACKWARD, Move::CharLeft}, {CHARACTER_FORWARD, Move::CharRight},
+      {LINE_PREVIOUS, Move::LineUp}, {LINE_NEXT, Move::LineDown},
+      {LINE_START, Move::LineStart}, {LINE_END, Move::LineEnd},
+      {WORD_BACKWARD, Move::WordLeft}, {WORD_FORWARD, Move::WordRight},
+      {INPUT_BEGIN, Move::InputBegin}, {INPUT_END, Move::InputEnd},
+    ]
+
     WHEEL_ROWS = 3
 
     # Styles of the parts of the editor; the `computed_*` styles inherit `base`.
@@ -132,7 +141,8 @@ module Conchula::Widgets
     @y_offset = 0
     @vp_width = 0
     @vp_lines = [] of String
-    @wrap_cache = {} of {String, Int32} => Array(Array(Char))
+    # The rows of each line at the current width, by the line's identity.
+    @wrap_cache : Hash(Array(Char), Array(Array(Char))) = ({} of Array(Char) => Array(Array(Char))).compare_by_identity
 
     def initialize(@cursor : Cursor = Cursor.new)
       self.height = 6
@@ -215,7 +225,9 @@ module Conchula::Widgets
       input_width = Math.max(w, inner + outer + 1)
       input_width = Math.min(input_width, @max_width) if @max_width > 0
       @vp_width = input_width - outer
-      @width = input_width - outer - inner
+      width = input_width - outer - inner
+      @wrap_cache.clear if width != @width
+      @width = width
     end
 
     def height=(h : Int32) : Nil
@@ -436,23 +448,7 @@ module Conchula::Widgets
         return nil if at_content_limit?
         @col = @col.clamp(0, line.size)
         split_line(@row, @col)
-      when LINE_END           then self.cursor_column = line.size
-      when LINE_START         then self.cursor_column = 0
-      when CHARACTER_FORWARD  then character_right
-      when LINE_NEXT          then cursor_line_relative(1)
-      when WORD_FORWARD       then word_right { }
-      when PASTE              then return Clipboard.paste_cmd
-      when CHARACTER_BACKWARD then character_left(false)
-      when LINE_PREVIOUS      then cursor_line_relative(-1)
-      when WORD_BACKWARD      then word_left
-      when INPUT_BEGIN
-        @row = 0
-        self.cursor_column = 0
-        reposition_view
-      when INPUT_END
-        @row = @value.size - 1
-        self.cursor_column = @value[@row].size
-        reposition_view
+      when PASTE          then return Clipboard.paste_cmd
       when PAGE_UP        then page_up
       when PAGE_DOWN      then page_down
       when LOWERCASE_WORD then word_right { |_, i| change_char(i, &.downcase) }
@@ -461,7 +457,11 @@ module Conchula::Widgets
         word_right { |n, i| change_char(i, &.titlecase) if n == 0 }
       when TRANSPOSE_BACKWARD then transpose_left
       else
-        insert(msg.key.text)
+        if found = MOVES.find { |(binding, _)| binding === msg }
+          move(found[1])
+        else
+          insert(msg.key.text)
+        end
       end
       nil
     end
@@ -955,9 +955,9 @@ module Conchula::Widgets
 
     private def wrapped(line : Array(Char)) : Array(Array(Char))
       return [line] unless @soft_wrap
-      key = {line.join, @width}
-      @wrap_cache[key] ||= begin
-        @wrap_cache.clear if @wrap_cache.size > 1000
+      @wrap_cache[line] ||= begin
+        # Lines edited away stay behind; twice the text leaves room for them.
+        @wrap_cache.clear if @wrap_cache.size > Math.max(1000, @value.size * 2)
         TextArea.wrap(line, @width)
       end
     end

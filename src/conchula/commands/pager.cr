@@ -19,9 +19,9 @@ module Conchula::Commands
       if content.empty?
         text = Stdin.read || raise Error.new("unable to read stdin")
         raise Error.new("provide some content to display") if text.empty?
-        content = text.gsub(/.\x08/, "")
+        content = drop_overstrikes(text)
       elsif text = file(content)
-        content = text.gsub(/.\x08/, "")
+        content = drop_overstrikes(text)
       end
       style = v.style
       viewport = Widgets::Viewport.new(style.height || 0, style.width || 0)
@@ -32,6 +32,11 @@ module Conchula::Commands
         match_highlight_style: v.style("match-highlight."),
         code_mode: CodeMode.parse(v.string("code-blocks")))
       TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: true, mouse: true, drag: true).run
+    end
+
+    # Drops the characters a backspace takes back, which is how man pages mark bold and underlined text.
+    private def self.drop_overstrikes(text : String) : String
+      text.includes?('\b') ? text.gsub(/.\x08/, "") : text
     end
 
     # Returns the text of the file *path* names, gunzipped when it ends in `.gz`, or nil when *path* names no
@@ -151,9 +156,10 @@ module Conchula::Commands
       # *render* returns *source* rendered as a document for a width and code fit; the pager starts *rendered* or
       # raw.
       def initialize(@viewport : Widgets::Viewport, @source : String,
-                     @render : Proc(Int32, Markdown::CodeFit, Markdown::Layout), *, @rendered : Bool,
-                     @show_line_numbers : Bool, @line_number_style : Style, @soft_wrap : Bool, @match_style : Style,
-                     @match_highlight_style : Style, @code_mode : CodeMode = CodeMode::Wrap)
+                     @render : Proc(Int32, Markdown::CodeFit, Markdown::Layout), *, @match_style : Style,
+                     @match_highlight_style : Style, @rendered : Bool = false, @show_line_numbers : Bool = false,
+                     @line_number_style : Style = Style.new, @soft_wrap : Bool = true,
+                     @code_mode : CodeMode = CodeMode::Wrap)
         @view = @editor.open_view(@editor.buffers.create("pager0", "", read_only: true, undo_enabled: false))
         add_commands
       end
@@ -638,39 +644,32 @@ module Conchula::Commands
               # Only as far as the cursor needs, clear of the `…` at the right edge.
               shift = c + width > code.room - 1 ? c + width - code.room + 1 : 0
             else
-              shift = @shifts[block]
-              shift = c if c < shift
-              shift = c + width - code.room if c + width > shift + code.room
+              shift = into_view(@shifts[block], c, width, code.room)
             end
             @shifts[block] = shift.clamp(0, @blocks[block].max_x + 1)
           end
           if @code_mode.box?
             first = @blocks[block].lines.first.row
-            index = line - first
-            top = @tops[block]
-            top = index if index < top
-            top = index - box_height + 1 if index >= top + box_height
-            @tops[block] = top
+            @tops[block] = into_view(@tops[block], line - first, 1, box_height)
           end
         end
         if (fold = @line_fold[line]? || -1) >= 0
           first, last = @fold_rows[fold]
           height = fold_box
-          index = line - first
           top = @fold_tops[fold].clamp(0, Math.max(last - first + 1 - height, 0))
-          top = index if index < top
-          top = index - height + 1 if index >= top + height
-          @fold_tops[fold] = top
+          @fold_tops[fold] = into_view(top, line - first, 1, height)
         end
         build_screen
-        row = @screen_of_line[line]
-        @top = row if row < @top
-        @top = row - page + 1 if row >= @top + page
-        @top = @top.clamp(0, max_top)
+        @top = into_view(@top, @screen_of_line[line], 1, page).clamp(0, max_top)
         return unless wide?
-        @x = col if col < @x
-        @x = col + width - cols if col + width > @x + cols
-        @x = @x.clamp(0, Math.max(@longest + 1 - cols, 0))
+        @x = into_view(@x, col, width, cols).clamp(0, Math.max(@longest + 1 - cols, 0))
+      end
+
+      # Returns *offset* moved as little as shows the *size* cells at *at* in *room* cells.
+      private def into_view(offset : Int32, at : Int32, size : Int32, room : Int32) : Int32
+        offset = at if at < offset
+        offset = at + size - room if at + size > offset + room
+        offset
       end
 
       # The most code rows a box shows.

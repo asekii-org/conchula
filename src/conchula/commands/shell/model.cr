@@ -85,7 +85,6 @@ module Conchula::Commands::Shell
     @prompt : Prompt
     @limit : Int32
     @prompt_text : String
-    @jobs = 0
     @ids = 0
     # The entry of `#history` the prompt shows while browsing it, and the text typed before.
     @browsing : Int32? = nil
@@ -113,9 +112,8 @@ module Conchula::Commands::Shell
                    border : Border = Border::NONE, border_style : Style = Style.new)
       @limit = Math.max(scrollback, 1)
       @prompt_text = prompt
-      @output = Pager::Model.new(Widgets::Viewport.new(0), "", Pager.renderer(""), rendered: false,
-        show_line_numbers: false, line_number_style: Style.new, soft_wrap: true, match_style: match_style,
-        match_highlight_style: match_highlight_style)
+      @output = Pager::Model.new(Widgets::Viewport.new(0), "", Pager.renderer(""),
+        match_style: match_style, match_highlight_style: match_highlight_style)
       area = Widgets::TextArea.new
       area.prompt = prompt
       area.show_line_numbers = false
@@ -206,7 +204,7 @@ module Conchula::Commands::Shell
       if line.starts_with?('!')
         rest = line[1..].strip
         return nil if rest.empty?
-        return terminal(add_block(line), rest)
+        return terminal(add_block(line, :terminal), rest)
       end
       args = begin
         Process.parse_arguments_posix(line)
@@ -227,10 +225,8 @@ module Conchula::Commands::Shell
         @search = nil
         if name == "esc"
           area.replace(search[0])
-          update_hint
           return true_cmd
         end
-        update_hint
       end
       # Undo and redo leave the entry browsed to, so browsing starts over from the text they bring back.
       @browsing = nil if Widgets::TextArea::UNDO === msg || Widgets::TextArea::REDO === msg
@@ -608,8 +604,7 @@ module Conchula::Commands::Shell
 
     # Adds a block listing the history entries holding *text*, with their numbers.
     private def history_block(text : String) : Nil
-      block = add_block(text.empty? ? "history" : "history #{text}")
-      block.slash = true
+      block = add_block(text.empty? ? "history" : "history #{text}", :slash)
       @history.each_with_index do |h, i|
         next unless h.includes?(text)
         first, _, rest = h.partition('\n')
@@ -690,11 +685,10 @@ module Conchula::Commands::Shell
     end
 
     private def start(line : String) : TUI::Cmd?
-      @jobs += 1
       rect = @panes["output"].rect
       block = add_block(line)
       job = begin
-        Conchula.with_context(context) { Job.new(@jobs, [@shell, "-c", line], rect.width, Math.max(rect.height - 1, 1)) }
+        Conchula.with_context(context) { Job.new(block.id, [@shell, "-c", line], rect.width, Math.max(rect.height - 1, 1)) }
       rescue e : Error
         block.output.line(e.message || "cannot start")
         block.finish(true, "failed")
@@ -729,19 +723,18 @@ module Conchula::Commands::Shell
         block.finish(!note.nil?, note)
         settle(block)
       end
-      update_hint
       refresh
     end
 
     # Returns the block whose command runs.
     private def running : Block?
-      @blocks.reverse_each { |b| return b if b.running? && !b.command.starts_with?('!') }
+      @blocks.reverse_each { |b| return b if b.running? && !b.terminal? }
       nil
     end
 
-    private def add_block(command : String) : Block
+    private def add_block(command : String, kind : Block::Kind = :shell) : Block
       @ids += 1
-      block = Block.new(@ids, command, @fold.none? ? Fold::Full : boxed, @limit)
+      block = Block.new(@ids, command, @fold.none? ? Fold::Full : boxed, @limit, kind)
       @blocks << block
       block
     end
@@ -813,7 +806,7 @@ module Conchula::Commands::Shell
              end
       details = ["##{block.id}"]
       block.note.try { |n| details << n }
-      details << Shell.duration(block.elapsed || Time.instant - block.started) unless block.command.starts_with?('!') && block.running?
+      details << Shell.duration(block.elapsed || Time.instant - block.started) unless block.terminal? && block.running?
       details << "▸ #{size} line#{size == 1 ? "" : "s"}" if block.fold.header? && size > 0
       indent = " " * Ansi.width(@prompt_text)
       lead = block.slash? ? "/" : @prompt_text
@@ -888,7 +881,6 @@ module Conchula::Commands::Shell
         @search = {query, from}
         @output.message = "no older command holds #{query}"
       end
-      update_hint
     end
 
     private def remember(line : String) : Nil
