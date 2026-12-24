@@ -71,6 +71,14 @@ module Conchula::Commands::Shell
       @return = false
     end
 
+    # Returns the line being written, and takes it off.
+    def take_partial : String
+      taken = @partial
+      @partial = ""
+      @return = false
+      taken
+    end
+
     def text : String
       @partial.empty? ? @lines.join('\n') : (@lines + [@partial]).join('\n')
     end

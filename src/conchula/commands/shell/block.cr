@@ -31,7 +31,7 @@ module Conchula::Commands::Shell
 
     getter id : Int32
     getter command : String
-    getter kind : Kind
+    property kind : Kind
     getter output : Scrollback
     property fold : Fold
     # Whether the user changed `#fold`, which the end of the command then leaves alone.

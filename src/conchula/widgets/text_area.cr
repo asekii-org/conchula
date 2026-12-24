@@ -187,6 +187,19 @@ module Conchula::Widgets
       @row
     end
 
+    # Returns the text before the cursor.
+    def text_before : String
+      String.build do |io|
+        @value.each(within: 0...@row) { |line| io << line.join << '\n' }
+        io << @value[@row][0, @col].join
+      end
+    end
+
+    # Returns the character after the cursor, or nil at the end of the text.
+    def char_after : Char?
+      @value[@row][@col]? || (@row + 1 < @value.size ? '\n' : nil)
+    end
+
     # Returns the number of cells the text takes, newlines counting one each.
     def length : Int32
       @value.sum { |r| UnicodeWidth.of(r.join) } + @value.size - 1

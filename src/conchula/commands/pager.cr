@@ -939,7 +939,7 @@ module Conchula::Commands
           continued.each { |c| @row_lines << (c ? line : (line += 1)) }
         else
           @source.chomp.split('\n').each_with_index do |line, i|
-            line = line.gsub('\t', "    ")
+            line = Ansi.expand_tabs(line)
             width = Ansi.width(line)
             if @soft_wrap && width > cols
               (0...width).step(cols).each do |left|

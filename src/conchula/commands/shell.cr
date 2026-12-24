@@ -1,8 +1,12 @@
+require "file_utils"
 require "./shell/syntax"
 require "./shell/history"
 require "./shell/scrollback"
 require "./shell/block"
 require "./shell/job"
+require "./shell/dialect"
+require "./shell/interpreter"
+require "./shell/completion"
 require "./shell/prompt"
 require "./shell/model"
 
@@ -18,7 +22,11 @@ module Conchula::Commands
         max_lines: v.int("max-lines"), block_height: v.int("block-height"),
         fold: FoldPolicy.parse(v.string("fold")), border: Border::NAMED[v.string("border")],
         border_style: v.style("border."))
-      TUI::Program.new(model, alt_screen: true, mouse: true, drag: true).run
+      begin
+        TUI::Program.new(model, alt_screen: true, mouse: true, drag: true).run
+      ensure
+        model.close
+      end
     end
 
     # Returns how a command that ended with *status* failed, as its block shows it, or nil when it succeeded.
