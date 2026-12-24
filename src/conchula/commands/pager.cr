@@ -135,33 +135,16 @@ module Conchula::Commands
         Widgets::Binding.new(%w(q), "q", "quit"),
       ]
 
-      # What each prompt shows before the typed text.
-      PROMPTS = {
-        Command::Prompt          => ":",
-        Command::SearchForward   => "/",
-        Command::SearchBackward  => "search back: ",
-        Command::ExtendForward   => "?",
-        Command::ExtendBackward  => "extend back: ",
-        Command::SelectMatches   => "select: ",
-        Command::SplitMatches    => "split: ",
-        Command::KeepMatching    => "keep: ",
-        Command::KeepNotMatching => "drop: ",
-      }
-
-      # What a key can run into that the footer reports instead.
-      alias Failure = Calamus::ActionError | Calamus::NoSelectionsError | Calamus::PatternError |
-                      Calamus::ReadOnlyError | Calamus::RegisterError
-
       # The width of the line number gutter, `"     │ "`.
       GUTTER = 7
 
       @help = Widgets::Help.new
       @input = Widgets::TextInput.new
-      # The command whose prompt is open, with the count typed before it.
-      @prompt : Command? = nil
+      # The key whose prompt is open, with the count typed before it.
+      @prompt : Editing::Ask | Command | Nil = nil
       @prompt_count = 0
       # The key that waits for a character, with the count typed before it.
-      @pending : CharAct | Command | Nil = nil
+      @pending : Editing::CharAct | Editing::Ask | Command | Nil = nil
       @pending_count = 0
       @count = 0
       @message : String? = nil
@@ -343,7 +326,7 @@ module Conchula::Commands
       private def footer : String
         if prompt = @prompt
           line = " " + @input.view
-          return line unless prompt.prompt?
+          return line unless prompt.is_a?(Command)
           hint = Style.new.faint.render(@commands.hint(@input.value))
           return Ansi.truncate(line + "   " + hint, Math.max(@term_width, 0))
         end
@@ -438,28 +421,29 @@ module Conchula::Commands
         case effect
         in Command
           command(effect, count)
-        in CharAct
+        in Editing::Ask
+          ask(effect, count)
+          nil
+        in Editing::CharAct
           wait(effect, count)
-        in Act
+        in Editing::Act
           run(effect.call(count))
           nil
         end
       end
 
-      private def wait(effect : CharAct | Command, count : Int32) : Nil
+      private def wait(effect : Editing::CharAct | Editing::Ask | Command, count : Int32) : Nil
         @pending = effect
         @pending_count = count
       end
 
-      private def finish_pending(pending : CharAct | Command, count : Int32, c : Char) : TUI::Cmd?
+      private def finish_pending(pending : Editing::CharAct | Editing::Ask | Command, count : Int32, c : Char) : TUI::Cmd?
         case pending
         in Command
-          if pending.view?
-            view_motion(VIEW[c]? || return nil)
-          elsif target = GOTO[c]?
-            run(Calamus::Actions::Goto.new(target, pending.goto_extend?))
-          end
-        in CharAct
+          view_motion(VIEW[c]? || return nil)
+        in Editing::Ask
+          Editing::GOTO[c]?.try { |target| run(Calamus::Actions::Goto.new(target, pending.goto_extend?)) }
+        in Editing::CharAct
           inner = pending == KEYS["alt+i"]?
           if (object = @extra_objects[c]?) && (inner || pending == KEYS["alt+a"]?)
             object.call(inner).try { |lines| select_content(lines) }
@@ -490,21 +474,24 @@ module Conchula::Commands
         when .line_down? then scroll(Math.max(count, 1))
         when .line_up?   then scroll(-Math.max(count, 1))
         when .view?      then wait(cmd, count)
-        when .goto?, .goto_extend?
-          if count > 0
-            run(Calamus::Actions::GotoLine.new(row_of(count), cmd.goto_extend?))
-          else
-            wait(cmd, count)
-          end
-        else
-          open_prompt(cmd, count)
+        when .prompt?    then open_prompt(cmd, count)
         end
         nil
       end
 
-      private def open_prompt(cmd : Command, count : Int32) : Nil
+      private def ask(ask : Editing::Ask, count : Int32) : Nil
+        if !ask.jump?
+          open_prompt(ask, count)
+        elsif count > 0
+          run(Calamus::Actions::GotoLine.new(row_of(count), ask.goto_extend?))
+        else
+          wait(ask, count)
+        end
+      end
+
+      private def open_prompt(cmd : Editing::Ask | Command, count : Int32) : Nil
         @input = Widgets::TextInput.new
-        @input.prompt = PROMPTS[cmd]? || ":"
+        @input.prompt = cmd.is_a?(Editing::Ask) ? cmd.label : ":"
         @input.prompt_style = Style.new.foreground("240")
         @input.focus
         @prompt = cmd
@@ -520,7 +507,7 @@ module Conchula::Commands
         when CANCEL
           @prompt = nil
         when COMPLETE
-          if @prompt.try(&.prompt?)
+          if @prompt.is_a?(Command)
             @input.value = @commands.complete(@input.value)
             @input.pos = @input.value.size
           end
@@ -530,23 +517,9 @@ module Conchula::Commands
         nil
       end
 
-      private def finish_prompt(cmd : Command, value : String, count : Int32) : TUI::Cmd?
-        return execute(value) if cmd.prompt?
-        guard do
-          pattern = value.empty? ? nil : Calamus::Pattern.new(value)
-          n = Math.max(count, 1)
-          action = case cmd
-                   when .search_backward?   then Calamus::Actions::Search.new(pattern, backward: true, count: n)
-                   when .extend_forward?    then Calamus::Actions::Search.new(pattern, extend: true, count: n)
-                   when .extend_backward?   then Calamus::Actions::Search.new(pattern, backward: true, extend: true, count: n)
-                   when .select_matches?    then Calamus::Actions::SelectMatches.new(pattern)
-                   when .split_matches?     then Calamus::Actions::SplitMatches.new(pattern)
-                   when .keep_matching?     then Calamus::Actions::KeepMatching.new(pattern)
-                   when .keep_not_matching? then Calamus::Actions::KeepMatching.new(pattern, invert: true)
-                   else                          Calamus::Actions::Search.new(pattern, count: n)
-                   end
-          @view.run(action)
-        end
+      private def finish_prompt(cmd : Editing::Ask | Command, value : String, count : Int32) : TUI::Cmd?
+        return execute(value) if cmd.is_a?(Command)
+        guard { @view.run(cmd.action(value, count)) }
         follow
         nil
       end
@@ -609,7 +582,7 @@ module Conchula::Commands
 
       private def guard(&) : Nil
         yield
-      rescue e : Failure
+      rescue e : Editing::Failure
         @message = e.message
       end
 
