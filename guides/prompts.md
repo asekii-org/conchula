@@ -35,7 +35,7 @@ export CONCHULA_MAP="ctrl+j=down,ctrl+k=up,q="       # and q does nothing
 
 Key names are what the help lines show: a character (`a`, `G`, `/`), or a name such as `enter`, `esc`, `tab`, `space`,
 `backspace`, `up`, `pgdown`, `home` or `f1`, with any of `ctrl+`, `alt+`, `super+` and `shift+` in front (`ctrl+j`,
-`alt+<`, `shift+tab`). `shift+g` is the same key as `G`. Mapped keys are not mapped again, so `j=k` and `k=j` swap the
+`alt+<`, `shift+tab`). `shift+g` is the same key as `G`, and `ctrl+i`, `ctrl+m` and `ctrl+[` are `tab`, `enter` and `esc`, which most terminals cannot tell them from. Mapped keys are not mapped again, so `j=k` and `k=j` swap the
 two. Every command that reads keys takes the flag; in `term` it changes the keys the program gets, and `spin` reads keys
 only with a map, so `--map q=ctrl+c` lets q cancel it. A [session](sessions.md#keys) takes its own map. A key a
 terminal does not report, such as `shift+enter` in many terminals, cannot be mapped; neither can `,`, which separates

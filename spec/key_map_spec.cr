@@ -30,6 +30,7 @@ describe "Conchula::TUI::Key.parse" do
       "ctrl+j" => "ctrl+j", "alt+W" => "alt+shift+w", "alt+shift+w" => "alt+shift+w", "alt+<" => "alt+<",
       "shift+tab" => "shift+tab", "enter" => "enter", "shift+enter" => "shift+enter", "f12" => "f12",
       "+" => "+", "ctrl++" => "ctrl++", "pgdown" => "pgdown", "/" => "/",
+      "ctrl+i" => "tab", "ctrl+m" => "enter", "ctrl+[" => "esc", "ctrl+alt+i" => "ctrl+alt+i",
     }.each do |name, expected|
       parse(name).should eq(expected)
     end
