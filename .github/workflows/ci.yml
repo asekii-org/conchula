@@ -30,7 +30,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y fish zsh
 
-      # docutil, xpty, tesserula, fenestra and gfxutil are private: SHARDS_TOKEN needs read access to their contents.
+      # docutil, xpty, tesserula, fenestra, gfxutil and wayland are private: SHARDS_TOKEN needs read access to them.
       - name: Install dependencies
         env:
           SHARDS_TOKEN: ${{ secrets.SHARDS_TOKEN }}
