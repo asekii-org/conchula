@@ -223,6 +223,78 @@ describe Conchula::TUI::Panes do
     panes.focused.try(&.name).should eq("a")
   end
 
+  it "folds the focused pane to its title and gives its room away" do
+    panes = layout.first
+    b, c = panes["b"], panes["c"]
+    settle(panes, panes.focus(b))
+    seen = b.model.as(Fake).msgs.size
+    panes.update(prefix)
+    settle(panes, panes.update(key("f")))
+    b.folded?.should be_true
+    panes.focused.should eq c
+    lines = Conchula::Ansi.strip(panes.view).lines
+    lines[0].should contain "▸ b"
+    lines[2].should contain "c 29x10"
+    b.model.as(Fake).msgs.skip(seen).any?(Conchula::TUI::ResizeMsg).should be_false
+    panes.update(prefix)
+    settle(panes, panes.update(key("F")))
+    b.folded?.should be_false
+    Conchula::Ansi.strip(panes.view).lines[0].should contain "b 29x8"
+  end
+
+  it "unfolds a pane when its title is clicked or it gets the focus" do
+    panes = layout.first
+    b, c = panes["b"], panes["c"]
+    settle(panes, panes.fold(b))
+    settle(panes, panes.update(Conchula::TUI::MouseMsg.new(Conchula::TUI::MouseMsg::Button::Left, 15, 0)))
+    b.folded?.should be_false
+    panes.focused.should eq b
+    settle(panes, panes.fold(c))
+    settle(panes, panes.focus(c))
+    c.folded?.should be_false
+    panes.focused.should eq c
+  end
+
+  it "keeps the last open pane of a column, panes outside columns and unfoldable ones open" do
+    panes = layout.first
+    a, b, c = panes["a"], panes["b"], panes["c"]
+    panes.fold(a).should be_nil
+    settle(panes, panes.fold(b))
+    panes.fold(c).should be_nil
+    c.folded?.should be_false
+    settle(panes, panes.unfold_all)
+    panes.unfold_all.should be_nil
+    c.foldable = false
+    panes.fold(c).should be_nil
+    settle(panes, panes.focus(b))
+    panes.update(prefix)
+    settle(panes, panes.update(key("z")))
+    panes.fold(b).should be_nil
+  end
+
+  it "folds a row or box in a column as a whole under its title" do
+    a, b, c = {"a", "b", "c"}.map { |n| Conchula::TUI.pane(n, Fake.new(n)) }
+    row = Conchula::TUI.row(a, b)
+    row.heading = "pair"
+    panes = Conchula::TUI::Panes.new(Conchula::TUI.column(row, c))
+    settle(panes, panes.update(Conchula::TUI::ResizeMsg.new(20, 8)))
+    settle(panes, panes.fold(b))
+    row.folded?.should be_true
+    panes.focused.should eq c
+    lines = Conchula::Ansi.strip(panes.view).lines
+    lines[0].should contain "▸ pair"
+    lines[2].should contain "c 20x6"
+  end
+
+  it "reopens a folded pane when the open one beside it closes" do
+    panes = layout.first
+    b, c = panes["b"], panes["c"]
+    settle(panes, panes.fold(b))
+    settle(panes, panes.close(c))
+    b.folded?.should be_false
+    panes.focused.try(&.folded?).should be_false
+  end
+
   it "adds a pane beside another" do
     panes, a, _, _ = layout
     d = Fake.new("d")

@@ -126,8 +126,8 @@ module Conchula::Commands::Shell
       @prompt = Prompt.new(area, @status_style)
       @prompt.hint_line = border.none?
       @box = TUI.column(
-        TUI.pane("output", @output, closable: false),
-        TUI.pane("prompt", @prompt, TUI::Size.cells(prompt_rows(1)), closable: false), frame: border)
+        TUI.pane("output", @output, closable: false, foldable: false),
+        TUI.pane("prompt", @prompt, TUI::Size.cells(prompt_rows(1)), closable: false, foldable: false), frame: border)
       @box.frame_style = border_style
       @panes = TUI::Panes.new(@box)
       @panes.divider_style = border_style unless border.none?
