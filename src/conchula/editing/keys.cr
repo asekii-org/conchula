@@ -212,4 +212,18 @@ module Conchula::Editing
       Entry(C).new(%w(alt+shift+k), "", "", Ask::KeepNotMatching),
     ]
   end
+
+  # Where the view moves on the key after `v`.
+  enum ViewMotion
+    Center
+    Top
+    Bottom
+    Down
+    Up
+    Left
+    Right
+  end
+
+  VIEW = {'v' => ViewMotion::Center, 'c' => ViewMotion::Center, 't' => ViewMotion::Top, 'b' => ViewMotion::Bottom,
+          'j' => ViewMotion::Down, 'k' => ViewMotion::Up, 'h' => ViewMotion::Left, 'l' => ViewMotion::Right}
 end

@@ -16,7 +16,7 @@ module Conchula::Commands::Pager
     HalfUp
     LineDown
     LineUp
-    # Waits for the key of a `VIEW` motion.
+    # Waits for the key of an `Editing::VIEW` motion.
     View
     # Opens the prompt for a pager command such as `wrap` or `code box`.
     Prompt
@@ -26,20 +26,6 @@ module Conchula::Commands::Pager
   alias Effect = Editing::Act | Editing::CharAct | Editing::Ask | Command
   # A key of the pager.
   alias Entry = Editing::Entry(Command)
-
-  # Where the view moves on the key after `v`.
-  enum ViewMotion
-    Center
-    Top
-    Bottom
-    Down
-    Up
-    Left
-    Right
-  end
-
-  VIEW = {'v' => ViewMotion::Center, 'c' => ViewMotion::Center, 't' => ViewMotion::Top, 'b' => ViewMotion::Bottom,
-          'j' => ViewMotion::Down, 'k' => ViewMotion::Up, 'h' => ViewMotion::Left, 'l' => ViewMotion::Right}
 
   # The pager's keys by help pane section, Kakoune's normal mode on a buffer that cannot change.
   SECTIONS = [

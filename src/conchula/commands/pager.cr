@@ -440,7 +440,7 @@ module Conchula::Commands
       private def finish_pending(pending : Editing::CharAct | Editing::Ask | Command, count : Int32, c : Char) : TUI::Cmd?
         case pending
         in Command
-          view_motion(VIEW[c]? || return nil)
+          view_motion(Editing::VIEW[c]? || return nil)
         in Editing::Ask
           Editing::GOTO[c]?.try { |target| run(Calamus::Actions::Goto.new(target, pending.goto_extend?)) }
         in Editing::CharAct
@@ -697,7 +697,7 @@ module Conchula::Commands
         end
       end
 
-      private def view_motion(motion : ViewMotion) : Nil
+      private def view_motion(motion : Editing::ViewMotion) : Nil
         row = @screen_of_line[cursor.line.to_i]? || 0
         case motion
         in .center? then @top = (row - page // 2).clamp(0, max_top)
