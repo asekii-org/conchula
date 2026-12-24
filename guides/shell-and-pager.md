@@ -69,7 +69,8 @@ conchula status
 conchula status --width 80 --exit-code 1 --duration 2s
 ```
 
-`--width` puts the exit code and the duration at the right edge; what doesn't fit is dropped, the duration first.
+`--width` puts the exit code and the duration at the right edge. When the line is too narrow, a long directory is
+shortened first, then the duration is dropped, then the branch.
 `--min-duration` sets how long a command takes before its duration is shown. `--shell` marks the colors the way the shell
 needs to measure its prompt, so always give it inside a prompt. The `--directory.*`, `--branch.*`, `--exit-code.*` and
 `--duration.*` flags set the styles.
@@ -98,10 +99,10 @@ _status_show() {
   local code=$? ms=0
   [[ $_status_start ]] && ms=$(( (${EPOCHREALTIME/[.,]/} - _status_start) / 1000 ))
   _status_start=
-  _status=$(conchula status --shell bash --width "$COLUMNS" --exit-code "$code" --duration "${ms}ms")
+  _status=$(conchula status --shell bash --width "${COLUMNS:-0}" --exit-code "$code" --duration "${ms}ms")
 }
 PS0='${_status_none[_status_start=${EPOCHREALTIME/[.,]/}]}'
-PROMPT_COMMAND=_status_show
+PROMPT_COMMAND="_status_show${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
 PS1='${_status}\n\$ '
 ```
 
