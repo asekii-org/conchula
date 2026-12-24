@@ -91,6 +91,10 @@ module Conchula::Commands::Session
       @panes.view
     end
 
+    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+      @panes.pointer_shape(x, y)
+    end
+
     # Answers the runs that stopped the session; call once the terminal is restored.
     def stopped : Nil
       @slots.each_value(&.close)

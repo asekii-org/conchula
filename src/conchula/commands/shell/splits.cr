@@ -31,6 +31,8 @@ module Conchula::Commands::Shell
     getter panes : TUI::Panes
 
     @prefix : TUI::KeyMsg?
+    # The shell marked while the prefix is held.
+    @held : Model? = nil
     @shells : Array(Model)
     @opened = 1
 
@@ -58,7 +60,14 @@ module Conchula::Commands::Shell
       cmd = case msg
             when TUI::KeyMsg  then key(msg)
             when TUI::PaneMsg then pane(msg)
-            else                   @panes.update(msg)
+            when TUI::MouseMsg
+              # A press can move the focus off the marked shell.
+              release if msg.press?
+              @panes.update(msg)
+            when TUI::PasteMsg
+              release
+              @panes.update(msg)
+            else @panes.update(msg)
             end
       reap
       cmd
@@ -66,6 +75,10 @@ module Conchula::Commands::Shell
 
     def view : String
       @panes.view
+    end
+
+    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+      @panes.pointer_shape(x, y)
     end
 
     private def pane(msg : TUI::PaneMsg) : TUI::Cmd?
@@ -77,14 +90,15 @@ module Conchula::Commands::Shell
     private def key(msg : TUI::KeyMsg) : TUI::Cmd?
       unless prefix = @prefix
         return @panes.update(msg) unless msg.key.to_s == TUI::Panes::PREFIX
-        @prefix = msg
+        hold(msg)
         return
       end
-      @prefix = nil
+      release
       return unless leaf = @panes.focused
       case name = msg.key.to_s
-      when "v" then split(leaf, TUI::Axis::Row)
-      when "s" then split(leaf, TUI::Axis::Column)
+      when "esc" then nil
+      when "v"   then split(leaf, TUI::Axis::Row)
+      when "s"   then split(leaf, TUI::Axis::Column)
       else
         if outer?(name)
           return if name == "x" && shell?.try(&.refuse_close?)
@@ -93,6 +107,28 @@ module Conchula::Commands::Shell
           TUI.batch(@panes.deliver(leaf, prefix), @panes.deliver(leaf, msg))
         end
       end
+    end
+
+    private HELD = Style.new.foreground("212")
+
+    # Shows the keys that can follow and marks the shell they act on.
+    private def hold(prefix : TUI::KeyMsg) : Nil
+      @prefix = prefix
+      return unless shell = shell?
+      inner = shell.panes.prefix_keys
+      outer = @panes.prefix_keys
+      keys = (inner | outer).select { |key| (outer?(key) ? outer : inner).includes?(key) }
+      keys.delete("x") if shell.busy?
+      @panes.hint = [{"v", "split right"}, {"s", "split down"}] + TUI::Panes.hints(keys)
+      shell.highlight = HELD
+      @held = shell
+    end
+
+    private def release : Nil
+      @prefix = nil
+      @panes.hint = nil
+      @held.try(&.highlight=(nil))
+      @held = nil
     end
 
     private def outer?(name : String) : Bool

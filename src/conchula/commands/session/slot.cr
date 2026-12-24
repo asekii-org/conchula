@@ -98,6 +98,18 @@ module Conchula::Commands::Session
       (guest = @guest) ? guest.view : (@base.try(&.view) || "")
     end
 
+    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+      if overlay = @overlay
+        overlay[0].pointer_shape(x, y)
+      elsif guest = @guest
+        guest.pointer_shape(x, y)
+      elsif base = @base
+        base.pointer_shape(x, y)
+      else
+        Tesserula::PointerShape::Default
+      end
+    end
+
     def focused=(value : Bool) : Nil
       @focused = value
       @base.try(&.focused = value)

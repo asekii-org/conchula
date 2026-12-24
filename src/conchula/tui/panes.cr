@@ -387,6 +387,9 @@ module Conchula::TUI
     getter focused : Leaf?
     # Whether `ctrl+space` was pressed and the next key is a pane command.
     getter? pending = false
+    # Keys and what they do, shown on the last line in place of the view.
+    # Without them that line lists the pane keys while `#pending?`.
+    property hint : Array({String, String})? = nil
     getter? zoomed = false
     getter width = 0
     getter height = 0
@@ -548,15 +551,8 @@ module Conchula::TUI
     # a pane that would fold is not `Leaf#foldable?`, or when nothing else in the column is open. The focus moves
     # out of the folded panes.
     def fold(leaf : Leaf) : Cmd?
-      return nil if @zoomed
-      node, column = fold_target(leaf) || return nil
-      return nil if node.folded?
-      inside = [] of Leaf
-      node.collect(inside)
-      return nil unless inside.all?(&.foldable?)
+      node, column, inside, open = folding(leaf) || return nil
       at = column.children.index!(node)
-      open = (0...column.children.size).reject { |i| i == at || column.children[i].folded? }
-      return nil if open.empty?
       node.folded = true
       cmd = nil
       if (focused = @focused) && inside.includes?(focused)
@@ -590,7 +586,9 @@ module Conchula::TUI
       when ResizeMsg then resize(msg.width, msg.height)
       when KeyMsg    then key(msg)
       when MouseMsg  then mouse(msg)
-      else                @focused.try { |l| deliver(l, msg) }
+      else
+        @pending = false if msg.is_a?(PasteMsg)
+        @focused.try { |l| deliver(l, msg) }
       end
     end
 
@@ -606,7 +604,101 @@ module Conchula::TUI
               else
                 draw(root)
               end
+      if hint = @hint || (Panes.hints(prefix_keys) if @pending)
+        lines[-1] = hint_line(hint) unless lines.empty?
+      end
       lines.join('\n')
+    end
+
+    # Returns the keys that do something now when pressed after `PREFIX`.
+    def prefix_keys : Array(String)
+      keys = [] of String
+      return keys unless leaf = @focused
+      several = @visible.size > 1
+      {"h" => Command::Left, "j" => Command::Down, "k" => Command::Up, "l" => Command::Right}.each do |key, command|
+        keys << key if neighbour(leaf, command)
+      end
+      keys << "o" if several
+      keys << "n" << "p" if tabbed?(leaf)
+      keys << "f" if folding(leaf)
+      keys << "F" if @leaves.each_value.any? { |other| folded?(other) }
+      keys << "H" << "L" if divider(leaf, Axis::Row)
+      keys << "J" << "K" if divider(leaf, Axis::Column)
+      keys << "z" if @zoomed || several
+      keys << "x" if leaf.closable?
+      keys
+    end
+
+    # Most useful first, since a narrow line drops from the end.
+    HINTS = [
+      { {"h", "j", "k", "l"}, "go" },
+      { {"x"}, "close" },
+      { {"z"}, "zoom" },
+      { {"o"}, "next" },
+      { {"n", "p"}, "tabs" },
+      { {"f"}, "fold" },
+      { {"F"}, "unfold all" },
+      { {"H", "J", "K", "L"}, "resize" },
+    ]
+    private HINT_KEY   = Style.new.foreground("212").bold
+    private HINT_LABEL = Style.new.foreground("245")
+
+    # Returns *keys*, as `#prefix_keys` gives them, grouped with what they do, for `#hint=`.
+    def self.hints(keys : Array(String)) : Array({String, String})
+      HINTS.compact_map do |names, label|
+        held = names.to_a.select { |name| keys.includes?(name) }
+        {held.join('/'), label} unless held.empty?
+      end
+    end
+
+    # Drops hints from the end until the line fits, but never the way out.
+    private def hint_line(hint : Array({String, String})) : String
+      items = hint.map { |key, label| "#{HINT_KEY.render(key)} #{HINT_LABEL.render(label)}" }
+      cancel = "#{HINT_KEY.render("esc")} #{HINT_LABEL.render("cancel")}"
+      lead = "#{HINT_LABEL.render("#{PREFIX} …")}  "
+      gap = HINT_LABEL.render(" • ")
+      loop do
+        line = lead + (items + [cancel]).join(gap)
+        return Panes.fit(line, @width, 1).first if items.empty? || Ansi.width(line) <= @width
+        items.pop
+      end
+    end
+
+    private def tabbed?(leaf : Leaf) : Bool
+      node = leaf.parent
+      while node
+        return true if node.is_a?(Stack) && node.children.size > 1
+        node = node.parent
+      end
+      false
+    end
+
+    private def folded?(node : Node) : Bool
+      current : Node? = node
+      while current
+        return true if current.folded?
+        current = current.parent
+      end
+      false
+    end
+
+    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+      if drag = @drag
+        return resize_shape(drag.split)
+      end
+      if leaf = @capture || @visible.find(&.rect.contains?(x, y))
+        return leaf.model.pointer_shape(x - leaf.rect.x, y - leaf.rect.y)
+      end
+      root = @root
+      return Tesserula::PointerShape::Default if root.nil? || @zoomed
+      if divider = divider_at(root, x, y)
+        return resize_shape(divider[0])
+      end
+      titled(root, x, y) ? Tesserula::PointerShape::Pointer : Tesserula::PointerShape::Default
+    end
+
+    private def resize_shape(split : Split) : Tesserula::PointerShape
+      split.axis.row? ? Tesserula::PointerShape::ColResize : Tesserula::PointerShape::NsResize
     end
 
     # Gives *leaf* the size *size* and lays the panes out again.
@@ -716,7 +808,21 @@ module Conchula::TUI
       nil
     end
 
+    # Returns what folding *leaf* folds, its column, the panes inside and the indices of the siblings left open, or
+    # nil when it can't fold now.
+    private def folding(leaf : Leaf) : {Node, Split, Array(Leaf), Array(Int32)}?
+      return nil if @zoomed
+      node, column = fold_target(leaf) || return nil
+      return nil if node.folded?
+      inside = [] of Leaf
+      node.collect(inside)
+      return nil unless inside.all?(&.foldable?)
+      open = (0...column.children.size).reject { |i| column.children[i].same?(node) || column.children[i].folded? }
+      {node, column, inside, open} unless open.empty?
+    end
+
     private def mouse(msg : MouseMsg) : Cmd?
+      @pending = false if msg.press?
       if leaf = @capture
         @capture = nil if msg.release?
         return deliver(leaf, local(msg, leaf))
@@ -730,7 +836,9 @@ module Conchula::TUI
         return nil if msg.button.left? && grab(msg)
         return title_click(msg)
       end
-      return nil if msg.motion?
+      if msg.motion?
+        return msg.button.none? ? deliver(leaf, local(msg, leaf)) : nil
+      end
       cmds = [] of Cmd?
       if !msg.wheel? && !msg.release?
         cmds << focus(leaf)
@@ -740,18 +848,25 @@ module Conchula::TUI
       TUI.batch(cmds)
     end
 
-    # Moves the divider after *leaf*, or the one before it when it is last, in
-    # the nearest split along *axis* that has one.
+    # Moves the divider next to *leaf* along *axis*.
     private def push(leaf : Leaf, axis : Axis, step : Int32) : Cmd?
+      return nil unless found = divider(leaf, axis)
+      split, node, moved = found
+      slide(split, node, moved, span(split, node) + step)
+    end
+
+    # Returns the nodes around the divider after *leaf*, or the one before it when
+    # it is last, in the nearest split along *axis* that has one.
+    private def divider(leaf : Leaf, axis : Axis) : {Split, Node, Node}?
       return nil if @zoomed
       node : Node = leaf
       while parent = node.parent
         if parent.is_a?(Split) && parent.axis == axis && parent.resizable?
           index = parent.children.index!(node)
           if after = open_after(parent, index)
-            return slide(parent, node, after, span(parent, node) + step)
+            return {parent, node, after}
           elsif before = open_before(parent, index)
-            return slide(parent, before, node, span(parent, before) + step)
+            return {parent, before, node}
           end
         end
         node = parent

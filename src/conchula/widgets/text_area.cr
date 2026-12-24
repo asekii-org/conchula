@@ -374,6 +374,10 @@ module Conchula::Widgets
       @styles.base.render(viewport_view)
     end
 
+    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+      Tesserula::PointerShape::Text
+    end
+
     private def state : EditHistory::State
       EditHistory::State.new(@value.dup, @row, @col)
     end

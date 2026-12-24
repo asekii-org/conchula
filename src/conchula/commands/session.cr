@@ -28,7 +28,7 @@ module Conchula::Commands
       model = Server.new(layout, listener, pty, log, script: script, scrollback: v.int("scrollback"),
         border: v.style("border."))
       begin
-        TUI::Program.new(model, alt_screen: true, mouse: true, drag: true, self_ending: true).run
+        TUI::Program.new(model, alt_screen: true, mouse: true, drag: true, hover: true, self_ending: true).run
       ensure
         model.stopped
         listener.close
@@ -98,7 +98,7 @@ module Conchula::Commands
       model = Server.new(layout, listener, pty, log, owner: v.int("owner").to_i64, scrollback: v.int("scrollback"),
         border: v.style("border."))
       begin
-        TUI::Program.new(model, output: tty, alt_screen: true, mouse: true, drag: true).run
+        TUI::Program.new(model, output: tty, alt_screen: true, mouse: true, drag: true, hover: true).run
       ensure
         model.stopped
         listener.close

@@ -90,7 +90,7 @@ module Conchula::Commands
         cursor_style: v.style("cursor."), header_style: v.style("header."),
         item_style: v.style("item."), selected_item_style: v.style("selected."),
         show_help: v.bool("show-help"), toggle: no_limit || limit > 1, toggle_all: no_limit)
-      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse")).run
+      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse"), hover: true).run
       unless model.submitted?
         raise Exit.new(1) if v.bool("quiet-empty")
         raise Error.new("nothing selected")
@@ -201,6 +201,10 @@ module Conchula::Commands
           end
         end
         @frame.render([s], (@help.short_view([@toggle, NAVIGATE, SUBMIT, @toggle_all]) if @show_help))
+      end
+
+      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+        !@quitting && index_at(y) ? Tesserula::PointerShape::Pointer : Tesserula::PointerShape::Default
       end
 
       private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?

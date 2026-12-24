@@ -10,7 +10,7 @@ module Conchula::Commands
     def self.run(v : CLI::Values) : Nil
       model = Model.new(v.string("file"), show_line_numbers: v.bool("show-line-numbers"),
         soft_wrap: v.bool("soft-wrap"), show_help: v.bool("show-help"))
-      TUI::Program.new(model, alt_screen: true, mouse: true, drag: true).run
+      TUI::Program.new(model, alt_screen: true, mouse: true, drag: true, hover: true).run
     end
 
     class Model < TUI::Model
@@ -95,6 +95,10 @@ module Conchula::Commands
                end
         return base unless @help_pane.open?
         @help_pane.view(base, sections, [] of HelpPane::Section, @width, @height)
+      end
+
+      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+        @quitting || @question || @help_pane.open? ? Tesserula::PointerShape::Default : @editor.pointer_shape(x, y)
       end
 
       private def key(msg : TUI::KeyMsg) : TUI::Cmd?

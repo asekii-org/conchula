@@ -30,7 +30,7 @@ module Conchula::Commands
 
       model = Model.new(area, header: v.string("header"), header_style: v.style("header."),
         auto_width: v.int("width") < 1, show_help: v.bool("show-help"), padding: padding)
-      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse"), drag: true).run
+      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse"), hover: true, drag: true).run
       raise Error.new("not submitted") unless model.submitted?
       Conchula.stdout.puts area.value
     end
@@ -123,6 +123,12 @@ module Conchula::Commands
       def view : String
         return "" if @quitting
         @frame.render([@area.view], (@help.short_view([INSERT_NEWLINE, OPEN_EDITOR, SUBMIT]) if @show_help))
+      end
+
+      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+        return Tesserula::PointerShape::Default if @quitting
+        rows = Style.lines(@area.view)[0].size
+        0 <= y - @frame.top < rows ? Tesserula::PointerShape::Text : Tesserula::PointerShape::Default
       end
 
       # A drag may leave the text area, but it can't start on the header or the help.

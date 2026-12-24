@@ -131,6 +131,8 @@ module Conchula::Commands::Shell
     # The branch checked out in a directory, or nil when it has to be looked up again.
     @branch : {String, String?}? = nil
 
+    @highlight : Style? = nil
+
     def initialize(*, @shell : String, prompt : String, @prompt_style : Style, @placeholder : String,
                    @command_style : Style, @status_style : Style, @history_path : String?, scrollback : Int32,
                    @match_style : Style, @match_highlight_style : Style, @max_lines : Int32 = 10,
@@ -246,8 +248,30 @@ module Conchula::Commands::Shell
       end
     end
 
+    # Draws the frame in *style*, or in its own with nil.
+    def highlight=(style : Style?) : Nil
+      @highlight = style
+      @box.frame_style = style || @border_style
+      @panes.divider_style = style || @border_style unless @border.none?
+      update_hint
+    end
+
     def view : String
       @panes.view
+    end
+
+    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+      header_at(x, y) ? Tesserula::PointerShape::Pointer : @panes.pointer_shape(x, y)
+    end
+
+    # Returns the index of the block whose heading is drawn at a cell.
+    private def header_at(x : Int32, y : Int32) : Int32?
+      output = @panes["output"]
+      rect = output.rect
+      return nil unless rect.contains?(x, y) && @panes.visible.includes?(output)
+      line = @output.content_line_at(y - rect.y) || return nil
+      index = block_at(line) || return nil
+      index if line < @spans[index].body
     end
 
     # Returns the prompt's text area.
@@ -434,12 +458,7 @@ module Conchula::Commands::Shell
     # Cycles a block's fold, or recalls its command on a double click, when a click lands on its header.
     private def click(msg : TUI::MouseMsg) : TUI::Cmd?
       return nil unless msg.button.left? && !msg.release? && !msg.motion? && !msg.shift?
-      rect = @panes["output"].rect
-      return nil unless rect.contains?(msg.x, msg.y) && @panes.visible.includes?(@panes["output"])
-      line = @output.content_line_at(msg.y - rect.y) || return nil
-      index = block_at(line) || return nil
-      span = @spans[index]
-      return nil unless line < span.body
+      index = header_at(msg.x, msg.y) || return nil
       block = @blocks[index]
       now = Time.instant
       if (last = @click) && last[0] == block.id && now - last[1] < DOUBLE_CLICK
@@ -483,7 +502,7 @@ module Conchula::Commands::Shell
     end
 
     # Returns whether a command runs, at the prompt or on a terminal.
-    private def busy? : Bool
+    def busy? : Bool
       !@job.nil? || !@terminals.empty?
     end
 
@@ -797,7 +816,7 @@ module Conchula::Commands::Shell
       end
       @box.caption = @status_style.render(hint)
       status.fill = @border.top
-      status.fill_style = @border_style
+      status.fill_style = @highlight || @border_style
       # The corners, a cell of the border and a space are on each side of the heading.
       width = @box.rect.width - 6
       @box.heading = status.view(width > 0 ? width : nil)

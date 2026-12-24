@@ -784,4 +784,34 @@ describe Conchula::Commands::Shell::Splits do
       s.panes.leaves.size.should eq(2)
     end
   end
+
+  it "shows the pane keys while the prefix is held" do
+    splits do |s|
+      before = s.view
+      Drive.press(s, "ctrl+space")
+      hint = Conchula::Ansi.strip(s.view.split('\n').last)
+      hint.should contain "split right"
+      hint.should contain "esc cancel"
+      hint.should_not contain "close"
+      hint.should_not contain "fold"
+      Drive.press(s, "esc")
+      s.view.should eq before
+      s.panes.leaves.size.should eq 1
+
+      prefixed(s, "v")
+      Drive.press(s, "ctrl+space")
+      Conchula::Ansi.strip(s.view.split('\n').last).should contain "close"
+    end
+  end
+
+  it "lets go of the prefix on a click" do
+    splits do |s|
+      before = s.view
+      Drive.press(s, "ctrl+space")
+      s.view.should_not eq before
+      Drive.click(s, 5, 5)
+      Drive.press(s, "v")
+      s.panes.leaves.size.should eq 1
+    end
+  end
 end

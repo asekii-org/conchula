@@ -89,6 +89,11 @@ module Conchula::Commands
         @frame.render(parts, (@help.short_view([@toggle, @submit, @yes, @no]) if @show_help))
       end
 
+      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+        return Tesserula::PointerShape::Default if @quitting
+        @buttons.button_at(x - @frame.left, y - buttons_top) ? Tesserula::PointerShape::Pointer : Tesserula::PointerShape::Default
+      end
+
       private def prompt_block : String
         @prompt_style.render(@prompt) + "\n"
       end

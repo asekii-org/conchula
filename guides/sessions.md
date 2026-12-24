@@ -90,7 +90,9 @@ Press `ctrl+space`, then:
 | `H` `J` `K` `L` | move the divider beside the pane left, down, up or right |
 | `x` | close |
 
-Dragging a divider with the mouse moves it too.
+After `ctrl+space` the bottom line lists the keys that apply, until you press one. esc or a click cancels.
+
+Dragging a divider with the mouse moves it too; the pointer shows a resize arrow over one.
 
 `--map KEY=KEYS` on `session run` and `session start`, or `CONCHULA_SESSION_MAP`, maps keys for the whole screen, as
 [prompts](prompts.md#mapping-keys) describes: `--map ctrl+a=ctrl+space` makes ctrl+a the prefix. The commands in the

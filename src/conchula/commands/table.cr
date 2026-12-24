@@ -40,7 +40,7 @@ module Conchula::Commands
         show_help: v.bool("show-help"), hide_count: v.bool("hide-count"),
         padding: padding,
       )
-      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse")).run
+      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse"), hover: true).run
       row = model.selected || [] of String
       col = v.int("return-column")
       row = [row[col - 1]] if col > 0 && col <= row.size
