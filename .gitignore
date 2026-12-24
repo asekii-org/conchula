@@ -5,3 +5,4 @@ bin/
 /shard.override.yml
 build/
 dist/
+/.repo_map/
