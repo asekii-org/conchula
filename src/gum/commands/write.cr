@@ -98,7 +98,7 @@ module Gum::Commands
             @quitting = true
             return TUI::INTERRUPT
           end
-          @area.value = content
+          @area.replace(content)
         when TUI::KeyMsg
           case msg
           when ABORT

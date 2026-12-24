@@ -96,3 +96,112 @@ describe "Gum::Widgets::TextArea selection" do
     a.view.should contain Gum::Style.new.reverse.render("b")
   end
 end
+
+private def type(a : Area, text : String) : Nil
+  text.each_char { |c| press(a, c.to_s, c.to_s) }
+end
+
+private def undo(a : Area) : Nil
+  press(a, "z", ctrl: true)
+end
+
+private def redo(a : Area) : Nil
+  press(a, "y", ctrl: true)
+end
+
+describe "Gum::Widgets::TextArea undo" do
+  it "undoes and redoes typing a word at a time" do
+    a = area("")
+    type(a, "one two")
+    undo(a)
+    a.value.should eq "one "
+    undo(a)
+    a.value.should eq ""
+    undo(a)
+    a.value.should eq ""
+    2.times { redo(a) }
+    a.value.should eq "one two"
+    a.col.should eq 7
+    redo(a)
+    a.value.should eq "one two"
+  end
+
+  it "starts a step after the cursor moved" do
+    a = area("")
+    type(a, "ab")
+    press(a, "left")
+    type(a, "c")
+    a.value.should eq "acb"
+    undo(a)
+    a.value.should eq "ab"
+    a.col.should eq 1
+    undo(a)
+    a.value.should eq ""
+  end
+
+  it "keeps the text it was given and forgets steps when set anew" do
+    a = area("given")
+    undo(a)
+    a.value.should eq "given"
+    type(a, "x")
+    a.value = "new"
+    undo(a)
+    a.value.should eq "new"
+  end
+
+  it "undoes a run of deletes in one step" do
+    a = area("one two")
+    3.times { press(a, "backspace") }
+    a.value.should eq "one "
+    undo(a)
+    a.value.should eq "one two"
+    press(a, "home")
+    2.times { press(a, "delete") }
+    a.value.should eq "e two"
+    undo(a)
+    a.value.should eq "one two"
+  end
+
+  {
+    "ctrl+t" => "one tow", "alt+u" => "one TWO", "alt+c" => "one Two", "ctrl+k" => "one ", "ctrl+u" => "two",
+    "alt+d" => "one ", "ctrl+w" => "two", "enter" => "one \ntwo",
+  }.each do |key, expected|
+    it "undoes #{key}" do
+      a = area("one two")
+      press(a, "left", alt: true) unless key == "ctrl+t"
+      mod, _, code = key.rpartition('+')
+      press(a, code, ctrl: mod == "ctrl", alt: mod == "alt")
+      a.value.should eq expected
+      undo(a)
+      a.value.should eq "one two"
+      redo(a)
+      a.value.should eq expected
+    end
+  end
+
+  it "undoes a paste, a replaced selection and a replaced text in one step each" do
+    a = area("one two")
+    a.update(Gum::TUI::PasteMsg.new("\nthree four"))
+    a.value.should eq "one two\nthree four"
+    undo(a)
+    a.value.should eq "one two"
+    press(a, "left", alt: true, shift: true)
+    type(a, "xy")
+    a.value.should eq "one xy"
+    undo(a)
+    a.value.should eq "one two"
+    a.selected.should be_nil
+    a.replace("edited\nelsewhere")
+    undo(a)
+    a.value.should eq "one two"
+  end
+
+  it "drops the redo steps on a new edit" do
+    a = area("")
+    type(a, "a")
+    undo(a)
+    type(a, "b")
+    redo(a)
+    a.value.should eq "b"
+  end
+end
