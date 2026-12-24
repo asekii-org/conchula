@@ -21,7 +21,8 @@ module Conchula::Commands
         raise e
       end
       pty.release
-      model = Server.new(layout, listener, pty, log, script: script, scrollback: v.int("scrollback"))
+      model = Server.new(layout, listener, pty, log, script: script, scrollback: v.int("scrollback"),
+        border: v.style("border."))
       begin
         TUI::Program.new(model, alt_screen: true, mouse: true, drag: true).run
       ensure
@@ -41,12 +42,14 @@ module Conchula::Commands
     # `conchula session start`: starts a session server in the background and prints the shell lines that point later
     # conchula commands at it.
     def self.start(v : CLI::Values) : Nil
+      # The server has no stderr, so a bad layout must be reported here.
+      Layout.parse(v.string("layout"))
       path = socket_path
       owner = v.int("owner")
       owner = Process.ppid.to_i32 if owner <= 0
       exe = Process.executable_path || raise Error.new("cannot find the conchula executable")
       Process.new(exe, ["session", "serve", "--socket", path, "--layout", v.string("layout"), "--owner", owner.to_s,
-                        "--scrollback", v.int("scrollback").to_s],
+                        "--scrollback", v.int("scrollback").to_s] + v.style_args("border."),
         input: Process::Redirect::Close, output: Process::Redirect::Close, error: Process::Redirect::Close)
       log = nil
       deadline = Time.instant + 3.seconds
@@ -87,7 +90,8 @@ module Conchula::Commands
       listener = UNIXServer.new(path)
       pty = Term::Pty.like(tty) || Term::Pty.new(80, 24)
       log = pty.name
-      model = Server.new(layout, listener, pty, log, owner: v.int("owner").to_i64, scrollback: v.int("scrollback"))
+      model = Server.new(layout, listener, pty, log, owner: v.int("owner").to_i64, scrollback: v.int("scrollback"),
+        border: v.style("border."))
       begin
         TUI::Program.new(model, output: tty, alt_screen: true, mouse: true, drag: true).run
       ensure
@@ -123,9 +127,14 @@ module Conchula::Commands
       nil
     end
 
-    # Reads layouts such as `row(log, column(menu:10, preview):40%)`: `row`, `column` and `stack` hold panes
-    # and other layouts; a size after `:` is a number of cells, a percentage or `Nfr` for a weighted share of the
-    # rest, which is the default.
+    # Reads layouts such as `row(log, box(menu, title="Deploy"):40%:20..60, gap=1)`.
+    #
+    # `row`, `column` and `stack` hold panes and other layouts; `box` draws a border around one. A size after `:` is a
+    # number of cells, a percentage or `Nfr` for a weighted share of the rest, which is the default. `MIN..MAX` after a
+    # second `:` limits the size to that many cells; either number may be left out.
+    #
+    # Options follow the panes: `border=NAME`, `title="TEXT"` and `padding="TOP RIGHT BOTTOM LEFT"` on `box`, `row` and
+    # `column`, and `gap=CELLS` on `row` and `column`, which replaces the divider line with blank cells.
     module Layout
       # Returns the layout *text* describes, with a `Slot` for each pane.
       #
@@ -145,6 +154,17 @@ module Conchula::Commands
 
       # :nodoc:
       class Parser
+        # The containers and the options each takes.
+        OPTIONS = {
+          "row"    => %w(border title padding gap),
+          "column" => %w(border title padding gap),
+          "stack"  => [] of String,
+          "box"    => %w(border title padding),
+        }
+
+        # The largest number an option or limit takes.
+        MAX_CELLS = 9999
+
         @pos = 0
 
         def initialize(@text : String)
@@ -153,26 +173,9 @@ module Conchula::Commands
         def node : TUI::Node
           skip
           name = word
-          raise error("expected a pane name or row, column or stack") if name.empty?
+          raise error("expected a pane name or #{OPTIONS.keys.join(", ")}") if name.empty?
           skip
-          result = if peek == '(' && name.in?("row", "column", "stack")
-                     @pos += 1
-                     children = [node] of TUI::Node
-                     loop do
-                       skip
-                       break unless peek == ','
-                       @pos += 1
-                       children << node
-                     end
-                     expect(')')
-                     case name
-                     when "row"    then TUI::Split.new(TUI::Axis::Row, children)
-                     when "column" then TUI::Split.new(TUI::Axis::Column, children)
-                     else               TUI::Stack.new(children)
-                     end
-                   else
-                     TUI::Leaf.new(name, Slot.new(name))
-                   end
+          result = peek == '(' && OPTIONS.has_key?(name) ? container(name) : TUI::Leaf.new(name, Slot.new(name))
           skip
           if peek == ':'
             @pos += 1
@@ -186,7 +189,133 @@ module Conchula::Commands
           raise error("unexpected #{peek}") if @pos < @text.size
         end
 
+        # Reads the panes and options in the parentheses after *name*.
+        private def container(name : String) : TUI::Node
+          @pos += 1
+          children = [] of TUI::Node
+          seen = [] of String
+          border = name == "box" ? Border::ROUNDED : Border::NONE
+          title = ""
+          title_at = 0
+          padding = {0, 0, 0, 0}
+          gap = nil.as(Int32?)
+          loop do
+            skip
+            start = @pos
+            key = word
+            skip
+            if key.empty? || peek != '='
+              @pos = start
+              raise error("expected an option, as panes come before options") unless seen.empty?
+              raise error("box holds a single pane or layout") if name == "box" && children.size == 1
+              children << node
+            else
+              raise error("expected a pane before #{key}=", start) if children.empty?
+              check_option(name, key, seen, start)
+              seen << key
+              @pos += 1
+              skip
+              at = @pos
+              text = value(key)
+              case key
+              when "border"  then border = named_border(text, at)
+              when "title"   then title, title_at = title_text(text, at), start
+              when "padding" then padding = sides(text, at)
+              when "gap"     then gap = cells(text) || raise error("gap takes a number of cells up to #{MAX_CELLS}", at)
+              end
+            end
+            skip
+            break unless peek == ','
+            @pos += 1
+          end
+          expect(')')
+          return TUI::Stack.new(children) if name == "stack"
+          raise error("title needs a border", title_at) if border.none? && seen.includes?("title")
+
+          axis = name == "column" ? TUI::Axis::Column : TUI::Axis::Row
+          split = TUI::Split.new(axis, children, frame: border, gap: gap, padding: padding)
+          split.heading = title
+          split
+        end
+
+        private def check_option(name : String, key : String, seen : Array(String), at : Int32) : Nil
+          known = OPTIONS[name]
+          unless known.includes?(key)
+            takes = known.empty? ? "no options" : known.join(", ")
+            raise error("unknown option #{key}, as #{name} takes #{takes}", at)
+          end
+          raise error("#{key} is given twice", at) if seen.includes?(key)
+        end
+
+        # Reads an option's value: quoted, or bare up to a comma, parenthesis or space.
+        private def value(key : String) : String
+          start = @pos
+          if (quote = peek) && quote.in?('"', '\'')
+            stop = @text.index(quote, start + 1) || raise error("unclosed quote", start)
+            @pos = stop + 1
+            return @text[start + 1...stop]
+          end
+          while (c = peek) && !c.whitespace? && !c.in?(',', ')')
+            @pos += 1
+          end
+          raise error("expected a value for #{key}", start) if @pos == start
+          @text[start...@pos]
+        end
+
+        private def named_border(text : String, at : Int32) : Border
+          Border::NAMED[text]? || raise error("border takes #{Border::NAMED.keys.join(", ")}", at)
+        end
+
+        private def title_text(text : String, at : Int32) : String
+          raise error("title takes a single line of plain text", at) if text.each_char.any?(&.control?)
+          text
+        end
+
+        # Reads *text* as one, two or four numbers, as `--padding` does.
+        private def sides(text : String, at : Int32) : {Int32, Int32, Int32, Int32}
+          n = text.split.compact_map { |part| cells(part) }
+          if n.size == text.split.size
+            case n.size
+            when 1 then return {n[0], n[0], n[0], n[0]}
+            when 2 then return {n[0], n[1], n[0], n[1]}
+            when 4 then return {n[0], n[1], n[2], n[3]}
+            end
+          end
+          raise error("padding takes 1, 2 or 4 numbers of cells up to #{MAX_CELLS}", at)
+        end
+
+        private def cells(text : String) : Int32?
+          return if text.empty? || !text.each_char.all?(&.ascii_number?)
+          text.to_i?.try { |n| n if n <= MAX_CELLS }
+        end
+
+        # Reads a size and the limits that may follow it.
         private def size : TUI::Size
+          share = length
+          skip
+          return share unless peek == ':'
+          @pos += 1
+          skip
+          start = @pos
+          min = limit
+          raise error("expected limits such as 20..60", start) unless @text[@pos, 2]? == ".."
+          @pos += 2
+          max = limit
+          raise error("expected limits such as 20..60", start) unless min || max
+          raise error("the limit #{min}..#{max} ends below its start", start) if min && max && min > max
+          TUI::Size.new(share.kind, share.value, min: min || 0, max: max)
+        end
+
+        private def limit : Int32?
+          start = @pos
+          while peek.try(&.ascii_number?)
+            @pos += 1
+          end
+          return if @pos == start
+          cells(@text[start...@pos]) || raise error("a limit is at most #{MAX_CELLS} cells", start)
+        end
+
+        private def length : TUI::Size
           skip
           start = @pos
           while (c = peek) && (c.ascii_number? || c == '.')
@@ -200,6 +329,7 @@ module Conchula::Commands
             @pos += 2
             TUI::Size.fill(number)
           else
+            raise error("the size is too large", start) if number > Int32::MAX
             TUI::Size.cells(number.to_i)
           end
         end
@@ -227,8 +357,8 @@ module Conchula::Commands
           @text[@pos]?
         end
 
-        private def error(message : String) : Error
-          Error.new("layout: #{message} at #{@pos + 1} in #{@text.inspect}")
+        private def error(message : String, at : Int32 = @pos) : Error
+          Error.new("layout: #{message} at #{at + 1} in #{@text.inspect}")
         end
       end
     end
@@ -678,12 +808,14 @@ module Conchula::Commands
       @stoppers = [] of Run
 
       def initialize(layout : TUI::Node, @listener : UNIXServer, @pty : Term::Pty, @log_path : String, *,
-                     @script : Process? = nil, @owner : Int64 = 0, scrollback : Int32 = 10_000)
+                     @script : Process? = nil, @owner : Int64 = 0, scrollback : Int32 = 10_000,
+                     border : Style = Style.new.foreground("240"))
         @scrollback = Shell::Scrollback.new(Math.max(scrollback, 1))
         @log = Pager::Model.new(Widgets::Viewport.new(0), "", Pager.renderer(""), rendered: false,
           show_line_numbers: false, line_number_style: Style.new, soft_wrap: true,
           match_style: Style.new.foreground("212").bold, match_highlight_style: Style.new.foreground("235").background("225"))
         @panes = TUI::Panes.new(layout)
+        @panes.divider_style = border
         @panes.leaves.each do |leaf|
           slot = leaf.model.as(Slot)
           @slots[slot.name] = slot

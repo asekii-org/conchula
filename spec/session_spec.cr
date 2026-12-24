@@ -8,11 +8,11 @@ private def leaf_names(node : Conchula::TUI::Node) : Array(String)
   names
 end
 
-private def server(layout = "row(log, menu:10)") : {Session::Server, UNIXServer, String}
+private def server(layout = "row(log, menu:10)", border = Conchula::Style.new.foreground("240")) : {Session::Server, UNIXServer, String}
   path = File.join(Dir.tempdir, "conchula-spec-#{Process.pid}-#{Random.rand(1_000_000)}.sock")
   listener = UNIXServer.new(path)
   pty = Conchula::Term::Pty.new(80, 24)
-  model = Session::Server.new(Session::Layout.parse(layout), listener, pty, "/dev/null")
+  model = Session::Server.new(Session::Layout.parse(layout), listener, pty, "/dev/null", border: border)
   model.update(Conchula::TUI::ResizeMsg.new(40, 6))
   {model, listener, path}
 end
@@ -129,6 +129,78 @@ describe Session::Layout do
     expect_raises(Conchula::Error, /unexpected/) { Session::Layout.parse("a b") }
     expect_raises(Conchula::Error, /twice/) { Session::Layout.parse("row(a, a)") }
   end
+
+  it "puts a box around a pane or layout" do
+    box = Session::Layout.parse("box(menu)").as(Conchula::TUI::Split)
+    leaf_names(box).should eq(%w(menu))
+    box.frame.should eq(Conchula::Border::ROUNDED)
+    box.padding.should eq({0, 0, 0, 0})
+
+    text = %q(box(column(a, b), border=thick, title="Deploy, now (1)", padding="0 1"):30)
+    box = Session::Layout.parse(text).as(Conchula::TUI::Split)
+    leaf_names(box).should eq(%w(a b))
+    box.frame.should eq(Conchula::Border::THICK)
+    box.heading.should eq("Deploy, now (1)")
+    box.padding.should eq({0, 1, 0, 1})
+    box.size.should eq(Conchula::TUI::Size.cells(30))
+  end
+
+  it "reads options on rows and columns" do
+    row = Session::Layout.parse("row(a, b, gap=2, border=double, title='It is', padding='1 2 3 4')").as(Conchula::TUI::Split)
+    row.gap.should eq(2)
+    row.frame.should eq(Conchula::Border::DOUBLE)
+    row.heading.should eq("It is")
+    row.padding.should eq({1, 2, 3, 4})
+
+    column = Session::Layout.parse("column( a , b , gap = 0 , padding = 1 )").as(Conchula::TUI::Split)
+    column.axis.should eq(Conchula::TUI::Axis::Column)
+    column.gap.should eq(0)
+    column.framed?.should be_false
+    column.padding.should eq({1, 1, 1, 1})
+    Session::Layout.parse("row(a, b)").as(Conchula::TUI::Split).gap.should be_nil
+  end
+
+  it "reads size limits" do
+    size = Conchula::TUI::Size
+    node = Session::Layout.parse("row(a:40%:20..60, b:1fr:20.., c:2fr:..60, d:9:0..5)").as(Conchula::TUI::Split)
+    node.children.map(&.size).should eq([size.ratio(0.4, min: 20, max: 60), size.fill(min: 20), size.fill(2.0, max: 60),
+                                         size.cells(9, max: 5)])
+  end
+
+  it "keeps box and option names usable as pane names" do
+    leaf_names(Session::Layout.parse("row(box, gap:3, title, border, padding)")).should eq(%w(box gap title border padding))
+  end
+
+  {
+    "row(gap=1)"                   => "expected a pane before gap= at 5",
+    "row(a, gap=1, b)"             => "panes come before options at 15",
+    "row(a, gap=1, gap=2)"         => "gap is given twice at 15",
+    "row(a, b, gap=-1)"            => "gap takes a number of cells up to 9999 at 15",
+    "row(a, b, gap=99999999999)"   => "gap takes a number of cells up to 9999 at 15",
+    "row(a, b, gap=)"              => "expected a value for gap at 15",
+    "row(a, b, color=1)"           => "unknown option color, as row takes border, title, padding, gap at 11",
+    "stack(a, b, gap=1)"           => "unknown option gap, as stack takes no options at 13",
+    "box(a, gap=1)"                => "unknown option gap, as box takes border, title, padding at 8",
+    "box(a, b)"                    => "box holds a single pane or layout at 8",
+    "box()"                        => "expected a pane name or row, column, stack, box at 5",
+    "box(a, border=round)"         => "border takes double, hidden, none, normal, rounded, thick at 15",
+    "box(a, padding='1 2 3')"      => "padding takes 1, 2 or 4 numbers of cells up to 9999 at 16",
+    "box(a, padding=x)"            => "padding takes 1, 2 or 4 numbers of cells up to 9999 at 16",
+    "box(a, title=\"x)"            => "unclosed quote at 14",
+    "box(a, title=\"x\ny\")"       => "title takes a single line of plain text at 14",
+    "box(a, title=x, border=none)" => "title needs a border at 8",
+    "row(a, title=x)"              => "title needs a border at 8",
+    "a:10:20"                      => "expected limits such as 20..60 at 6",
+    "a:10:.."                      => "expected limits such as 20..60 at 6",
+    "a:10:9..3"                    => "the limit 9..3 ends below its start at 6",
+    "a:10:1..99999"                => "a limit is at most 9999 cells at 9",
+    "a:99999999999"                => "the size is too large at 3",
+  }.each do |text, message|
+    it "rejects #{text.inspect}" do
+      error = expect_raises(Conchula::Error) { Session::Layout.parse(text) }
+      error.message.to_s.should contain(message)
+    end
+  end
 end
 
 describe Conchula::Context do
@@ -148,7 +220,33 @@ describe Conchula::Context do
   end
 end
 
+describe Session do
+  it "rejects a bad layout before starting a server" do
+    values = Conchula.app.parse(["session", "start", "--layout", "row(log, box(a, b))"], {} of String => String)
+    expect_raises(Conchula::Error, /^layout: /) { Session.start(values.as(Conchula::CLI::Values)) }
+  end
+
+  it "reads the border flags from the environment" do
+    values = Conchula.app.parse(["session", "run", "true"], {"CONCHULA_SESSION_BORDER_FOREGROUND" => "99"})
+    values.as(Conchula::CLI::Values).string("border.foreground").should eq "99"
+  end
+end
+
 describe Session::Server do
+  it "draws dividers and boxes in the border style" do
+    border = Conchula::Style.new.foreground("99")
+    model, listener, path = server("row(log, box(menu):10)", border)
+    begin
+      view = model.view
+      view.should contain(border.render("│"))
+      view.should contain("38;5;99m╭")
+      view.should_not contain("38;5;240m")
+    ensure
+      listener.close
+      File.delete?(path)
+    end
+  end
+
   it "gives a named pane to a guest, sends it the size and keys, and shows its view" do
     model, listener, path = server
     fake = Fake.new("MENU")

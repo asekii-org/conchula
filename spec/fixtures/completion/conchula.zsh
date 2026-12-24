@@ -196,15 +196,21 @@ _conchula_pager() {
 
 _conchula_session_run() {
     _arguments -C \
-        "--layout=[Panes, such as row(log, column(menu, preview):40%)]:panes, such as row(log, column(menu, preview):40%):" \
-        "--scrollback=[Log lines to keep]:log lines to keep:"
+        "--layout=[Panes, such as row(log, box(menu, title=Menu):40%)]:panes, such as row(log, box(menu, title=menu):40%):" \
+        "--scrollback=[Log lines to keep]:log lines to keep:" \
+        "--border.foreground=[Foreground Color]:foreground color:" \
+        "--border.background=[Background Color]:background color:" \
+
 }
 
 _conchula_session_start() {
     _arguments -C \
-        "--layout=[Panes, such as row(log, column(menu, preview):40%)]:panes, such as row(log, column(menu, preview):40%):" \
+        "--layout=[Panes, such as row(log, box(menu, title=Menu):40%)]:panes, such as row(log, box(menu, title=menu):40%):" \
         "--scrollback=[Log lines to keep]:log lines to keep:" \
-        "--owner=[Process whose end ends the session (default the parent)]:process whose end ends the session (default the parent):"
+        "--owner=[Process whose end ends the session (default the parent)]:process whose end ends the session (default the parent):" \
+        "--border.foreground=[Foreground Color]:foreground color:" \
+        "--border.background=[Background Color]:background color:" \
+
 }
 
 _conchula_session_stop() {

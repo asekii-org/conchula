@@ -800,6 +800,10 @@ _conchula_session_run()
     flags+=("--layout=")
     two_word_flags+=("--layout")
     flags+=("--scrollback")
+    flags+=("--border.foreground=")
+    two_word_flags+=("--border.foreground")
+    flags+=("--border.background=")
+    two_word_flags+=("--border.background")
 
     noun_aliases=()
 }
@@ -822,6 +826,10 @@ _conchula_session_start()
     two_word_flags+=("--layout")
     flags+=("--scrollback")
     flags+=("--owner")
+    flags+=("--border.foreground=")
+    two_word_flags+=("--border.foreground")
+    flags+=("--border.background=")
+    two_word_flags+=("--border.background")
 
     noun_aliases=()
 }

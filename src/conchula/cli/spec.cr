@@ -267,6 +267,12 @@ module Conchula::CLI
         .strikethrough(bool("#{prefix}strikethrough"))
         .underline(bool("#{prefix}underline"))
     end
+
+    # Returns the group added by `Command#styles` with *prefix* as `--NAME=VALUE` arguments, to hand it to another
+    # command with the same group.
+    def style_args(prefix : String = "") : Array(String)
+      STYLE_FIELDS.map { |field| "--#{prefix}#{field[0]}=#{@values["#{prefix}#{field[0]}"]}" }
+    end
   end
 
   # Returns CSS-style spacing ("1", "1 2" or "1 2 3 4") as top, right, bottom, left; zeros when malformed.

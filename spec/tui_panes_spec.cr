@@ -82,6 +82,37 @@ describe Conchula::TUI::Panes do
     Conchula::TUI::Panes.lengths([s.cells(3), s.cells(3)], 20).should eq([3, 16])
   end
 
+  it "keeps sizes between their minimum and maximum" do
+    s = Conchula::TUI::Size
+    lengths = ->(sizes : Array(Conchula::TUI::Size), total : Int32) { Conchula::TUI::Panes.lengths(sizes, total) }
+    lengths.call([s.ratio(0.5, max: 10), s.fill], 41).should eq([10, 30])
+    lengths.call([s.ratio(0.1, min: 20), s.fill], 41).should eq([20, 20])
+    lengths.call([s.fill(max: 5), s.fill, s.fill], 32).should eq([5, 12, 13])
+    lengths.call([s.fill(min: 20), s.fill, s.fill], 32).should eq([20, 5, 5])
+    lengths.call([s.fill(min: 20, max: 10), s.fill], 41).should eq([20, 20])
+    # A minimum later in the order is kept out of the reach of what comes before it.
+    lengths.call([s.cells(50), s.fill(min: 5)], 20).should eq([14, 5])
+  end
+
+  it "gives the earlier minimums their room first when they don't all fit" do
+    s = Conchula::TUI::Size
+    Conchula::TUI::Panes.lengths([s.fill(min: 10), s.fill(min: 10)], 16).should eq([10, 5])
+    Conchula::TUI::Panes.lengths([s.fill(min: 10), s.cells(4, min: 4)], 6).should eq([5, 0])
+  end
+
+  it "gives what the maximums leave over to the last size that can grow" do
+    s = Conchula::TUI::Size
+    Conchula::TUI::Panes.lengths([s.cells(5), s.fill(max: 10)], 41).should eq([30, 10])
+    Conchula::TUI::Panes.lengths([s.fill(max: 5), s.fill(max: 5)], 41).should eq([5, 5])
+  end
+
+  it "takes the gap off the room" do
+    s = Conchula::TUI::Size
+    Conchula::TUI::Panes.lengths([s.fill, s.fill], 20, 0).should eq([10, 10])
+    Conchula::TUI::Panes.lengths([s.fill, s.fill], 20, 4).should eq([8, 8])
+    Conchula::TUI::Panes.lengths([] of Conchula::TUI::Size, 20).should be_empty
+  end
+
   it "sizes each pane and draws them with dividers" do
     panes, a, b, c = layout
     a.view.lines.first.should eq("a 10x12")
@@ -241,6 +272,78 @@ describe "Conchula::TUI::Panes frames" do
     panes.update(Conchula::TUI::MouseMsg.new(Conchula::TUI::MouseMsg::Button::Left, 6, 1))
     b.mice.last.x.should eq 0
     b.mice.last.y.should eq 0
+  end
+end
+
+private def drawn(split : Conchula::TUI::Split, width : Int32, height : Int32) : Array(String)
+  split.frame_style = Conchula::Style.new
+  panes = Conchula::TUI::Panes.new(split)
+  panes.update(Conchula::TUI::ResizeMsg.new(width, height))
+  Conchula::Ansi.strip(panes.view).split('\n')
+end
+
+describe "Conchula::TUI::Panes gaps and padding" do
+  it "boxes one pane with padding" do
+    box = Conchula::TUI.box(Conchula::TUI.pane("a", Fake.new("a")), heading: "t", padding: {1, 2, 0, 1})
+    drawn(box, 12, 5).should eq [
+      "╭─ t ──────╮",
+      "│          │",
+      "│ a 7x2    │",
+      "│ a        │",
+      "╰──────────╯",
+    ]
+  end
+
+  it "puts blank cells in place of the dividers" do
+    pane = ->(name : String) { Conchula::TUI.pane(name, Fake.new(name)) }
+    drawn(Conchula::TUI.row(pane.call("a"), pane.call("b"), gap: 2), 12, 1).should eq ["a 5x1  b 5x1"]
+    drawn(Conchula::TUI.row(pane.call("a"), pane.call("b"), gap: 0), 12, 1).should eq ["a 6x1 b 6x1 "]
+    drawn(Conchula::TUI.column(pane.call("a"), pane.call("b"), gap: 1), 5, 3).should eq ["a 5x1", "     ", "b 5x1"]
+    drawn(Conchula::TUI.row(pane.call("a"), pane.call("b"), gap: 1, frame: Conchula::Border::NORMAL), 13, 3).should eq [
+      "┌───────────┐", "│a 5x1 b 5x1│", "└───────────┘",
+    ]
+  end
+
+  it "runs the dividers through the padding" do
+    pane = ->(name : String) { Conchula::TUI.pane(name, Fake.new(name)) }
+    drawn(Conchula::TUI.row(pane.call("a"), pane.call("b"), padding: {1, 1, 0, 1}, frame: Conchula::Border::NORMAL), 15, 4).should eq [
+      "┌──────┬──────┐", "│      │      │", "│ a 5x1│b 5x1 │", "└──────┴──────┘",
+    ]
+    drawn(Conchula::TUI.column(pane.call("a"), pane.call("b"), padding: {0, 1, 0, 1}, frame: Conchula::Border::NORMAL), 9, 5).should eq [
+      "┌───────┐", "│ a 5x1 │", "├───────┤", "│ b 5x1 │", "└───────┘",
+    ]
+  end
+
+  it "leaves the room no pane may take blank" do
+    size = Conchula::TUI::Size.fill(max: 5)
+    drawn(Conchula::TUI.row(Conchula::TUI.pane("a", Fake.new("a"), size)), 8, 1).should eq ["a 5x1   "]
+    drawn(Conchula::TUI.column(Conchula::TUI.pane("a", Fake.new("a"), Conchula::TUI::Size.fill(max: 1))), 5, 2).should eq ["a 5x1", "     "]
+  end
+
+  it "fills its rectangle exactly however small it is" do
+    {Conchula::TUI::Axis::Row, Conchula::TUI::Axis::Column}.each do |axis|
+      {nil, 0, 3}.each do |gap|
+        {Conchula::Border::NONE, Conchula::Border::ROUNDED}.each do |frame|
+          (1..9).each do |width|
+            (1..9).each do |height|
+              nodes = Array(Conchula::TUI::Node).new(3) { |i| Conchula::TUI.pane("p#{i}", Fake.new("p#{i}")) }
+              lines = drawn(Conchula::TUI::Split.new(axis, nodes, frame: frame, gap: gap, padding: {1, 2, 1, 2}), width, height)
+              lines.size.should eq height
+              lines.each { |l| Conchula::Ansi.width(l).should eq width }
+            end
+          end
+        end
+      end
+    end
+  end
+
+  it "sends the mouse past the padding" do
+    a = Fake.new("a")
+    panes = Conchula::TUI::Panes.new(Conchula::TUI.box(Conchula::TUI.pane("a", a), padding: {1, 1, 1, 1}))
+    panes.update(Conchula::TUI::ResizeMsg.new(10, 6))
+    panes.update(Conchula::TUI::MouseMsg.new(Conchula::TUI::MouseMsg::Button::Left, 2, 2))
+    a.mice.last.x.should eq 0
+    a.mice.last.y.should eq 0
   end
 end
 

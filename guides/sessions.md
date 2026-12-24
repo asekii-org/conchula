@@ -26,12 +26,29 @@ Without `CONCHULA_PANE`, a command uses the focused pane. When the script ends, 
 | `row(a, b)` | side by side |
 | `column(a, b)` | below each other |
 | `stack(a, b)` | tabs |
+| `box(a)` | a border around one pane or layout |
 | `a:30`, `a:40%`, `a:2fr` | size in cells, in percent, or as a share |
+| `a:40%:20..60`, `a:1fr:20..`, `a:1fr:..60` | the same with a smallest and a largest size in cells |
 
 `log` is the pane for output. A pane whose name starts with `term` runs your shell. Other names are yours to choose; a
 `CONCHULA_PANE` that the layout does not have opens a new pane next to the focused one, and closes with its command.
 
-`CONCHULA_SESSION_LAYOUT` sets the default layout.
+Options follow the panes inside the parentheses:
+
+| Option | Where | Meaning |
+| --- | --- | --- |
+| `border=rounded` | `box`, `row`, `column` | border: `rounded`, `thick`, `normal`, `double`, `hidden` or `none`; a `box` starts out `rounded` |
+| `title="Deploy"` | `box`, `row`, `column` | text on the top edge; needs a border |
+| `padding=1`, `padding="0 1"` | `box`, `row`, `column` | blank cells inside the border, in the order `--padding` takes them |
+| `gap=1` | `row`, `column` | blank cells between panes in place of the line; `gap=0` makes them touch |
+
+```bash
+conchula session run --layout 'row(log, box(menu, title="Deploy", padding="0 1"):40%:20..60, gap=1)' -- ./deploy.sh
+```
+
+When the smallest sizes do not all fit, the panes listed first get theirs.
+
+`--border.foreground`, `--border.background` and text styles such as `--border.bold` style the borders and the lines between panes, as does `CONCHULA_SESSION_BORDER_FOREGROUND`. `CONCHULA_SESSION_LAYOUT` sets the default layout.
 
 ## Start a session inside a script
 
