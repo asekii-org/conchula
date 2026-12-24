@@ -36,7 +36,7 @@ module Conchula::Commands
 
     # Drops the characters a backspace takes back, which is how man pages mark bold and underlined text.
     private def self.drop_overstrikes(text : String) : String
-      text.includes?('\b') ? text.gsub(/.\x08/, "") : text
+      text.gsub(/.\x08/, "")
     end
 
     # Returns the text of the file *path* names, gunzipped when it ends in `.gz`, or nil when *path* names no
