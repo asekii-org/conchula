@@ -10,11 +10,18 @@ module Conchula::TUI
     CLEAR_LINE  = "\e[2K"
     CLEAR_BELOW = "\e[J"
     CURSOR_HOME = "\e[H"
+    CURSOR_ASK  = "\e[6n"
 
     @lines = [] of String
     @last_frame : String? = nil
     # The width the previous frame was drawn at, 0 when unknown.
     @cols = 0
+    # Lines the last frame lost at the top because the screen was too short.
+    @dropped = 0
+    # The screen row of the frame's first line, nil when unknown.
+    @top : Int32? = nil
+    # How far the cursor was below the frame's first line when its position was asked for.
+    @asked : Int32? = nil
 
     def initialize(@io : IO::FileDescriptor, *, @alt_screen : Bool = false)
       @profile = Ansi::Profile.detect(@io, ENV.to_h)
@@ -36,9 +43,11 @@ module Conchula::TUI
       lines = lines.map { |l| Ansi.truncate(l, cols) } if cols > 0
       # Terminals drop blank cells when they reflow, so padding would make rewinding count rows that are gone.
       lines = lines.map { |l| Renderer.trim(l) }
+      dropped = 0
       if rows > 0 && lines.size > rows
         # The alternate screen clips the frame at the bottom; inline frames drop lines from the top.
-        lines = @alt_screen ? lines[0, rows] : lines[(lines.size - rows)..]
+        dropped = lines.size - rows unless @alt_screen
+        lines = lines[dropped, rows]
       end
       frame = String.build do |buf|
         rewind(buf, cols)
@@ -48,6 +57,9 @@ module Conchula::TUI
         end
         buf << CLEAR_BELOW if lines.size < Renderer.rows(@lines, @cols, cols)
       end
+      # A frame of another height may have scrolled the screen.
+      forget_position if lines.size != @lines.size || cols != @cols
+      @dropped = dropped
       @lines = lines
       @cols = cols
       @io << frame
@@ -74,6 +86,39 @@ module Conchula::TUI
       @io << PASTE_OFF << SHOW_CURSOR
       @io.flush
       @lines.clear
+      forget_position
+    end
+
+    # Returns the line of the last view shown at screen row *y*, or nil while the frame's position is unknown. Rows
+    # above and below the frame give lines outside the view.
+    # :nodoc:
+    def view_row(y : Int32) : Int32?
+      return y if @alt_screen
+      @top.try { |top| y - top + @dropped }
+    end
+
+    # Asks the terminal for the cursor's position; the answer goes to `#cursor_at`.
+    # :nodoc:
+    def ask_position : Nil
+      cols = Term.size(@io).try(&.[0]) || 0
+      @asked = Renderer.rows(@lines, @cols, cols) - 1
+      @io << CURSOR_ASK
+      @io.flush
+    end
+
+    # Takes the screen row the cursor was on when `#ask_position` was called. It is ignored when the frame has
+    # changed height since.
+    # :nodoc:
+    def cursor_at(row : Int32) : Nil
+      @asked.try { |below| @top = row - below }
+      @asked = nil
+    end
+
+    # Drops the frame's position, as after a resize.
+    # :nodoc:
+    def forget_position : Nil
+      @top = nil
+      @asked = nil
     end
 
     # Moves the cursor to the start of the previous frame, now that the terminal is *cols* wide.

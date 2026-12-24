@@ -55,6 +55,11 @@ module Conchula::TUI
     def wheel? : Bool
       button.wheel_up? || button.wheel_down? || button.wheel_left? || button.wheel_right?
     end
+
+    # Returns the same event at column *x* and row *y*.
+    def at(x : Int32, y : Int32) : MouseMsg
+      MouseMsg.new(button, x, y, release: release?, shift: shift?, alt: alt?, ctrl: ctrl?, motion: motion?)
+    end
   end
 
   # The terminal's size, sent at start and on every resize.
@@ -63,6 +68,24 @@ module Conchula::TUI
     getter height : Int32
 
     def initialize(@width : Int32, @height : Int32)
+    end
+  end
+
+  # The screen row of the cursor, in answer to a query.
+  # :nodoc:
+  class CursorMsg < Msg
+    getter row : Int32
+
+    def initialize(@row : Int32)
+    end
+  end
+
+  # Tells that the terminal had its time to answer cursor query *question*.
+  # :nodoc:
+  class CursorLateMsg < Msg
+    getter question : Int32
+
+    def initialize(@question : Int32)
     end
   end
 
@@ -165,6 +188,7 @@ module Conchula::TUI
     @channel = Channel(Msg).new(64)
     @done = false
     @tty : IO::FileDescriptor? = nil
+    @parser = InputParser.new
 
     MOUSE_ON  = "\e[?1000h\e[?1006h"
     MOUSE_OFF = "\e[?1006l\e[?1000l"
@@ -190,11 +214,12 @@ module Conchula::TUI
       end
       @tty = tty = @input ? Term.open_input : nil
       renderer = Renderer.new(@output, alt_screen: @alt_screen)
+      locator = MouseLocator.new(renderer)
       reason = nil
       begin
         tty.try(&.raw!)
         renderer.start
-        @output << (@drag ? DRAG_ON : MOUSE_ON) if @mouse && tty
+        report_mouse(true)
         Signal::WINCH.trap { send_size(@tty) }
         Signal::INT.trap { @channel.send(InterruptMsg.new) }
         Signal::TERM.trap { @channel.send(InterruptMsg.new) }
@@ -203,13 +228,14 @@ module Conchula::TUI
         send_size(tty)
         execute(@model.init)
         renderer.render(@model.view)
-        reason = loop_messages(renderer)
+        reason = loop_messages(renderer, locator)
       ensure
+        await_answer(locator)
         @done = true
         Signal::WINCH.reset
         Signal::INT.reset
         Signal::TERM.reset
-        @output << (@drag ? DRAG_OFF : MOUSE_OFF) if @mouse && tty
+        report_mouse(false)
         renderer.stop(reason == :quit ? @model.view : "")
         @tty.try do |t|
           next if t.closed?
@@ -232,7 +258,35 @@ module Conchula::TUI
       end
     end
 
-    private def loop_messages(renderer : Renderer) : Symbol
+    private def report_mouse(on : Bool) : Nil
+      return unless @mouse && @tty
+      @output << (on ? (@drag ? DRAG_ON : MOUSE_ON) : (@drag ? DRAG_OFF : MOUSE_OFF))
+      @output.flush
+    end
+
+    # Takes the answer to an open cursor query, so that it does not end up in the shell or an editor as typed text.
+    # Returns the other messages that arrived meanwhile.
+    private def await_answer(locator : MouseLocator) : Array(Msg)
+      others = [] of Msg
+      while locator.asking?
+        case msg = @channel.receive
+        when CursorMsg     then locator.reset
+        when CursorLateMsg then locator.give_up(msg.question)
+        else                    others << msg
+        end
+      end
+      others
+    end
+
+    private def expect_answer(question : Int32) : Nil
+      @parser.expect_cursor = true
+      spawn do
+        sleep MouseLocator::PATIENCE
+        @channel.send(CursorLateMsg.new(question)) unless @done
+      end
+    end
+
+    private def loop_messages(renderer : Renderer, locator : MouseLocator) : Symbol
       loop do
         msg = @channel.receive
         case msg
@@ -243,18 +297,39 @@ module Conchula::TUI
           msg.cmds.each { |c| execute(c) }
           next
         when ExecMsg
+          others = await_answer(locator)
+          spawn { others.each { |other| send(other) } } unless others.empty?
           msg = exec(msg, renderer) || next
+        when ResizeMsg
+          renderer.forget_position
+        when MouseMsg
+          msg = locator.locate(msg) { expect_answer(locator.question) } || next
+        when CursorMsg
+          locator.answer(msg.row).each do |held|
+            update(held, renderer).try { |reason| return reason }
+          end
+          next
+        when CursorLateMsg
+          @parser.expect_cursor = false if locator.give_up(msg.question)
+          next
         end
-        cmd = @model.update(msg)
-        return :quit if cmd == QUIT
-        return :interrupt if cmd == INTERRUPT
-        execute(cmd)
-        renderer.render(@model.view)
+        update(msg, renderer).try { |reason| return reason }
       end
+    end
+
+    # Gives *msg* to the model and draws the result; returns why the program ends, if it does.
+    private def update(msg : Msg, renderer : Renderer) : Symbol?
+      cmd = @model.update(msg)
+      return :quit if cmd == QUIT
+      return :interrupt if cmd == INTERRUPT
+      execute(cmd)
+      renderer.render(@model.view)
+      nil
     end
 
     # Releases the terminal, runs the process in the foreground, then takes the terminal back.
     private def exec(msg : ExecMsg, renderer : Renderer) : Msg?
+      report_mouse(false)
       renderer.stop("")
       @tty.try do |t|
         t.cooked!
@@ -273,6 +348,7 @@ module Conchula::TUI
         spawn_reader(tty) if tty
       end
       renderer.start
+      report_mouse(true)
       renderer.render(@model.view)
       msg.callback.call(success)
     end
@@ -304,7 +380,7 @@ module Conchula::TUI
       # newline; give those back their carriage return so enter typed ahead still submits.
       cooked = Term.pending(tty)
       spawn do
-        parser = InputParser.new
+        parser = @parser = InputParser.new
         buf = Bytes.new(4096)
         until @done || tty.closed?
           n = begin

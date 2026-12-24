@@ -23,6 +23,20 @@ describe "Conchula::TUI mouse input" do
     feed("\e[<35;5;5M").should be_empty
   end
 
+  it "reads a cursor report only while one is expected" do
+    feed("\e[1;2R").first.to_s.should eq("shift+f3")
+    parser = Conchula::TUI::InputParser.new
+    parser.expect_cursor = true
+    msgs = parser.feed("\e[7;2R\e[1;2R".to_slice)
+    msgs.first.as(Conchula::TUI::CursorMsg).row.should eq(6)
+    msgs.last.to_s.should eq("shift+f3")
+  end
+
+  it "moves an event and keeps its flags" do
+    m = feed("\e[<20;10;4m").first.as(Conchula::TUI::MouseMsg).at(1, 2)
+    {m.x, m.y, m.release?, m.shift?, m.ctrl?, m.alt?}.should eq({1, 2, true, true, true, false})
+  end
+
   it "keeps keys after a report" do
     msgs = feed("\e[<64;1;1Mq")
     msgs.size.should eq(2)
