@@ -55,20 +55,20 @@ module Gum
       Language::Markdown
     end
 
-    MD_FENCED      = /(?m)^ {0,3}(`{3,}|~{3,})[^\n]*\n(?:.*\n)*? {0,3}\1[ \t]*$/
-    MD_LINK        = /!?\[[^\]\n]+\]\((?:https?:\/\/|\.{0,2}\/|#|[\w-]+\.[a-z]{2,4}\b)[^)\s]*(?:[ \t]+"[^"\n]*")?\)/
-    MD_TABLE       = /(?m)^\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?[ \t]*$/
-    MD_SECTION     = /(?m)^\#{1,6}[ \t]+\S[^\n]*\n[ \t]*\n(?![ \t]*#)/
-    MD_LIST        = /(?m)^ {0,3}(?:[-*+]|\d{1,3}[.)])[ \t]+\S/
-    MD_INLINE      = /\*\*[^*\s][^*\n]*\*\*|(?<![\w`])`[^`\n]+`(?![\w`])/
-    CODE_LINE      = /(?m)^(?:[ \t]*(?:import|from|def|class|func|fn|function|package|use|require|include|const|let|var|return|if|for|while|public|private|struct|enum|module)\b[^\n]*|[^\n]*(?:[;{}]|\)\s*:|=>|->)[ \t]*)$/
-    COMMENT_LINE   = /\A(?:[ \t]*(?:\/\/|\/\*|"""|'''|--[ \t]|;;|<!--)|[ \t]+\*(?:[ \t]|\/|$))/
-    HASH_LINE      = /\A[ \t]*#/
-    LEADING_WORD   = /\A[ \t]*\[?([A-Za-z][\w-]+)/
-    INDENTED_LINE  = /\A(?:\t| {4,})\S/
-    MD_LIST_ITEM   = /\A[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]/
-    KEY_LINE       = /\A[ \t]*(?:-[ \t]+)?["']?[\w.-]+["']?:(?:[ \t]|$)/
-    PLAIN_START    = /\A(?:#!|\s*\{|\s*\[\s*[\[{"\d]|diff --git |--- \S|\s*(?:<!--.*?-->\s*)*<(?i:!doctype|html|\?xml|head|body)\b)/
+    MD_FENCED     = /(?m)^ {0,3}(`{3,}|~{3,})[^\n]*\n(?:.*\n)*? {0,3}\1[ \t]*$/
+    MD_LINK       = /!?\[[^\]\n]+\]\((?:https?:\/\/|\.{0,2}\/|#|[\w-]+\.[a-z]{2,4}\b)[^)\s]*(?:[ \t]+"[^"\n]*")?\)/
+    MD_TABLE      = /(?m)^\|?[ \t]*:?-{3,}:?[ \t]*(?:\|[ \t]*:?-{3,}:?[ \t]*)+\|?[ \t]*$/
+    MD_SECTION    = /(?m)^\#{1,6}[ \t]+\S[^\n]*\n[ \t]*\n(?![ \t]*#)/
+    MD_LIST       = /(?m)^ {0,3}(?:[-*+]|\d{1,3}[.)])[ \t]+\S/
+    MD_INLINE     = /\*\*[^*\s][^*\n]*\*\*|(?<![\w`])`[^`\n]+`(?![\w`])/
+    CODE_LINE     = /(?m)^(?:[ \t]*(?:import|from|def|class|func|fn|function|package|use|require|include|const|let|var|return|if|for|while|public|private|struct|enum|module)\b[^\n]*|[^\n]*(?:[;{}]|\)\s*:|=>|->)[ \t]*)$/
+    COMMENT_LINE  = /\A(?:[ \t]*(?:\/\/|\/\*|"""|'''|--[ \t]|;;|<!--)|[ \t]+\*(?:[ \t]|\/|$))/
+    HASH_LINE     = /\A[ \t]*#/
+    LEADING_WORD  = /\A[ \t]*\[?([A-Za-z][\w-]+)/
+    INDENTED_LINE = /\A(?:\t| {4,})\S/
+    MD_LIST_ITEM  = /\A[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]/
+    KEY_LINE      = /\A[ \t]*(?:-[ \t]+)?["']?[\w.-]+["']?:(?:[ \t]|$)/
+    PLAIN_START   = /\A(?:#!|\s*\{|\s*\[\s*[\[{"\d]|diff --git |--- \S|\s*(?:<!--.*?-->\s*)*<(?i:!doctype|html|\?xml|head|body)\b)/
 
     # Returns whether *text* reads as a document `.markdown` renders: a man or mdoc page, AsciiDoc,
     # reStructuredText, or Markdown showing a closed code fence, a table, or two kinds of other construct
@@ -170,7 +170,7 @@ module Gum
       in .markdown?          then return TreeBuilder.parse(input)
       in .restructured_text? then DocUtil::RestructuredText::Parser.new(RestructuredTextBuilder.new, root).feed(input + "\n")
       in .man?               then DocUtil::Man::Parser.new(ManBuilder.new, root).feed(input + "\n")
-      in .ascii_doc?          then DocUtil::AsciiDoc::Parser.new(AsciiDocBuilder.new, root).feed(input + "\n")
+      in .ascii_doc?         then DocUtil::AsciiDoc::Parser.new(AsciiDocBuilder.new, root).feed(input + "\n")
       end
       root
     end

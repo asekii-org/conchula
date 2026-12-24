@@ -702,7 +702,7 @@ module Gum::Markdown
     segments = [] of String
     path.lchop('/').split('/').each do |seg|
       case seg
-      when "." then next
+      when "."  then next
       when ".." then segments.pop?
       else           segments << seg
       end

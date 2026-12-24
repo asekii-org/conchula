@@ -3,15 +3,15 @@ module Gum::Widgets
   class FilePicker
     MARGIN_BOTTOM = 5
 
-    GO_TO_TOP = Binding.new(%w(g), "g", "first")
+    GO_TO_TOP  = Binding.new(%w(g), "g", "first")
     GO_TO_LAST = Binding.new(%w(G), "G", "last")
-    DOWN      = Binding.new(%w(j down ctrl+n), "j", "down")
-    UP        = Binding.new(%w(k up ctrl+p), "k", "up")
-    PAGE_UP   = Binding.new(%w(K pgup), "pgup", "page up")
-    PAGE_DOWN = Binding.new(%w(J pgdown), "pgdown", "page down")
-    BACK      = Binding.new(%w(h backspace left esc), "h", "back")
-    OPEN      = Binding.new(%w(l right enter), "l", "open")
-    SELECT    = Binding.new(%w(enter), "enter", "select")
+    DOWN       = Binding.new(%w(j down ctrl+n), "j", "down")
+    UP         = Binding.new(%w(k up ctrl+p), "k", "up")
+    PAGE_UP    = Binding.new(%w(K pgup), "pgup", "page up")
+    PAGE_DOWN  = Binding.new(%w(J pgdown), "pgdown", "page down")
+    BACK       = Binding.new(%w(h backspace left esc), "h", "back")
+    OPEN       = Binding.new(%w(l right enter), "l", "open")
+    SELECT     = Binding.new(%w(enter), "enter", "select")
 
     # Styles of the listing.
     record Styles,
@@ -232,7 +232,7 @@ module Gum::Widgets
 
     private def read_dir(dir : String) : TUI::Cmd
       id, hidden = @id, @show_hidden
-      ->{
+      -> {
         names = begin
           Dir.children(dir)
         rescue File::Error

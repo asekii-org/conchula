@@ -21,8 +21,8 @@ module Gum::Term
   # The control message header: `cmsg_len` is a `size_t` on Linux and a `socklen_t` on Darwin, which also aligns
   # to 4 bytes instead of 8.
   {% if flag?(:darwin) %}
-    private CMSG_LEN_SIZE = 4
-    private CMSG_ALIGN    = 4
+    private CMSG_LEN_SIZE =      4
+    private CMSG_ALIGN    =      4
     private SOL_SOCKET    = 0xffff
   {% else %}
     private CMSG_LEN_SIZE = 8

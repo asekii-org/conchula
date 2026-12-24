@@ -15,10 +15,10 @@ module Gum::CLI
     # Returns the name kong uses in "expected X value" errors and placeholders.
     def type_name : ::String
       case self
-      in .bool?               then "bool"
-      in .string?, .strings?  then "string"
-      in .int?, .ints?        then "int"
-      in .duration?           then "duration"
+      in .bool?              then "bool"
+      in .string?, .strings? then "string"
+      in .int?, .ints?       then "int"
+      in .duration?          then "duration"
       end
     end
   end

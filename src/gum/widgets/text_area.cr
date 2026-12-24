@@ -5,31 +5,33 @@ module Gum::Widgets
     DEFAULT_MAX_WIDTH =   500
     MAX_LINES         = 10000
 
-    CHARACTER_FORWARD     = Binding.new(%w(right ctrl+f))
-    CHARACTER_BACKWARD    = Binding.new(%w(left ctrl+b))
-    WORD_FORWARD          = Binding.new(%w(alt+right alt+f))
-    WORD_BACKWARD         = Binding.new(%w(alt+left alt+b))
-    LINE_NEXT             = Binding.new(%w(down ctrl+n))
-    LINE_PREVIOUS         = Binding.new(%w(up ctrl+p))
-    DELETE_WORD_BACKWARD  = Binding.new(%w(alt+backspace ctrl+w))
-    DELETE_WORD_FORWARD   = Binding.new(%w(alt+delete alt+d))
-    DELETE_AFTER_CURSOR   = Binding.new(%w(ctrl+k))
-    DELETE_BEFORE_CURSOR  = Binding.new(%w(ctrl+u))
-    DELETE_CHAR_BACKWARD  = Binding.new(%w(backspace ctrl+h))
-    DELETE_CHAR_FORWARD   = Binding.new(%w(delete ctrl+d))
-    LINE_START            = Binding.new(%w(home ctrl+a))
-    LINE_END              = Binding.new(%w(end ctrl+e))
-    PAGE_UP               = Binding.new(%w(pgup))
-    PAGE_DOWN             = Binding.new(%w(pgdown))
-    PASTE                 = Binding.new(%w(ctrl+v))
-    INPUT_BEGIN           = Binding.new(%w(alt+< ctrl+home))
-    INPUT_END             = Binding.new(%w(alt+> ctrl+end))
-    CAPITALIZE_WORD       = Binding.new(%w(alt+c))
-    LOWERCASE_WORD        = Binding.new(%w(alt+l))
-    UPPERCASE_WORD        = Binding.new(%w(alt+u))
-    TRANSPOSE_BACKWARD    = Binding.new(%w(ctrl+t))
-    COPY                  = Binding.new(%w(alt+w))
-    CUT                   = Binding.new(%w(ctrl+x))
+    CHARACTER_FORWARD    = Binding.new(%w(right ctrl+f))
+    CHARACTER_BACKWARD   = Binding.new(%w(left ctrl+b))
+    WORD_FORWARD         = Binding.new(%w(alt+right alt+f))
+    WORD_BACKWARD        = Binding.new(%w(alt+left alt+b))
+    LINE_NEXT            = Binding.new(%w(down ctrl+n))
+    LINE_PREVIOUS        = Binding.new(%w(up ctrl+p))
+    DELETE_WORD_BACKWARD = Binding.new(%w(alt+backspace ctrl+w))
+    DELETE_WORD_FORWARD  = Binding.new(%w(alt+delete alt+d))
+    DELETE_AFTER_CURSOR  = Binding.new(%w(ctrl+k))
+    DELETE_BEFORE_CURSOR = Binding.new(%w(ctrl+u))
+    DELETE_CHAR_BACKWARD = Binding.new(%w(backspace ctrl+h))
+    DELETE_CHAR_FORWARD  = Binding.new(%w(delete ctrl+d))
+    LINE_START           = Binding.new(%w(home ctrl+a))
+    LINE_END             = Binding.new(%w(end ctrl+e))
+    PAGE_UP              = Binding.new(%w(pgup))
+    PAGE_DOWN            = Binding.new(%w(pgdown))
+    PASTE                = Binding.new(%w(ctrl+v))
+    INPUT_BEGIN          = Binding.new(%w(alt+< ctrl+home))
+    INPUT_END            = Binding.new(%w(alt+> ctrl+end))
+    CAPITALIZE_WORD      = Binding.new(%w(alt+c))
+    LOWERCASE_WORD       = Binding.new(%w(alt+l))
+    UPPERCASE_WORD       = Binding.new(%w(alt+u))
+    TRANSPOSE_BACKWARD   = Binding.new(%w(ctrl+t))
+    COPY                 = Binding.new(%w(alt+w))
+    CUT                  = Binding.new(%w(ctrl+x))
+    UNDO                 = Binding.new(%w(ctrl+z ctrl+_))
+    REDO                 = Binding.new(%w(ctrl+y alt+z))
 
     # Cursor moves, which keys with shift make into selections.
     enum Move
@@ -126,7 +128,9 @@ module Gum::Widgets
     @last_press : {Int32, Int32, Time::Instant}? = nil
     @clicks = 0
 
+    # Lines are shared with the states in `@history`: an edit puts a new line in place, never writes into one.
     @value : Array(Array(Char)) = [[] of Char]
+    @history = EditHistory.new
     @last_char_offset = 0
     @y_offset = 0
     @vp_width = 0
@@ -143,10 +147,19 @@ module Gum::Widgets
       @value.map(&.join).join('\n')
     end
 
-    # Replaces the text with *text* and moves the cursor to its end.
+    # Replaces the text with *text*, moves the cursor to its end and forgets the undo steps.
     def value=(text : String) : Nil
       reset
       insert(text)
+      follow_x
+    end
+
+    # Replaces the text with *text* and moves the cursor to its end, as an edit that can be undone.
+    def replace(text : String) : Nil
+      before = state
+      clear_text
+      insert(text)
+      @history.record(:other, before, state)
       follow_x
     end
 
@@ -182,7 +195,13 @@ module Gum::Widgets
       @cursor.blur
     end
 
+    # Removes the text and forgets the undo steps.
     def reset : Nil
+      clear_text
+      @history.clear
+    end
+
+    private def clear_text : Nil
       @anchor = nil
       @value = [[] of Char]
       @row = 0
@@ -293,14 +312,21 @@ module Gum::Widgets
       old_row, old_col = cursor_line_number, @col
       cmd = nil
       case msg
-      when TUI::PasteMsg
+      when TUI::PasteMsg, TextInput::ClipboardMsg
+        before = state
         delete_selection
         insert(msg.text)
-      when TextInput::ClipboardMsg
-        delete_selection
-        insert(msg.text)
+        @history.record(:other, before, state)
       when TUI::KeyMsg
-        cmd = handle_key(msg)
+        case msg
+        when UNDO then @history.undo(state).try { |s| restore(s) }
+        when REDO then @history.redo(state).try { |s| restore(s) }
+        else
+          before = state
+          split = selection ? true : word_start?(msg)
+          cmd = handle_key(msg)
+          @history.record(edit_kind(msg), before, state, split: split)
+        end
       when TUI::MouseMsg
         cmd = mouse(msg)
       end
@@ -322,6 +348,32 @@ module Gum::Widgets
         set_content(render_content)
       end
       @styles.base.render(viewport_view)
+    end
+
+    private def state : EditHistory::State
+      EditHistory::State.new(@value.dup, @row, @col)
+    end
+
+    private def restore(state : EditHistory::State) : Nil
+      @anchor = nil
+      @value = state.lines.dup
+      @row = state.row
+      self.cursor_column = state.col
+    end
+
+    private def edit_kind(msg : TUI::KeyMsg) : EditHistory::Kind
+      case msg
+      when DELETE_CHAR_BACKWARD, DELETE_CHAR_FORWARD then EditHistory::Kind::Delete
+      when @insert_newline                           then EditHistory::Kind::Other
+      else
+        msg.key.text.empty? || msg.key.ctrl? || msg.key.alt? ? EditHistory::Kind::Other : EditHistory::Kind::Type
+      end
+    end
+
+    # Returns whether typing *msg* starts a word, which undoes on its own.
+    private def word_start?(msg : TUI::KeyMsg) : Bool
+      return false if @col == 0 || msg.key.text.blank?
+      @value[@row][@col - 1]?.try(&.whitespace?) || false
     end
 
     private def handle_key(msg : TUI::KeyMsg) : TUI::Cmd?
@@ -372,11 +424,11 @@ module Gum::Widgets
         if @col <= 0
           merge_line_above(@row)
         elsif !line.empty?
-          line.delete_at(@col - 1)
+          @value[@row] = line[0, @col - 1] + line[@col..]
           self.cursor_column = @col - 1
         end
       when DELETE_CHAR_FORWARD
-        line.delete_at(@col) if !line.empty? && @col < line.size
+        line = @value[@row] = line[0, @col] + line[@col + 1..] if @col < line.size
         merge_line_below(@row) if @col >= line.size
       when DELETE_WORD_BACKWARD
         @col <= 0 ? merge_line_above(@row) : delete_word_left
@@ -392,7 +444,7 @@ module Gum::Widgets
       when CHARACTER_FORWARD  then character_right
       when LINE_NEXT          then cursor_line_relative(1)
       when WORD_FORWARD       then word_right { }
-      when PASTE              then return ->{ Clipboard.read.try { |t| TextInput::ClipboardMsg.new(t).as(TUI::Msg?) } }
+      when PASTE              then return -> { Clipboard.read.try { |t| TextInput::ClipboardMsg.new(t).as(TUI::Msg?) } }
       when CHARACTER_BACKWARD then character_left(false)
       when LINE_PREVIOUS      then cursor_line_relative(-1)
       when WORD_BACKWARD      then word_left
@@ -406,10 +458,10 @@ module Gum::Widgets
         reposition_view
       when PAGE_UP        then page_up
       when PAGE_DOWN      then page_down
-      when LOWERCASE_WORD then word_right { |_, i| @value[@row][i] = @value[@row][i].downcase }
-      when UPPERCASE_WORD then word_right { |_, i| @value[@row][i] = @value[@row][i].upcase }
+      when LOWERCASE_WORD then word_right { |_, i| change_char(i, &.downcase) }
+      when UPPERCASE_WORD then word_right { |_, i| change_char(i, &.upcase) }
       when CAPITALIZE_WORD
-        word_right { |n, i| @value[@row][i] = @value[@row][i].titlecase if n == 0 }
+        word_right { |n, i| change_char(i, &.titlecase) if n == 0 }
       when TRANSPOSE_BACKWARD then transpose_left
       else
         insert(msg.key.text)
@@ -440,7 +492,7 @@ module Gum::Widgets
     # Returns the command that puts the selected text on the clipboard.
     private def copy : TUI::Cmd?
       text = selected || return nil
-      ->{ Clipboard.copy(text); nil.as(TUI::Msg?) }
+      -> { Clipboard.copy(text); nil.as(TUI::Msg?) }
     end
 
     # A press places the cursor and starts a selection, a second selects the word there and a third the line; a
@@ -543,11 +595,17 @@ module Gum::Widgets
       chars
     end
 
+    private def change_char(i : Int32, & : Char -> Char) : Nil
+      line = @value[@row].dup
+      line[i] = yield line[i]
+      @value[@row] = line
+    end
+
     private def transpose_left : Nil
       line = @value[@row]
       return if @col == 0 || line.size < 2
       self.cursor_column = @col - 1 if @col >= line.size
-      line.swap(@col - 1, @col)
+      @value[@row] = line = line.dup.swap(@col - 1, @col)
       self.cursor_column = @col + 1 if @col < line.size
     end
 

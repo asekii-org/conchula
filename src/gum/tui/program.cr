@@ -93,17 +93,17 @@ module Gum::TUI
   end
 
   # Ends the program normally.
-  QUIT = ->{ QuitMsg.new.as(Msg?) }
+  QUIT = -> { QuitMsg.new.as(Msg?) }
 
   # Ends the program as aborted; `Program#run` raises `Gum::Aborted`.
-  INTERRUPT = ->{ InterruptMsg.new.as(Msg?) }
+  INTERRUPT = -> { InterruptMsg.new.as(Msg?) }
 
   # Returns a command that runs every one of *cmds*.
   def self.batch(cmds : Enumerable(Cmd?)) : Cmd?
     list = cmds.compact
     return nil if list.empty?
     return list.first if list.size == 1
-    ->{ BatchMsg.new(list).as(Msg?) }
+    -> { BatchMsg.new(list).as(Msg?) }
   end
 
   # :ditto:
@@ -113,7 +113,7 @@ module Gum::TUI
 
   # Returns a command that sends the message *block* builds after *span*.
   def self.tick(span : Time::Span, &block : -> Msg?) : Cmd
-    ->{
+    -> {
       sleep span
       block.call
     }

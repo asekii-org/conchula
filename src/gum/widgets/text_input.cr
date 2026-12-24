@@ -1,4 +1,5 @@
 require "base64"
+
 module Gum::Widgets
   # A single-line text field with Emacs-style editing keys.
   class TextInput
@@ -8,20 +9,20 @@ module Gum::Widgets
       None
     end
 
-    CHARACTER_FORWARD          = Binding.new(%w(right ctrl+f))
-    CHARACTER_BACKWARD         = Binding.new(%w(left ctrl+b))
-    WORD_FORWARD               = Binding.new(%w(alt+right ctrl+right alt+f))
-    WORD_BACKWARD              = Binding.new(%w(alt+left ctrl+left alt+b))
-    DELETE_WORD_BACKWARD       = Binding.new(%w(alt+backspace ctrl+w))
-    DELETE_WORD_FORWARD        = Binding.new(%w(alt+delete alt+d))
-    DELETE_AFTER_CURSOR        = Binding.new(%w(ctrl+k))
-    DELETE_BEFORE_CURSOR       = Binding.new(%w(ctrl+u))
-    DELETE_CHARACTER_BACKWARD  = Binding.new(%w(backspace ctrl+h))
-    DELETE_CHARACTER_FORWARD   = Binding.new(%w(delete ctrl+d))
-    LINE_START                 = Binding.new(%w(home ctrl+a))
-    LINE_END                   = Binding.new(%w(end ctrl+e))
-    PASTE                      = Binding.new(%w(ctrl+v))
-    SUGGESTION_KEYS            = Binding.new(%w(tab down ctrl+n up ctrl+p))
+    CHARACTER_FORWARD         = Binding.new(%w(right ctrl+f))
+    CHARACTER_BACKWARD        = Binding.new(%w(left ctrl+b))
+    WORD_FORWARD              = Binding.new(%w(alt+right ctrl+right alt+f))
+    WORD_BACKWARD             = Binding.new(%w(alt+left ctrl+left alt+b))
+    DELETE_WORD_BACKWARD      = Binding.new(%w(alt+backspace ctrl+w))
+    DELETE_WORD_FORWARD       = Binding.new(%w(alt+delete alt+d))
+    DELETE_AFTER_CURSOR       = Binding.new(%w(ctrl+k))
+    DELETE_BEFORE_CURSOR      = Binding.new(%w(ctrl+u))
+    DELETE_CHARACTER_BACKWARD = Binding.new(%w(backspace ctrl+h))
+    DELETE_CHARACTER_FORWARD  = Binding.new(%w(delete ctrl+d))
+    LINE_START                = Binding.new(%w(home ctrl+a))
+    LINE_END                  = Binding.new(%w(end ctrl+e))
+    PASTE                     = Binding.new(%w(ctrl+v))
+    SUGGESTION_KEYS           = Binding.new(%w(tab down ctrl+n up ctrl+p))
 
     # Text pasted from the clipboard with ctrl+v.
     class ClipboardMsg < TUI::Msg
@@ -113,7 +114,7 @@ module Gum::Widgets
         when LINE_END             then self.pos = @value.size
         when DELETE_AFTER_CURSOR  then delete_after_cursor
         when DELETE_BEFORE_CURSOR then delete_before_cursor
-        when PASTE                then return ->{ Clipboard.read.try { |t| ClipboardMsg.new(t).as(TUI::Msg?) } }
+        when PASTE                then return -> { Clipboard.read.try { |t| ClipboardMsg.new(t).as(TUI::Msg?) } }
         when DELETE_WORD_FORWARD  then delete_word_forward
         when SUGGESTION_KEYS
         else
@@ -186,10 +187,10 @@ module Gum::Widgets
       chars = [] of Char
       text.each_char do |c|
         case c
-        when Char::REPLACEMENT              then next
-        when '\r', '\n', '\t'               then chars << ' '
-        when .control?                      then next
-        else                                     chars << c
+        when Char::REPLACEMENT then next
+        when '\r', '\n', '\t'  then chars << ' '
+        when .control?         then next
+        else                        chars << c
         end
       end
       chars

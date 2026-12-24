@@ -157,23 +157,23 @@ module Gum::Commands
           raise error("expected a pane name or row, column or stack") if name.empty?
           skip
           result = if peek == '(' && name.in?("row", "column", "stack")
-                   @pos += 1
-                   children = [node] of TUI::Node
-                   loop do
-                     skip
-                     break unless peek == ','
                      @pos += 1
-                     children << node
+                     children = [node] of TUI::Node
+                     loop do
+                       skip
+                       break unless peek == ','
+                       @pos += 1
+                       children << node
+                     end
+                     expect(')')
+                     case name
+                     when "row"    then TUI::Split.new(TUI::Axis::Row, children)
+                     when "column" then TUI::Split.new(TUI::Axis::Column, children)
+                     else               TUI::Stack.new(children)
+                     end
+                   else
+                     TUI::Leaf.new(name, Slot.new(name))
                    end
-                   expect(')')
-                   case name
-                   when "row"    then TUI::Split.new(TUI::Axis::Row, children)
-                   when "column" then TUI::Split.new(TUI::Axis::Column, children)
-                   else               TUI::Stack.new(children)
-                   end
-                 else
-                   TUI::Leaf.new(name, Slot.new(name))
-                 end
           skip
           if peek == ':'
             @pos += 1
@@ -450,7 +450,7 @@ module Gum::Commands
             Widgets::Terminal.new(msg.argv, Math.max(@width, 1), Math.max(@height, 1))
           end
         rescue Error
-          return wrap(guest, ->{ msg.callback.call(false) })
+          return wrap(guest, -> { msg.callback.call(false) })
         end
         term.focused = @focused
         @overlay = {term, msg}
@@ -467,7 +467,7 @@ module Gum::Commands
           term.close
           success = term.status.try(&.success?) || false
           guest = @guest || return nil
-          return wrap(guest, ->{ exec.callback.call(success) })
+          return wrap(guest, -> { exec.callback.call(success) })
         end
         base = @base.as?(Widgets::Terminal) || return nil
         cmd = base.update(msg)
@@ -477,10 +477,10 @@ module Gum::Commands
       # Returns *cmd* run in *guest*'s context with its answer addressed to *guest*.
       private def wrap(guest : Guest, cmd : TUI::Cmd?) : TUI::Cmd?
         return nil unless cmd
-        return ->{ GuestMsg.new(guest, TUI::QuitMsg.new).as(TUI::Msg?) } if cmd == TUI::QUIT
-        return ->{ GuestMsg.new(guest, TUI::InterruptMsg.new).as(TUI::Msg?) } if cmd == TUI::INTERRUPT
+        return -> { GuestMsg.new(guest, TUI::QuitMsg.new).as(TUI::Msg?) } if cmd == TUI::QUIT
+        return -> { GuestMsg.new(guest, TUI::InterruptMsg.new).as(TUI::Msg?) } if cmd == TUI::INTERRUPT
         context = guest.context
-        ->{
+        -> {
           Gum.with_context(context) do
             msg = cmd.call
             msg ? GuestMsg.new(guest, msg).as(TUI::Msg?) : nil
@@ -702,7 +702,7 @@ module Gum::Commands
       def init : TUI::Cmd?
         cmds = [@panes.init, accept, read_log, inbox] of TUI::Cmd?
         if script = @script
-          cmds << ->{ ScriptDoneMsg.new(script.wait).as(TUI::Msg?) }
+          cmds << -> { ScriptDoneMsg.new(script.wait).as(TUI::Msg?) }
         end
         cmds << watch_owner if @owner > 0
         TUI.batch(cmds)
@@ -762,7 +762,7 @@ module Gum::Commands
         return nil if slot.try { |s| s.guest || s.overlay || s.base.is_a?(Widgets::Terminal) }
         if script = @script
           @pty.signal(Signal::INT) || Term.signal_group(script, Signal::INT)
-          ->{ nil.as(TUI::Msg?) }
+          -> { nil.as(TUI::Msg?) }
         else
           TUI::QUIT
         end
@@ -770,7 +770,7 @@ module Gum::Commands
 
       private def accept : TUI::Cmd
         listener = @listener
-        ->{
+        -> {
           socket = listener.accept?
           socket ? RequestMsg.new(Session.read_request(socket)).as(TUI::Msg?) : nil
         }
@@ -778,17 +778,17 @@ module Gum::Commands
 
       private def inbox : TUI::Cmd
         channel = @inbox
-        ->{ InboxMsg.new(channel.receive).as(TUI::Msg?) }
+        -> { InboxMsg.new(channel.receive).as(TUI::Msg?) }
       end
 
       private def read_log : TUI::Cmd
         pty = @pty
-        ->{ LogMsg.new(pty.read_text).as(TUI::Msg?) }
+        -> { LogMsg.new(pty.read_text).as(TUI::Msg?) }
       end
 
       private def watch_owner : TUI::Cmd
         owner = @owner
-        ->{
+        -> {
           while LibC.kill(owner.to_i32, 0) == 0
             sleep 100.milliseconds
           end
@@ -828,7 +828,7 @@ module Gum::Commands
           return nil
         end
         spawn { execute(run) }
-        ->{
+        -> {
           socket.read_byte rescue nil
           GoneMsg.new(run).as(TUI::Msg?)
         }

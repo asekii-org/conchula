@@ -102,14 +102,14 @@ module Gum::Commands
 
     # The option list with cursor, selection marks and page dots.
     class Model < TUI::Model
-      DOWN  = Widgets::Binding.new(%w(down j ctrl+j ctrl+n))
-      UP    = Widgets::Binding.new(%w(up k ctrl+k ctrl+p))
-      RIGHT = Widgets::Binding.new(%w(right l ctrl+f))
-      LEFT  = Widgets::Binding.new(%w(left h ctrl+b))
-      HOME  = Widgets::Binding.new(%w(g home))
-      END_  = Widgets::Binding.new(%w(G end))
-      ABORT = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "abort")
-      QUIT  = Widgets::Binding.new(%w(esc), "esc", "quit")
+      DOWN     = Widgets::Binding.new(%w(down j ctrl+j ctrl+n))
+      UP       = Widgets::Binding.new(%w(up k ctrl+k ctrl+p))
+      RIGHT    = Widgets::Binding.new(%w(right l ctrl+f))
+      LEFT     = Widgets::Binding.new(%w(left h ctrl+b))
+      HOME     = Widgets::Binding.new(%w(g home))
+      END_     = Widgets::Binding.new(%w(G end))
+      ABORT    = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "abort")
+      QUIT     = Widgets::Binding.new(%w(esc), "esc", "quit")
       SUBMIT   = Widgets::Binding.new(%w(enter ctrl+q), "enter", "submit")
       NAVIGATE = Widgets::Binding.new(%w(up down right left), "←↓↑→", "navigate")
 

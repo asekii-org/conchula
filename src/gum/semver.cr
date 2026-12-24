@@ -148,9 +148,9 @@ module Gum
         case c.op
         when "", "="
           c.dirty ? tilde(c, v) : v == c.con
-        when "!=" then not_equal(c, v)
-        when ">"  then greater(c, v)
-        when "<"  then v < c.con
+        when "!="       then not_equal(c, v)
+        when ">"        then greater(c, v)
+        when "<"        then v < c.con
         when ">=", "=>" then v >= c.con
         when "<=", "=<" then less_equal(c, v)
         when "~", "~>"  then tilde(c, v)

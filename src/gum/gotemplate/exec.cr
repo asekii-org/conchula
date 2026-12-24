@@ -403,11 +403,11 @@ module Gum::GoTemplate
   # Returns whether *value* counts as true in `if`, `with`, `and`, `or` and `not`.
   def self.truth(value : Value) : Bool
     case value
-    in Nil              then false
-    in Bool             then value
-    in Int64, UInt8     then value != 0
-    in Float64          then value != 0
-    in String           then !value.empty?
+    in Nil          then false
+    in Bool         then value
+    in Int64, UInt8 then value != 0
+    in Float64      then value != 0
+    in String       then !value.empty?
     end
   end
 end

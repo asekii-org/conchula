@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.13.0] - 2026-12-24
+
+### Added
+
+- add undo to write and the shell prompt, keep all styles in terminal panes
+
 ## [0.12.6] - 2026-12-24
 
 ### Fixed

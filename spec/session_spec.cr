@@ -67,7 +67,7 @@ private def pump(model : Gum::TUI::Model, cmd : Gum::TUI::Cmd?, depth = 0) : Nil
   case msg = cmd.call
   when Nil
   when Gum::TUI::BatchMsg then msg.cmds.each { |c| pump(model, c, depth + 1) }
-  else                          pump(model, model.update(msg), depth + 1)
+  else                         pump(model, model.update(msg), depth + 1)
   end
 end
 

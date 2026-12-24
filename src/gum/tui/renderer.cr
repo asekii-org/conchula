@@ -1,15 +1,15 @@
 module Gum::TUI
   # Draws frames inline below the cursor, repainting the previous frame in place.
   class Renderer
-    HIDE_CURSOR   = "\e[?25l"
-    SHOW_CURSOR   = "\e[?25h"
-    PASTE_ON      = "\e[?2004h"
-    PASTE_OFF     = "\e[?2004l"
-    ALT_SCREEN    = "\e[?1049h"
-    MAIN_SCREEN   = "\e[?1049l"
-    CLEAR_LINE    = "\e[2K"
-    CLEAR_BELOW   = "\e[J"
-    CURSOR_HOME   = "\e[H"
+    HIDE_CURSOR = "\e[?25l"
+    SHOW_CURSOR = "\e[?25h"
+    PASTE_ON    = "\e[?2004h"
+    PASTE_OFF   = "\e[?2004l"
+    ALT_SCREEN  = "\e[?1049h"
+    MAIN_SCREEN = "\e[?1049l"
+    CLEAR_LINE  = "\e[2K"
+    CLEAR_BELOW = "\e[J"
+    CURSOR_HOME = "\e[H"
 
     @lines = [] of String
     @last_frame : String? = nil

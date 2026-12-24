@@ -28,7 +28,7 @@ module Gum::Markdown
         param, more = list[i]
         param = 0 if param < 0
         case param
-        when 0                then reset
+        when 0 then reset
         when 1, 2, 3, 5, 6, 7, 8, 9
           @attributes << param
         when 4
@@ -39,14 +39,14 @@ module Gum::Markdown
           else
             @underline = "4"
           end
-        when 22       then @attributes.delete(1); @attributes.delete(2)
-        when 23       then @attributes.delete(3)
-        when 24       then @underline = nil
-        when 25       then @attributes.delete(5); @attributes.delete(6)
-        when 27       then @attributes.delete(7)
-        when 28       then @attributes.delete(8)
-        when 29       then @attributes.delete(9)
-        when 30..37   then @foreground = param.to_s
+        when 22     then @attributes.delete(1); @attributes.delete(2)
+        when 23     then @attributes.delete(3)
+        when 24     then @underline = nil
+        when 25     then @attributes.delete(5); @attributes.delete(6)
+        when 27     then @attributes.delete(7)
+        when 28     then @attributes.delete(8)
+        when 29     then @attributes.delete(9)
+        when 30..37 then @foreground = param.to_s
         when 38, 48, 58
           color, used = Pen.extended_color(list, i)
           if color
