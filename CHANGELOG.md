@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.13.1] - 2026-12-24
+
+### Fixed
+
+- keep prompt undo, make drafts and history private, write safe underline colors
+
 ## [0.13.0] - 2026-12-24
 
 ### Added

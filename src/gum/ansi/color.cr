@@ -98,11 +98,12 @@ module Gum
 
     # Returns the SGR parameters that select this color as underline color.
     def ul_sgr : String
+      # Joined with colons, so a terminal that does not know 58 skips the color as a whole.
       case @kind
-      in .basic?, .indexed? then "58;5;#{@value}"
+      in .basic?, .indexed? then "58:5:#{@value}"
       in .rgb?
         r, g, b = rgb
-        "58;2;#{r};#{g};#{b}"
+        "58:2::#{r}:#{g}:#{b}"
       end
     end
 

@@ -226,12 +226,14 @@ module Gum::Commands::Shell
       if (search = @search) && name != "ctrl+r"
         @search = nil
         if name == "esc"
-          area.value = search[0]
+          area.replace(search[0])
           update_hint
           return true_cmd
         end
         update_hint
       end
+      # Undo and redo leave the entry browsed to, so browsing starts over from the text they bring back.
+      @browsing = nil if Widgets::TextArea::UNDO === msg || Widgets::TextArea::REDO === msg
       return command_key(name) if @command_mode
       # While a command runs the prompt is its input, so a / goes to it.
       if name == "/" && area.value.empty? && @job.nil?
@@ -440,9 +442,14 @@ module Gum::Commands::Shell
 
     # Puts the command of *block* in the prompt, a `/` command in command mode.
     private def recall(block : Block) : TUI::Cmd?
-      command_mode(block.slash?)
-      area.value = block.command
-      @browsing = nil
+      # Undo must not bring a shell draft into a `/` prompt or back, so only a mode change drops the steps.
+      if @command_mode == block.slash?
+        @browsing = nil
+        area.replace(block.command)
+      else
+        command_mode(block.slash?)
+        area.value = block.command
+      end
       TUI.batch(@panes.focus(@panes["prompt"]), fit_prompt, true_cmd)
     end
 
@@ -507,7 +514,7 @@ module Gum::Commands::Shell
         area.value = "/"
         true_cmd
       when "tab"
-        area.value = @output.commands.complete(area.value)
+        area.replace(@output.commands.complete(area.value))
         true_cmd
       when "up", "down"
         browse(@command_history, name == "up" ? -1 : 1)
@@ -862,11 +869,11 @@ module Gum::Commands::Shell
       at += step
       if at >= entries.size
         @browsing = nil
-        area.value = @draft
+        area.replace(@draft)
       else
         at = at.clamp(0, entries.size - 1)
         @browsing = at
-        area.value = entries[at]
+        area.replace(entries[at])
       end
     end
 
@@ -876,7 +883,7 @@ module Gum::Commands::Shell
       found = (0...from).reverse_each.find { |i| @history[i].includes?(query) }
       if found
         @search = {query, found}
-        area.value = @history[found]
+        area.replace(@history[found])
       else
         @search = {query, from}
         @output.message = "no older command holds #{query}"
@@ -889,8 +896,19 @@ module Gum::Commands::Shell
       @history << line
       path = @history_path || return
       Dir.mkdir_p(File.dirname(path))
-      File.open(path, "a") { |f| f.puts Shell.history_entry(line) }
+      File.open(path, "a", perm: 0o600) do |f|
+        restrict(f)
+        f.puts Shell.history_entry(line)
+      end
     rescue File::Error | IO::Error
+    end
+
+    # Takes access to *file* from other users, as commands can hold secrets. A device such as `/dev/null` and
+    # a file of another owner stay as they are.
+    private def restrict(file : File) : Nil
+      info = file.info
+      file.chmod(0o600) if info.file? && info.permissions.value & 0o077 != 0
+    rescue File::Error
     end
 
     private def load_history : Nil

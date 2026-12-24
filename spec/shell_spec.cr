@@ -1,13 +1,22 @@
+require "file_utils"
 require "./spec_helper"
 
 private alias Shell = Gum::Commands::Shell
 
-private def shell_model(fold : Shell::FoldPolicy = Shell::FoldPolicy::Auto) : Shell::Model
+private def shell_model(fold : Shell::FoldPolicy = Shell::FoldPolicy::Auto, history_path : String? = nil) : Shell::Model
   model = Shell::Model.new(shell: "/bin/sh", prompt: "> ", prompt_style: Gum::Style.new, placeholder: "",
-    command_style: Gum::Style.new, status_style: Gum::Style.new, history_path: nil, scrollback: 100,
+    command_style: Gum::Style.new, status_style: Gum::Style.new, history_path: history_path, scrollback: 100,
     match_style: Gum::Style.new, match_highlight_style: Gum::Style.new, block_height: 3, fold: fold)
   model.update(Gum::TUI::ResizeMsg.new(60, 20))
   model
+end
+
+private def ctrl(model : Shell::Model, letter : String) : Nil
+  model.update(Gum::TUI::KeyMsg.new(Gum::TUI::Key.new(letter, ctrl: true)))
+end
+
+private def mode(path : String) : Int32
+  File.info(path).permissions.value.to_i & 0o777
 end
 
 private def key(name : String) : Gum::TUI::KeyMsg
@@ -173,6 +182,86 @@ describe Shell::Model do
   ensure
     ENV.delete("A")
     ENV.delete("B")
+  end
+
+  it "undoes browsing the history" do
+    model = shell_model
+    run_line(model, "true")
+    type(model, "draft")
+    press(model, "up")
+    ctrl(model, "z")
+    model.area.value.should eq("draft")
+  end
+
+  it "keeps the undo steps of a draft browsed away from and back to" do
+    model = shell_model
+    run_line(model, "true")
+    type(model, "draft")
+    press(model, "up", "down")
+    3.times { ctrl(model, "z") }
+    model.area.value.should_not eq("draft")
+  end
+
+  it "browses from the newest entry again after an undo" do
+    model = shell_model
+    run_line(model, "echo old")
+    run_line(model, "echo new")
+    type(model, "draft")
+    press(model, "up")
+    ctrl(model, "z")
+    type(model, "ed")
+    press(model, "up")
+    model.area.value.should eq("echo new")
+    press(model, "down")
+    model.area.value.should eq("drafted")
+  end
+
+  it "undoes a history search, taken or left with esc" do
+    model = shell_model
+    run_line(model, "echo found")
+    type(model, "echo")
+    ctrl(model, "r")
+    model.area.value.should eq("echo found")
+    ctrl(model, "z")
+    model.area.value.should eq("echo")
+    ctrl(model, "r")
+    press(model, "esc")
+    model.area.value.should eq("echo")
+    ctrl(model, "z")
+    model.area.value.should eq("echo found")
+  end
+
+  it "undoes recalling a command over a draft" do
+    model = shell_model
+    run_line(model, "echo y")
+    type(model, "draft")
+    press(model, "esc", "R")
+    model.area.value.should eq("echo y")
+    ctrl(model, "z")
+    model.area.value.should eq("draft")
+  end
+
+  it "undoes completing a / command" do
+    model = shell_model
+    press(model, "/")
+    type(model, "wr")
+    press(model, "tab")
+    model.area.value.should_not eq("wr")
+    ctrl(model, "z")
+    model.area.value.should eq("wr")
+  end
+
+  it "keeps the history file from other users" do
+    dir = File.tempname("gum-spec")
+    path = File.join(dir, "history")
+    run_line(shell_model(history_path: path), "true")
+    mode(path).should eq(0o600)
+    File.chmod(path, 0o644)
+    run_line(shell_model(history_path: path), "echo z")
+    mode(path).should eq(0o600)
+    File.read_lines(path).size.should eq(2)
+  ensure
+    FileUtils.rm_rf(dir) if dir
   end
 
   it "shows a command's output under its header" do

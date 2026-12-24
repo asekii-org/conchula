@@ -4,7 +4,7 @@ describe Gum::Ansi::Profile do
   it "keeps sub-parameters together when it reduces colors" do
     text = "\e[0;4:3;58;2;255;0;0mx\e[4:0m"
     Gum::Ansi::Profile::TrueColor.convert(text).should eq text
-    Gum::Ansi::Profile::ANSI256.convert(text).should eq "\e[;4:3;58;5;196mx\e[4:0m"
+    Gum::Ansi::Profile::ANSI256.convert(text).should eq "\e[;4:3;58:5:196mx\e[4:0m"
     Gum::Ansi::Profile::ASCII.convert(text).should eq "\e[;4:3mx\e[4:0m"
   end
 
