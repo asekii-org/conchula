@@ -6,6 +6,42 @@ require "./session/slot"
 require "./session/run"
 require "./session/events"
 require "./session/server"
+require "./session/handle"
+require "./spin"
+
+module Conchula
+  CLI.declare Session, "Run a command with its conchula commands in panes", command: "run" do
+    key_map "CONCHULA_SESSION_MAP"
+    arg "command", :strings, "Command to run"
+    flag "layout", :string, "Panes, such as row(log, box(menu, title=Menu):40%)", default: "log", env: true
+    flag "scrollback", :int, "Log lines to keep", default: "10000", env: true
+    styles "border.", {"foreground" => "240"}
+
+    # Shows panes on the screen while the block runs and returns the block's value.
+    #
+    # The block gets a `Session`, whose methods show prompts in the panes, write to
+    # the log pane, run programs and pass events. Prompts called directly in the
+    # block go to the pane that has the focus. *layout* names the panes, as in
+    # `row(log, box(menu, title=Menu):40%)`.
+    #
+    # The session ends with its block. The text of the log is then printed to
+    # stdout, and an exception of the block is raised again.
+    #
+    # Raises `Aborted` when ctrl+c ends the session, and `Error` for an invalid
+    # *layout* or inside another session. The block can't be stopped then: it goes
+    # on until it uses the session again or ends.
+    #
+    # ```
+    # region = Conchula.session(layout: "row(log, box(menu, title=Region):40%)") do |session|
+    #   session.puts "Checking regions"
+    #   session.pane("menu") { Conchula.choose(%w[eu us]) }
+    # end
+    # ```
+    def session(&block : Session -> T) : T forall T
+      Commands::Session.open(settings, block)
+    end
+  end
+end
 
 module Conchula::Commands
   # `conchula session`: a screen of panes that conchula commands of a script draw in.
@@ -15,33 +51,63 @@ module Conchula::Commands
     def self.run(v : CLI::Values) : Nil
       argv = v.strings("command")
       raise Error.new("provide a command to run") if argv.empty?
-      layout = Layout.parse(v.string("layout"))
+      model = show(Settings.new(v), argv) { }
+      code = model.status.try { |status| Term.exit_code(status) } || 130
+      raise Exit.new(code) unless code == 0
+    end
+
+    # Runs *work* with a session on the screen and returns what it returns.
+    def self.open(settings : Settings, work : Proc)
+      if Conchula.context.host || Env.fetch(ENV, "CONCHULA_SESSION").presence
+        raise Error.new("already in a session")
+      end
+      handle = outcome = nil
+      begin
+        model = show(settings, nil) do |server, path, pty|
+          session = handle = Conchula::Session.new(server, path, pty)
+          result = outcome = Spin::Outcome(typeof(work.call(session))).new(-> { session.pane { work.call(session) } })
+          spawn do
+            result.run
+            session.close
+            server.finish
+          end
+        end
+      ensure
+        handle.try(&.close)
+      end
+      raise Aborted.new unless model.done? && outcome
+      outcome.value
+    end
+
+    # Shows a session until its script or block ends, then prints its log. Yields the server, the path of its socket and
+    # the terminal of the log before the first frame.
+    private def self.show(settings : Settings, argv : Array(String)?, & : Server, String, Term::Pty ->) : Server
+      layout = Layout.parse(settings.layout)
       path = socket_path
       listener = UNIXServer.new(path)
       pty = Term::Pty.like(STDERR) || Term::Pty.new(80, 24)
       log = pty.name
       script = begin
-        pty.spawn(argv, Env.session(path, log), input: false)
+        argv.try { |args| pty.spawn(args, Env.session(path, log), input: false) }
       rescue e
         listener.close
         raise e
       end
-      model = Server.new(layout, listener, pty, log, script: script, scrollback: v.int("scrollback"),
-        border: v.style("border."))
+      model = Server.new(layout, listener, pty, log, script: script, scrollback: settings.scrollback,
+        border: settings.border_style)
       begin
+        yield model, path, pty
         TUI::Program.new(model, alt_screen: true, mouse: true, drag: true, hover: true, self_ending: true).run
       ensure
         model.stopped
         listener.close
         File.delete?(path)
-        Term.signal_group(script, Signal::HUP) unless model.status
+        Term.signal_group(script, Signal::HUP) if script && !model.status
         pty.close
       end
       text = model.scrollback.text
       STDOUT.puts text unless text.empty?
-      status = model.status
-      code = status.try { |s| Term.exit_code(s) } || 130
-      raise Exit.new(code) unless code == 0
+      model
     end
 
     # `conchula session start`: starts a session server in the background and prints the shell lines that point later
@@ -88,8 +154,7 @@ module Conchula::Commands
     # `conchula session emit`: hands an event to the commands listening in the session.
     def self.emit(v : CLI::Values) : Nil
       name = event_name(v.string("name"))
-      data = v.string("data")
-      raise Error.new("an event's data must be one line") if data.each_char.any?(&.in?('\n', '\r'))
+      data = event_data(v.string("data"))
       socket = connect
       begin
         socket.puts({t: "emit", name: name, data: data}.to_json)
@@ -114,13 +179,20 @@ module Conchula::Commands
       begin
         socket.puts({t: "events", names: names, count: count}.to_json)
         socket.flush
-        print_events(socket, count, deadline)
+        whole = each_event(socket, count, deadline) do |name, data|
+          Conchula.stdout.puts(data.empty? ? name : "#{name} #{data}")
+          Conchula.stdout.flush
+        rescue IO::Error
+          return
+        end
+        raise Error.new(EVENTS_LOST) unless whole
       ensure
         socket.close rescue nil
       end
     end
 
-    private def self.print_events(socket : UNIXSocket, count : Int32, deadline : Time::Instant?) : Nil
+    # Yields the events *socket* brings, up to *count* unless it is zero. Returns false when they end before that.
+    def self.each_event(socket : UNIXSocket, count : Int32, deadline : Time::Instant?, & : String, String ->) : Bool
       seen = 0
       until count > 0 && seen == count
         line = begin
@@ -136,20 +208,24 @@ module Conchula::Commands
           # Closed on this side by `Run#gone!`: nobody is left to tell.
           raise Aborted.new if socket.closed?
         end
-        raise Error.new("the session ended, or events came faster than they were read") unless line
+        return false unless line
         event = JSON.parse(line)
-        name, data = event["name"].as_s, event["data"].as_s
-        begin
-          Conchula.stdout.puts(data.empty? ? name : "#{name} #{data}")
-          Conchula.stdout.flush
-        rescue IO::Error
-          return
-        end
+        yield event["name"].as_s, event["data"].as_s
         seen += 1
       end
+      true
     end
 
-    private def self.event_name(name : String) : String
+    EVENTS_LOST = "the session ended, or events came faster than they were read"
+
+    # Returns *data*, checked to be what an event can carry.
+    def self.event_data(data : String) : String
+      raise Error.new("an event's data must be one line") if data.each_char.any?(&.in?('\n', '\r'))
+      data
+    end
+
+    # Returns *name*, checked to be what an event can be called.
+    def self.event_name(name : String) : String
       raise Error.new("an event's name must be one word") if name.empty? || name.each_char.any? { |char| char.whitespace? || char.control? }
       name
     end

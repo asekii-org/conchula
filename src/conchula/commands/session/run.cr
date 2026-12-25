@@ -1,56 +1,16 @@
 module Conchula::Commands::Session
-  # A conchula command a client sent: its arguments and context, and the connection its status goes back on.
-  class Run
+  # Shows the prompts of one context in a pane of the session.
+  class Host
     include TUI::Host
 
-    getter socket : UNIXSocket
-    getter argv : Array(String)
     getter pane : String?
     getter context : Context
-    # The guest the command runs now, if any.
+    # The guest shown now, if any.
     getter guest : Guest? = nil
-    @finished = false
     @gone = false
-    @watched : IO? = nil
 
-    # Takes the client's *fds* (stdin, stdout, stderr) for the command.
-    def initialize(@socket : UNIXSocket, @argv : Array(String), @pane : String?, fds : Array(Int32),
-                   vars : Hash(String, String), dir : String?, @inbox : Channel(TUI::Msg))
-      streams = fds.map { |fd| IO::FileDescriptor.new(handle: Run.own(fd), close_on_finalize: false) }
-      @context = Context.new(streams[0], streams[1], streams[2], vars, dir)
+    def initialize(@context : Context, @pane : String?, @inbox : Channel(TUI::Msg))
       @context.host = self
-    end
-
-    # Returns a descriptor for *fd* the server can wait on without stopping: on Linux a pipe opens again,
-    # non-blocking, through `/proc` (a new open file description, so the script's own stays as it was); other
-    # descriptors stay blocking.
-    def self.own(fd : Int32) : Int32
-      {% if flag?(:linux) %}
-        stat = uninitialized LibC::Stat
-        if LibC.fstat(fd, pointerof(stat)) == 0 && stat.st_mode & LibC::S_IFMT == LibC::S_IFIFO
-          mode = LibC.fcntl(fd, LibC::F_GETFL) & 3 # O_ACCMODE
-          copy = LibC.open("/proc/self/fd/#{fd}", mode | LibC::O_NONBLOCK | LibC::O_CLOEXEC)
-          if copy >= 0
-            LibC.close(fd)
-            return copy
-          end
-        end
-      {% end %}
-      fd
-    end
-
-    # Marks the client as gone: a command still reading its input stops, and one not yet in a pane never gets
-    # one.
-    def gone! : Nil
-      @gone = true
-      @context.stdin.close rescue nil
-      @watched.try(&.close) rescue nil
-    end
-
-    # Closes *io* once the client is gone, which ends a command waiting on it.
-    def watch(io : IO) : Nil
-      raise Aborted.new if @gone
-      @watched = io
     end
 
     # Runs *program*'s model in a pane of the session until it quits.
@@ -76,6 +36,58 @@ module Conchula::Commands::Session
       when .timeout?           then raise TimedOut.new
       when .crash?             then raise Error.new(guest.error || "failed")
       end
+    end
+
+    # Makes the prompts to come raise `Aborted`.
+    def gone! : Nil
+      @gone = true
+    end
+  end
+
+  # A conchula command a client sent: its arguments and context, and the connection its status goes back on.
+  class Run < Host
+    getter socket : UNIXSocket
+    getter argv : Array(String)
+    @finished = false
+    @watched : IO? = nil
+
+    # Takes the client's *fds* (stdin, stdout, stderr) for the command.
+    def initialize(@socket : UNIXSocket, @argv : Array(String), pane : String?, fds : Array(Int32),
+                   vars : Hash(String, String), dir : String?, inbox : Channel(TUI::Msg))
+      streams = fds.map { |fd| IO::FileDescriptor.new(handle: Run.own(fd), close_on_finalize: false) }
+      super(Context.new(streams[0], streams[1], streams[2], vars, dir), pane, inbox)
+    end
+
+    # Returns a descriptor for *fd* the server can wait on without stopping: on Linux a pipe opens again,
+    # non-blocking, through `/proc` (a new open file description, so the script's own stays as it was); other
+    # descriptors stay blocking.
+    def self.own(fd : Int32) : Int32
+      {% if flag?(:linux) %}
+        stat = uninitialized LibC::Stat
+        if LibC.fstat(fd, pointerof(stat)) == 0 && stat.st_mode & LibC::S_IFMT == LibC::S_IFIFO
+          mode = LibC.fcntl(fd, LibC::F_GETFL) & 3 # O_ACCMODE
+          copy = LibC.open("/proc/self/fd/#{fd}", mode | LibC::O_NONBLOCK | LibC::O_CLOEXEC)
+          if copy >= 0
+            LibC.close(fd)
+            return copy
+          end
+        end
+      {% end %}
+      fd
+    end
+
+    # Marks the client as gone: a command still reading its input stops, and one not yet in a pane never gets
+    # one.
+    def gone! : Nil
+      super
+      @context.stdin.close rescue nil
+      @watched.try(&.close) rescue nil
+    end
+
+    # Closes *io* once the client is gone, which ends a command waiting on it.
+    def watch(io : IO) : Nil
+      raise Aborted.new if @gone
+      @watched = io
     end
 
     # Sends *status* to the client, gives its streams back as they were and closes the connection.

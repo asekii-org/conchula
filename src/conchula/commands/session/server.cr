@@ -18,6 +18,14 @@ module Conchula::Commands::Session
     @stoppers = [] of Run
     # Runs whose command has not ended.
     @runs = [] of Run
+    # Hosts of the prompts this process shows itself.
+    @hosts = [] of Host
+    getter? ended = false
+
+    # Called with the columns and rows of the log pane when they change.
+    property on_log_resize : Proc(Int32, Int32, Nil)? = nil
+    # Whether the block of the session ended, as opposed to the session being interrupted.
+    getter? done = false
     @events = Events.new
 
     def initialize(layout : TUI::Node, @listener : UNIXServer, @pty : Term::Pty, @log_path : String, *,
@@ -36,7 +44,7 @@ module Conchula::Commands::Session
         elsif slot.name == "log"
           slot.base = @log
           pty = @pty
-          slot.on_resize = ->(w : Int32, h : Int32) { pty.resize(Math.max(w, 1), Math.max(h - 1, 1)); nil }
+          slot.on_resize = ->(w : Int32, h : Int32) { resize_log(Math.max(w, 1), Math.max(h - 1, 1)) }
         end
       end
       @panes.on_quit { |leaf, interrupted| quit(leaf, interrupted) }
@@ -75,9 +83,12 @@ module Conchula::Commands::Session
           return read_log
         end
         @log_open = false
-        @status ? TUI::QUIT : nil
+        (@status || @done) ? TUI::QUIT : nil
       when ScriptDoneMsg
         @status = msg.status
+        @log_open ? TUI.tick(200.milliseconds) { StopMsg.new } : TUI::QUIT
+      when DoneMsg
+        @done = true
         @log_open ? TUI.tick(200.milliseconds) { StopMsg.new } : TUI::QUIT
       when StopMsg
         TUI::QUIT
@@ -101,6 +112,31 @@ module Conchula::Commands::Session
       @slots.each_value(&.close)
       end_runs
       @stoppers.each(&.finish(0))
+    end
+
+    # Shows the prompts *context* runs in *pane*, or in the focused pane, until `#leave`.
+    def host(context : Context, pane : String?) : Host
+      context.pane = pane || focused_name
+      host = Host.new(context, pane, @inbox)
+      @ended ? host.gone! : (@hosts << host)
+      host
+    end
+
+    def leave(host : Host) : Nil
+      @hosts.delete(host)
+    end
+
+    # Ends the session, once the log has shown what is left of the output.
+    def finish : Nil
+      @inbox.send(DoneMsg.new) unless @ended
+    end
+
+    def emit(name : String, data : String) : Nil
+      @events.emit(name, data)
+    end
+
+    def listen(socket : UNIXSocket, names : Array(String), count : Int32) : Nil
+      @events.listen(socket, names, count)
     end
 
     # ctrl+c in a pane no guest uses interrupts the script, or ends a session that runs none.
@@ -194,11 +230,15 @@ module Conchula::Commands::Session
       }
     end
 
-    # Interrupts the commands still running and gives them a moment to clean up, since the process exits next.
+    # Interrupts the commands and prompts still running, and gives the commands a moment to clean up.
     private def end_runs : Nil
+      @ended = true
       @runs.each(&.gone!)
+      hosts, @hosts = @hosts, [] of Host
+      hosts.each(&.gone!)
       @events.close
       @runs.each { |run| run.guest.try(&.finish(Outcome::Gone)) }
+      hosts.each { |host| host.guest.try(&.finish(Outcome::Gone)) }
       deadline = Time.instant + STOP_LIMIT
       while !@runs.empty? && Time.instant < deadline
         sleep 5.milliseconds
@@ -232,6 +272,11 @@ module Conchula::Commands::Session
       @slots[name] = slot
       cmd = @panes.add(TUI.pane(name, slot), @panes.focused, TUI::Axis::Row)
       TUI.batch(cmd, activate(slot, guest))
+    end
+
+    private def resize_log(cols : Int32, rows : Int32) : Nil
+      @pty.resize(cols, rows)
+      @on_log_resize.try(&.call(cols, rows))
     end
 
     private def focused_name : String

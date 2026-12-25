@@ -542,3 +542,43 @@ describe "the conchula client" do
     text.to_s.should start_with("conchula version")
   end
 end
+
+describe "Session::Server#host" do
+  it "gives a context the named pane, or the focused one" do
+    model, listener, path = server
+    named = Conchula::Context.new(STDIN, STDOUT, STDERR)
+    model.host(named, "menu")
+    named.pane.should eq("menu")
+    named.host.should_not be_nil
+    focused = Conchula::Context.new(STDIN, STDOUT, STDERR)
+    model.host(focused, nil)
+    focused.pane.should eq("log")
+  ensure
+    listener.try &.close
+    path.try { |p| File.delete?(p) }
+  end
+end
+
+describe "a session run by a block" do
+  it "is done once the block ends" do
+    model, listener, path = server
+    model.done?.should be_false
+    model.update(Session::DoneMsg.new).should_not be_nil
+    model.done?.should be_true
+  ensure
+    listener.try &.close
+    path.try { |p| File.delete?(p) }
+  end
+
+  it "tells when the log changes size" do
+    model, listener, path = server
+    sizes = [] of {Int32, Int32}
+    model.on_log_resize = ->(width : Int32, height : Int32) { sizes << {width, height}; nil }
+    model.update(Conchula::TUI::ResizeMsg.new(60, 10))
+    # The menu takes 10 columns, the separator one, and the status of the pager a row.
+    sizes.last?.should eq({49, 9})
+  ensure
+    listener.try &.close
+    path.try { |p| File.delete?(p) }
+  end
+end

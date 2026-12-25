@@ -81,6 +81,10 @@ module Conchula::Commands::Session
     end
   end
 
+  # The end of the session's block.
+  class DoneMsg < TUI::Msg
+  end
+
   # The end of the owner process, or the moment to end after the script.
   class StopMsg < TUI::Msg
   end
