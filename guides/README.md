@@ -1,6 +1,7 @@
 # Guides
 
-How to use conchula from the command line and from shell scripts. `conchula <command> --help` lists every flag.
+How to use conchula from the command line, from shell scripts and from Crystal programs.
+`conchula <command> --help` lists every flag.
 
 | Guide | Covers |
 | --- | --- |
@@ -11,5 +12,6 @@ How to use conchula from the command line and from shell scripts. `conchula <com
 | [Colors and defaults](styling.md) | style flags and `CONCHULA_*` variables |
 | [Sessions](sessions.md) | panes for scripts, terminal panes, a small multiplexer |
 | [Shell, pager and editor](shell-and-pager.md) | `conchula shell`, `conchula status`, `conchula pager` and `conchula edit` |
+| [Crystal](crystal.md) | the commands as methods, for Crystal programs |
 
 Scripts to run and copy from are in [`examples/`](https://github.com/asekii-org/conchula/tree/main/examples).

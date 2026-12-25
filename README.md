@@ -112,8 +112,8 @@ some from a list and runs them with the conchula you just built.
 
 ### Guides
 
-[`guides/`](guides/README.md) explains conchula by topic: first steps, scripting, prompts, output, styling, sessions, and the
-shell, pager and editor.
+[`guides/`](guides/README.md) explains conchula by topic: first steps, scripting, prompts, output, styling, sessions, the
+shell, pager and editor, and [calling conchula from Crystal](guides/crystal.md).
 
 ## Behavior notes
 
