@@ -96,6 +96,8 @@ module Conchula::Widgets
     def self.new(argv : Array(String), cols : Int32 = 80, rows : Int32 = 24, *, history : Int32 = 10_000,
                  env : Hash(String, String)? = nil) : self
       pty = Term::Pty.new(cols, rows)
+      hosted = Env.hosted
+      env = env ? hosted.merge(env) : hosted if hosted
       new(argv, pty, pty.spawn(argv, env), cols, rows, history: history, reads: true)
     end
 

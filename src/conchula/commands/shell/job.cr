@@ -54,7 +54,7 @@ module Conchula::Commands::Shell
     # Raises `Conchula::Error` when it cannot start.
     def initialize(@id : Int32, argv : Array(String), cols : Int32, rows : Int32)
       @pty = Term::Pty.new(cols, rows)
-      @process = @pty.spawn(argv)
+      @process = @pty.spawn(argv, Env.hosted)
     end
 
     # Returns the output that arrives within a moment of the next, or nil once the terminal closes.

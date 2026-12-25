@@ -61,7 +61,7 @@ private class Done < Conchula::TUI::Msg
 end
 
 private def guest(pane : String?, model = Fake.new, input = true) : Session::Guest
-  Session::Guest.new(model, Conchula::Context::PROCESS, pane, input: input)
+  Session::Guest.new(model, Conchula::Context.new(STDIN, STDOUT, STDERR), pane, input: input)
 end
 
 # Runs *cmd* and feeds what it answers back to *model*, as the program loop would.
@@ -92,8 +92,13 @@ private def with_client(argv : Array(String), env : Hash(String, String), input 
                         variable : String = "CONCHULA_SESSION", &)
   path = File.join(Dir.tempdir, "conchula-spec-#{Process.pid}-#{Random.rand(1_000_000)}.sock")
   listener = UNIXServer.new(path)
+  listener.read_timeout = 5.seconds
   err = IO::Memory.new
-  process = Process.new(CLIENT, argv, env: env.merge({variable => path}), input: IO::Memory.new(input),
+  # The specs may run in a session pane themselves.
+  vars = {"CONCHULA_HOST_PANE" => nil, "CONCHULA_PANE" => nil, "CONCHULA_SESSION" => nil} of String => String?
+  vars.merge!(env)
+  vars[variable] = path
+  process = Process.new(CLIENT, argv, env: vars, input: IO::Memory.new(input),
     output: Process::Redirect::Pipe, error: err, chdir: Dir.tempdir)
   socket = listener.accept
   request = Session.read_request(socket)
@@ -343,6 +348,18 @@ describe Session::Server do
     path.try { |p| File.delete?(p) }
   end
 
+  it "tells a guest the pane it got" do
+    model, listener, path = server
+    named, focused, added = guest("menu"), guest(nil), guest("extra")
+    pump(model, model.update(Session::StartMsg.new(focused)))
+    pump(model, model.update(Session::StartMsg.new(named)))
+    pump(model, model.update(Session::StartMsg.new(added)))
+    {named, focused, added}.map(&.context.pane).should eq({"menu", "log", "extra"})
+  ensure
+    listener.try &.close
+    path.try { |p| File.delete?(p) }
+  end
+
   it "queues a second guest of a pane until the first ends" do
     model, listener, path = server
     first, second = Fake.new("ONE"), Fake.new("TWO")
@@ -477,6 +494,44 @@ describe "the conchula client" do
       request.socket.close
       process.wait.exit_code.should eq(1)
       err.to_s.should eq("conchula: session ended\n")
+    end
+  end
+
+  {
+    "names no pane"         => {"CONCHULA_PANE" => ""},
+    "names the pane it has" => {"CONCHULA_PANE" => "shell"},
+  }.each do |name, pane|
+    it "runs conchula-service in a pane's program when it #{name}" do
+      pending!("build bin/conchula and bin/conchula-service first") unless File.exists?(CLIENT) && File.exists?(SERVICE)
+      path = File.join(Dir.tempdir, "conchula-spec-#{Process.pid}-#{Random.rand(1_000_000)}.sock")
+      listener = UNIXServer.new(path)
+      listener.read_timeout = 100.milliseconds
+      process = Process.new(CLIENT, ["--version"], output: Process::Redirect::Pipe,
+        env: {"CONCHULA_SESSION" => path, "CONCHULA_HOST_PANE" => "shell"}.merge(pane))
+      # A client that connects waits for an answer, so look for a connection before reading its output.
+      expect_raises(IO::TimeoutError) { listener.accept }
+      process.output.gets_to_end.should start_with("conchula version")
+      process.wait.success?.should be_true
+    ensure
+      process.try { |p| p.terminate unless p.terminated? }
+      listener.try &.close
+      path.try { |p| File.delete?(p) }
+    end
+  end
+
+  {
+    "another pane"         => {["choose"], {"CONCHULA_HOST_PANE" => "shell", "CONCHULA_PANE" => "menu"}},
+    "a session of its own" => {["choose"], {"CONCHULA_HOST_PANE" => ""}},
+    "the session command"  => {["session", "stop"], {"CONCHULA_HOST_PANE" => "shell"}},
+  }.each do |name, (argv, env)|
+    it "asks the session in a pane's program for #{name}" do
+      pending!("make client first") unless File.exists?(CLIENT)
+      with_client(argv, env) do |request, process, _|
+        request.any.not_nil!["argv"].as_a.map(&.as_s).should eq(argv)
+        request.fds.each { |fd| LibC.close(fd) }
+        request.socket.close
+        process.wait
+      end
     end
   end
 

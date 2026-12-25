@@ -174,6 +174,8 @@ module Conchula::Commands::Session
         run.finish(1)
         return nil
       end
+      # `term` starts its program before it gets a pane; `#activate` sets the pane it got.
+      run.context.pane = run.pane || focused_name
       @runs << run
       spawn { execute(run) }
       -> {
@@ -208,7 +210,7 @@ module Conchula::Commands::Session
     # Gives *guest* the pane it asks for, or the focused one, adding a pane for a name the layout lacks.
     private def claim(guest : Guest) : TUI::Cmd?
       return nil if guest.over?
-      name = guest.pane || @panes.focused.try(&.name) || "log"
+      name = guest.pane || focused_name
       if slot = @slots[name]?
         return activate(slot, guest) unless slot.guest
         slot.queue << guest
@@ -221,7 +223,12 @@ module Conchula::Commands::Session
       TUI.batch(cmd, activate(slot, guest))
     end
 
+    private def focused_name : String
+      @panes.focused.try(&.name) || "log"
+    end
+
     private def activate(slot : Slot, guest : Guest) : TUI::Cmd?
+      guest.context.pane = slot.name
       leaf = @panes[slot.name]
       cmds = [] of TUI::Cmd?
       if guest.input?

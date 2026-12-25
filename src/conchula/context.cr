@@ -11,6 +11,8 @@ module Conchula
     getter dir : String?
     # Where programs run instead of on the terminal.
     property host : TUI::Host? = nil
+    # The session pane the command draws in, or nil outside a session.
+    property pane : String? = nil
     # Keys to press in place of others, from `--map`.
     property key_map = TUI::KeyMap.new
 

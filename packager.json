@@ -1,7 +1,7 @@
 {
   "$schema": "./packager.schema.json",
   "name": "conchula",
-  "version": "0.24.0",
+  "version": "0.24.1",
   "description": "A tool for glamorous shell scripts, with prompts, styling, panes and sessions",
   "license": "MIT",
   "formats": [

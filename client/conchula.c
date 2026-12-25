@@ -1,7 +1,8 @@
 /*
  * conchula: the command scripts call. Outside a session it runs conchula-service with the same arguments. Inside one
  * (CONCHULA_SESSION names the server's socket) it sends the arguments, pane, working directory and environment as one
- * line of JSON, hands the server its stdin, stdout and stderr, and exits with the status the server sends back.
+ * line of JSON, hands the server its stdin, stdout and stderr, and exits with the status the server sends back. A
+ * command for the pane that already shows the calling program runs in conchula-service too, on that program's terminal.
  */
 #define _GNU_SOURCE
 #include <errno.h>
@@ -226,9 +227,22 @@ static int send_request(int sock, const Buffer *b) {
     return 0;
 }
 
+/*
+ * Returns whether the command is for the pane held by the command that shows the calling program (CONCHULA_HOST_PANE).
+ * That pane is only free once the program ends, so waiting for it would never end. The session command always goes to
+ * the server.
+ */
+static int in_host_pane(int argc, char **argv) {
+    const char *host = env_value("HOST_PANE");
+    if (!host || !*host) return 0;
+    if (argc > 1 && strcmp(argv[1], "session") == 0) return 0;
+    const char *pane = env_value("PANE");
+    return !pane || !*pane || strcmp(pane, host) == 0;
+}
+
 int main(int argc, char **argv) {
     const char *session = env_value("SESSION");
-    if (!session || !*session) exec_service(argv);
+    if (!session || !*session || in_host_pane(argc, argv)) exec_service(argv);
     int sock = connect_session(session);
     /* A session that is gone leaves the terminal to conchula-service, which ignores CONCHULA_SESSION. */
     if (sock < 0) exec_service(argv);

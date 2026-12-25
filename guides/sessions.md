@@ -16,8 +16,9 @@ echo "Deploying to $env"
 CONCHULA_PANE=info conchula spin --title "Uploading" -- sleep 2
 ```
 
-Without `CONCHULA_PANE`, a command uses the focused pane. When the script ends, its log is printed to the terminal and
-`conchula session run` exits with its status.
+Without `CONCHULA_PANE`, a command uses the focused pane. A command typed in a `conchula shell` or `conchula term` draws
+inside that program instead; set `CONCHULA_PANE` to another pane to open it there. When the script ends, its log is
+printed to the terminal and `conchula session run` exits with its status.
 
 ## Layouts
 

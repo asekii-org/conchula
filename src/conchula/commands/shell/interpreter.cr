@@ -33,7 +33,9 @@ module Conchula
 
         # Returns *outer* with the session's directory and environment.
         def context(outer : Context) : Context
-          Context.new(outer.stdin, outer.stdout, outer.stderr, @vars, @dir)
+          context = Context.new(outer.stdin, outer.stdout, outer.stderr, @vars, @dir)
+          context.pane = outer.pane
+          context
         end
 
         # Starts to run the startup files of the shell in the background.

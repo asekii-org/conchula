@@ -19,6 +19,7 @@ they run in turn with the conchula from `bin/` first on `PATH`. [`run.sh`](run.s
 | [`deploy-panes.sh`](deploy-panes.sh) | the same with titled boxes, padding, a gap and size limits in the layout |
 | [`session-start.sh`](session-start.sh) | `session start` and `stop` inside a bash script |
 | [`terminal.sh`](terminal.sh) | a session with a shell in a `term` pane, and `conchula term` opening `less` in the log pane |
+| [`shell-widgets.sh`](shell-widgets.sh) | `conchula shell` beside a chooser: commands typed in the shell draw in it, or in another pane with `CONCHULA_PANE` |
 | [`session.fish`](session.fish) | the same in fish: `conchula session start \| source`, and `conchula session stop` on every way out |
 | [`multiplexer.sh`](multiplexer.sh) | a small terminal multiplexer: shells side by side and in a tab, and new splits opened from any shell |
 | [`editor.cr`](editor.cr) | the `Widgets::Editor` widget in a Crystal program: `crystal run examples/editor.cr -- FILE` |
