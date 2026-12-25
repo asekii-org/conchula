@@ -196,6 +196,13 @@ module Conchula
       .flag("owner", :int, "Process whose end ends the session (default the parent)", default: "0")
       .styles("border.", {"foreground" => "240"})
     session.command("stop", "End the session CONCHULA_SESSION names") { |v| Commands::Session.stop(v) }
+    session.command("emit", "Send an event to the scripts listening in the session") { |v| Commands::Session.emit(v) }
+      .arg("name", :string, "Name of the event, one word")
+      .arg("data", :string, "What to send with it, one line", optional: true)
+    session.command("events", "Print the events of the session, one per line") { |v| Commands::Session.events(v) }
+      .arg("names", :strings, "Events to print (default all)", optional: true)
+      .flag("count", :int, "End after this many events (0 for no end)", default: "0", env: true)
+      .flag("timeout", :duration, "Timeout until the events have come", default: "0s", env: true)
     session.command("serve", "Serve a session on the terminal", hidden: true) { |v| Commands::Session.serve(v) }
       .key_map("CONCHULA_SESSION_MAP")
       .flag("socket", :string, "Socket to listen on", default: "")

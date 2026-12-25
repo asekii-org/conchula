@@ -18,6 +18,7 @@ module Conchula::Commands::Session
     @stoppers = [] of Run
     # Runs whose command has not ended.
     @runs = [] of Run
+    @events = Events.new
 
     def initialize(layout : TUI::Node, @listener : UNIXServer, @pty : Term::Pty, @log_path : String, *,
                    @script : Process? = nil, @owner : Int64 = 0, scrollback : Int32 = 10_000,
@@ -154,6 +155,15 @@ module Conchula::Commands::Session
           socket.puts({t: "info", log: @log_path}.to_json) rescue nil
           socket.close rescue nil
           return nil
+        when "emit"
+          @events.emit(any.try(&.["name"]?).try(&.as_s?) || "", any.try(&.["data"]?).try(&.as_s?) || "")
+          socket.puts("{}") rescue nil
+          socket.close rescue nil
+          return nil
+        when "events"
+          names = any.try(&.["names"]?).try(&.as_a?).try(&.compact_map(&.as_s?)) || [] of String
+          @events.listen(socket, names, any.try(&.["count"]?).try(&.as_i?) || 0)
+          return nil
         when "stop"
           return TUI::QUIT
         end
@@ -186,6 +196,7 @@ module Conchula::Commands::Session
 
     # Interrupts the commands still running and gives them a moment to clean up, since the process exits next.
     private def end_runs : Nil
+      @events.close
       @runs.each(&.gone!)
       @runs.each { |run| run.guest.try(&.finish(Outcome::Gone)) }
       deadline = Time.instant + STOP_LIMIT

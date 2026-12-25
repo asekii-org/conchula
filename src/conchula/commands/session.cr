@@ -4,6 +4,7 @@ require "./session/guest"
 require "./session/messages"
 require "./session/slot"
 require "./session/run"
+require "./session/events"
 require "./session/server"
 
 module Conchula::Commands
@@ -82,6 +83,83 @@ module Conchula::Commands
       # The server closes the connection as it ends.
       socket.gets rescue nil
       socket.close
+    end
+
+    # `conchula session emit`: hands an event to the commands listening in the session.
+    def self.emit(v : CLI::Values) : Nil
+      name = event_name(v.string("name"))
+      data = v.string("data")
+      raise Error.new("an event's data must be one line") if data.each_char.any?(&.in?('\n', '\r'))
+      socket = connect
+      begin
+        socket.puts({t: "emit", name: name, data: data}.to_json)
+        socket.flush
+        raise Error.new("the session ended") unless socket.gets
+      rescue IO::Error
+        raise Error.new("the session ended")
+      ensure
+        socket.close rescue nil
+      end
+    end
+
+    # `conchula session events`: prints events as they come, one line each.
+    def self.events(v : CLI::Values) : Nil
+      names = v.strings("names").map { |name| event_name(name) }
+      count = v.int("count")
+      raise Error.new("--count must not be negative") if count < 0
+      span = v.duration("timeout")
+      deadline = Time.instant + span if span > Time::Span.zero
+      socket = connect
+      Conchula.context.host.as?(Run).try(&.watch(socket))
+      begin
+        socket.puts({t: "events", names: names, count: count}.to_json)
+        socket.flush
+        print_events(socket, count, deadline)
+      ensure
+        socket.close rescue nil
+      end
+    end
+
+    private def self.print_events(socket : UNIXSocket, count : Int32, deadline : Time::Instant?) : Nil
+      seen = 0
+      until count > 0 && seen == count
+        line = begin
+          if deadline
+            left = deadline - Time.instant
+            raise TimedOut.new if left <= Time::Span.zero
+            socket.read_timeout = left
+          end
+          socket.gets
+        rescue IO::TimeoutError
+          raise TimedOut.new
+        rescue IO::Error
+          nil
+        end
+        raise Error.new("the session ended, or events came faster than they were read") unless line
+        event = JSON.parse(line)
+        name, data = event["name"].as_s, event["data"].as_s
+        begin
+          Conchula.stdout.puts(data.empty? ? name : "#{name} #{data}")
+          Conchula.stdout.flush
+        rescue IO::Error
+          return
+        end
+        seen += 1
+      end
+    end
+
+    private def self.event_name(name : String) : String
+      raise Error.new("an event's name must be one word") if name.empty? || name.each_char.any? { |char| char.whitespace? || char.control? }
+      name
+    end
+
+    # Commands of a session run in its server, so the variable is the client's, not the process's.
+    private def self.connect : UNIXSocket
+      path = Env.fetch(Conchula.context.env, "CONCHULA_SESSION").presence ||
+             raise Error.new("no session: CONCHULA_SESSION is not set")
+      UNIXSocket.new(path)
+    rescue Socket::Error
+      raise Error.new("the session ended")
     end
 
     # `conchula session serve`: the server `start` runs, drawing on the terminal and ending with its owner process.
