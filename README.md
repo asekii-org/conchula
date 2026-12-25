@@ -1,6 +1,6 @@
 # conchula (Crystal)
 
-A tool for glamorous shell scripts, in Crystal. It prompts, picks, styles and formats from the command line, shows scripts in sessions of panes, and has a shell and a pager of its own. The name is Latin for "little shell".
+A TUI toolkit for shell scripts, in Crystal: prompts, styling and pane sessions as commands. It prompts, picks, styles and formats from the command line, shows scripts in sessions of panes, and has a shell and a pager of its own. The name is Latin for "little shell".
 
 The binary is `conchula`. Most flags can also be set with a `CONCHULA_*` environment variable, which `--help` names.
 
@@ -35,7 +35,9 @@ Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard a
 | `input` | Prompt for some input |
 | `join` | Join text vertically or horizontally |
 | `pager` | Scroll through a file (`conchula pager README.md`, `.gz` too); documents are rendered |
+| `args` | Give a script flags, subcommands and a help page |
 | `session run\|start\|stop` | Show the conchula commands of a script in panes, beside its output |
+| `session emit\|events` | Send events between the commands of a session, and wait for them |
 | `shell` | Run commands from a prompt line with their output in a pager |
 | `spin` | Display spinner while running a command |
 | `status` | Print the directory, branch, exit code and duration for a prompt |
@@ -79,6 +81,7 @@ conchula session stop
 - A layout nests `row(…)`, `column(…)`, `stack(…)` (tabs, or title rows with `titles=rows`) and `box(…)` (a border) around pane names, with options such as `gap=1`, `padding=1` and `title="Deploy"` after them. A size after `:` is a cell count, a percentage, or `Nfr` for a weighted share of the rest; `:20..60` after it limits the size in cells. A pane named by `CONCHULA_PANE` but missing from the layout opens beside the focused pane and closes when its command ends; two commands for one pane take turns.
 - `ctrl+space` starts a pane key: `h`/`j`/`k`/`l` or arrows move focus, `o` cycles, `z` zooms, `f` folds a pane of a column to its title and `F` unfolds all, `x` closes, `n`/`p` switch tabs, `H`/`J`/`K`/`L` move the divider beside the pane. The bottom line lists the keys that apply until you press one; esc cancels. A drag moves a divider too. A click on a title opens its pane; a click focuses a pane and reaches the prompt in it, which needs no `--mouse` there.
 - ctrl+c aborts the conchula command of the focused pane (status 130), or interrupts the script when the pane runs none. A session started with `start` ends with `stop` or with the shell that started it.
+- `conchula session emit NAME [DATA]` sends an event to the other commands of the session, and `conchula session events [NAME…]` prints them as they come, so a script can react to several panes in any order. `--count` and `--timeout` end the wait.
 - A command that only draws, such as `spin`, leaves the focus where it is. The log terminal takes the log pane's size.
 - Inside a session, `conchula` sends its arguments, pane, working directory, environment and its stdin, stdout and stderr over the session socket, and the server runs the command in a pane; `conchula` exits with its status. Calling `conchula-service` directly skips the session.
 - A pane whose name starts with `term` runs `$SHELL` on a terminal while no conchula command uses it, so `row(log, term:50%)` puts a shell beside the log; the conchula commands run there draw in the session's panes. ctrl+c goes to the shell.

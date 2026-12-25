@@ -29,6 +29,23 @@ describe Conchula::Commands::Completion do
       status.success?.should be_true
     end
   end
+
+  it "offers nested commands in fish after their parent only" do
+    pending!("fish is not installed") unless Process.find_executable("fish")
+    script = Conchula::Commands::Completion.fish_script(tree)
+    offered = ->(line : String) do
+      output = IO::Memory.new
+      Process.run("fish", ["--no-config", "-c", "source; complete -C #{Process.quote(line)}"],
+        input: IO::Memory.new(script), output: output)
+      output.to_s.lines.map(&.split('\t').first)
+    end
+
+    offered.call("conchula session ").sort.should eq %w(emit events run start stop)
+    offered.call("conchula ").should contain("session")
+    offered.call("conchula ").should_not contain("emit")
+    offered.call("conchula session emit ").should_not contain("run")
+    offered.call("conchula session events --").should contain("--count")
+  end
 end
 
 describe Conchula::Commands::Man do

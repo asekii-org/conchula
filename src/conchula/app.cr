@@ -7,7 +7,7 @@ module Conchula
 
   # Returns conchula's command-line interface: every command with its arguments and flags.
   def self.app : CLI::App
-    app = CLI::App.new("conchula", "A tool for #{Style.new.foreground("212").render("glamorous")} shell scripts.", VERSION_LINE)
+    app = CLI::App.new("conchula", "A TUI toolkit for shell scripts: prompts, styling and pane sessions as commands.", VERSION_LINE)
 
     # Hidden commands come first, as in gum's command struct; completion scripts depend on the order.
     completion = app.group("completion", "Request shell completion", hidden: true)
@@ -15,6 +15,11 @@ module Conchula
     completion.command("zsh", "Generate the autocompletion script for zsh") { Commands::Completion.zsh(app) }
     completion.command("fish", "Generate the autocompletion script for fish") { Commands::Completion.fish(app) }
     app.command("man", "Generate man pages", hidden: true) { Commands::Man.run(app) }
+
+    app.command("args", "Parse the arguments of a script into variables") { |v| Commands::Args.run(v) }
+      .arg("args", :strings, "The script's arguments, after --", optional: true)
+      .flag("shell", :string, "Shell that evaluates the output", default: "bash", choices: %w[bash zsh fish])
+      .flag("prefix", :string, "Start of every variable name", default: "arg_")
 
     app.command("choose", "Choose an option from a list of choices") { |v| Commands::Choose.run(v) }
       .key_map
@@ -191,6 +196,13 @@ module Conchula
       .flag("owner", :int, "Process whose end ends the session (default the parent)", default: "0")
       .styles("border.", {"foreground" => "240"})
     session.command("stop", "End the session CONCHULA_SESSION names") { |v| Commands::Session.stop(v) }
+    session.command("emit", "Send an event to the scripts listening in the session") { |v| Commands::Session.emit(v) }
+      .arg("name", :string, "Name of the event, one word")
+      .arg("data", :string, "What to send with it, one line", optional: true)
+    session.command("events", "Print the events of the session, one per line") { |v| Commands::Session.events(v) }
+      .arg("names", :strings, "Events to print (default all)", optional: true)
+      .flag("count", :int, "End after this many events (0 for no end)", default: "0", env: true)
+      .flag("timeout", :duration, "Timeout until the events have come", default: "0s", env: true)
     session.command("serve", "Serve a session on the terminal", hidden: true) { |v| Commands::Session.serve(v) }
       .key_map("CONCHULA_SESSION_MAP")
       .flag("socket", :string, "Socket to listen on", default: "")

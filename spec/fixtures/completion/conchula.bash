@@ -360,6 +360,28 @@ __conchula_handle_word()
     __conchula_handle_word
 }
 
+_conchula_args()
+{
+    last_command="conchula_args"
+
+    command_aliases=()
+
+    commands=()
+
+    flags=()
+    two_word_flags=()
+    local_nonpersistent_flags=()
+    flags_with_completion=()
+    flags_completion=()
+
+    flags+=("--shell=")
+    two_word_flags+=("--shell")
+    flags+=("--prefix=")
+    two_word_flags+=("--prefix")
+
+    noun_aliases=()
+}
+
 _conchula_choose()
 {
     last_command="conchula_choose"
@@ -866,6 +888,44 @@ _conchula_session_stop()
     noun_aliases=()
 }
 
+_conchula_session_emit()
+{
+    last_command="conchula_session_emit"
+
+    command_aliases=()
+
+    commands=()
+
+    flags=()
+    two_word_flags=()
+    local_nonpersistent_flags=()
+    flags_with_completion=()
+    flags_completion=()
+
+
+    noun_aliases=()
+}
+
+_conchula_session_events()
+{
+    last_command="conchula_session_events"
+
+    command_aliases=()
+
+    commands=()
+
+    flags=()
+    two_word_flags=()
+    local_nonpersistent_flags=()
+    flags_with_completion=()
+    flags_completion=()
+
+    flags+=("--count")
+    flags+=("--timeout")
+
+    noun_aliases=()
+}
+
 _conchula_session()
 {
     last_command="conchula_session"
@@ -876,6 +936,8 @@ _conchula_session()
     commands+=("run")
     commands+=("start")
     commands+=("stop")
+    commands+=("emit")
+    commands+=("events")
 
     flags=()
     two_word_flags=()
@@ -1321,6 +1383,7 @@ _conchula_root_command()
     command_aliases=()
 
     commands=()
+    commands+=("args")
     commands+=("choose")
     commands+=("confirm")
     commands+=("edit")

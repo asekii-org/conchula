@@ -11,6 +11,7 @@ module Conchula::Commands::Session
     getter guest : Guest? = nil
     @finished = false
     @gone = false
+    @watched : IO? = nil
 
     # Takes the client's *fds* (stdin, stdout, stderr) for the command.
     def initialize(@socket : UNIXSocket, @argv : Array(String), @pane : String?, fds : Array(Int32),
@@ -43,6 +44,13 @@ module Conchula::Commands::Session
     def gone! : Nil
       @gone = true
       @context.stdin.close rescue nil
+      @watched.try(&.close) rescue nil
+    end
+
+    # Closes *io* once the client is gone, which ends a command waiting on it.
+    def watch(io : IO) : Nil
+      raise Aborted.new if @gone
+      @watched = io
     end
 
     # Runs *program*'s model in a pane of the session until it quits.

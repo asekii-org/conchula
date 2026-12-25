@@ -40,6 +40,60 @@ An optional answer in a script with `set -e`:
 notes=$(conchula write --header "Notes (optional)" || true)
 ```
 
+## Flags and subcommands
+
+`conchula args` reads a declaration of your script's flags, arguments and subcommands on standard input, parses the
+words after `--` with it, and prints shell code that sets a variable for each:
+
+```bash
+eval "$(conchula args -- "$@" <<'EOF'
+app deploy "Ship a build" --version 1.2.0
+flag verbose "Say more" --short v
+
+command push "Send a build"
+flag env "Where to" --short e --choices staging,production --default staging
+flag tag "Labels" --type strings
+arg file "What to send"
+
+command remote "Manage remotes"
+command "remote add" "Add a remote"
+arg url "Its address"
+EOF
+)"
+
+case $arg_command in
+push) echo "sending $arg_file to $arg_env" ;;
+"remote add") echo "adding $arg_url" ;;
+esac
+```
+
+The `app` line comes first. Flags and arguments before the first `command` belong to the whole script, the others to the
+command above them. Lines starting with `#` are comments.
+
+| Line | Options |
+| --- | --- |
+| `app NAME [HELP]` | `--version` |
+| `command PATH [HELP]` | |
+| `flag NAME [HELP]` | `--type`, `--short`, `--default`, `--choices`, `--env`, `--negatable` |
+| `arg NAME [HELP]` | `--type`, `--default`, `--choices`, `--env`, `--optional` |
+
+Types are `bool`, `string`, `int`, `duration`, `strings` and `ints`. A flag is a `bool` unless it says otherwise or has a
+default or choices without `--negatable`, which adds a `--no-NAME` form.
+
+- Variables are named `arg_NAME`, with `-` turned into `_`. `--prefix` changes `arg_`.
+- Every declared variable is set. One that was not given holds its default or is empty, `true` or `false` for a `bool`.
+- `strings` and `ints` become arrays. A `duration` is a number of seconds.
+- `arg_command` holds the chosen command, such as `remote add`, when the script declares commands.
+- `--help` prints a help page and ends the script with status 0, as `--version` does when a version is declared. A wrong
+  flag prints the reason and ends it with 80, a mistake in the declaration with 1.
+
+In zsh and fish, name the shell, since the code differs. In fish, use `eval` and not `source`, which would not end the
+script after `--help` or a wrong flag:
+
+```fish
+eval (printf '%s\n' 'app greet' 'arg name "Whom to greet"' | conchula args --shell fish -- $argv | string collect)
+```
+
 ## Several answers
 
 Answers are printed one per line. In bash, read them into an array:

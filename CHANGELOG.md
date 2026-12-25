@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.26.0] - 2026-12-25
+
+### Added
+
+- declare script flags with args and send events across panes
+
 ## [0.25.0] - 2026-12-25
 
 ### Added

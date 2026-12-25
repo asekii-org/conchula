@@ -119,6 +119,32 @@ CONCHULA_PANE=log conchula term -- less CHANGELOG.md
 
 It exits with the program's status.
 
+## Events
+
+Commands in a session can tell each other what happened. `conchula session emit NAME [DATA]` sends an event, and
+`conchula session events` prints events as they come, one `NAME DATA` line each:
+
+```bash
+CONCHULA_PANE=editor conchula session events saved --count 1   # waits for the next save
+conchula session emit saved notes.md
+```
+
+A script can react to several panes this way, in whatever order they finish:
+
+```bash
+conchula session events size color --count 2 | while read -r name answer; do
+    echo "$name: $answer"
+done
+```
+
+- Give names to `events` to get only those; without names it prints all of them.
+- `--count` ends it after that many events, `--timeout` with status 124 after that long.
+- An event nobody listens for is kept for the first listener that asks for it, so a listener may start late. The session
+  keeps the last 256.
+- The name is one word and the data one line.
+- Without `--count`, `events` runs until the session ends. In the background it keeps a bare `wait` from returning, so
+  give it a count or `kill` it.
+
 ## A small multiplexer
 
 [`examples/multiplexer.sh`](https://github.com/asekii-org/conchula/blob/main/examples/multiplexer.sh) builds one from
