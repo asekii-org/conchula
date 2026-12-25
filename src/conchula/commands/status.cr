@@ -1,3 +1,32 @@
+module Conchula
+  CLI.declare StatusCommand, "Print the directory, branch, exit code and duration for a prompt", cli_only: %w[shell], command: "status" do
+    flag("directory", :string, "Directory to show instead of the current one", default: "")
+    flag("exit-code", :int, "Exit code of the last command, shown unless it is 0", default: "0")
+    flag("duration", :duration, "How long the last command took", default: "0s")
+    flag("min-duration", :duration, "Shortest duration to show", default: "1s", env: true)
+    flag("width", :int, "Width to fill, 0 for as short as possible", default: "0", env: true)
+    flag("shell", :string, "Shell whose prompt shows the line", default: "none", env: true,
+      choices: %w(none zsh bash fish))
+    styles("directory.", {"foreground" => "6"})
+    styles("branch.", {"foreground" => "5"})
+    styles("exit-code.", {"foreground" => "1"})
+    styles("duration.", {"foreground" => "241"})
+
+    # Returns a prompt line with the directory, git branch, exit code and
+    # duration.
+    #
+    # *directory* defaults to the current directory. *exit_code* is left out when
+    # zero, *duration* when below *min_duration*.
+    #
+    # ```
+    # puts Conchula.status(exit_code: 1, duration: 3.seconds)
+    # ```
+    def status : String
+      Commands::StatusCommand.text(settings)
+    end
+  end
+end
+
 module Conchula::Commands
   # Where the user is and how the last command went, for `conchula status` and the edge of `conchula shell`.
   module StatusCommand
@@ -23,11 +52,7 @@ module Conchula::Commands
     private BASH_END   = '\u0002'
 
     def self.run(v : CLI::Values) : Nil
-      dir = directory(v.string("directory"))
-      width = v.int("width")
-      text = line(dir, branch(dir), v.int("exit-code"), v.duration("duration"), v.duration("min-duration"),
-        Styles.new(v.style("directory."), v.style("branch."), v.style("exit-code."), v.style("duration.")))
-        .view(width > 0 ? width : nil)
+      text = text(Settings.new(v))
       shell = v.string("shell")
       return Conchula.puts(text) if shell == "none"
       # A prompt is read through a pipe but shown on a terminal, so the colors are those of the terminal.
@@ -36,6 +61,14 @@ module Conchula::Commands
       stdout = Conchula.stdout
       stdout << escape(Ansi::Profile.detect(stdout, env).convert(text), shell)
       stdout.flush
+    end
+
+    # :nodoc:
+    def self.text(settings : Settings) : String
+      dir = directory(settings.directory)
+      styles = Styles.new(settings.directory_style, settings.branch_style, settings.exit_code_style, settings.duration_style)
+      line(dir, branch(dir), settings.exit_code, settings.duration, settings.min_duration, styles)
+        .view(settings.width > 0 ? settings.width : nil)
     end
 
     def self.line(dir : String, branch : String?, code : Int32, duration : Time::Span,

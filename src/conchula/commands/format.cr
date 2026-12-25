@@ -1,16 +1,46 @@
+module Conchula
+  CLI.declare Format, "Format a string using a template", cli_only: %w[strip-ansi] do
+    arg("template", :strings, "Template string to format (can also be provided via stdin)", optional: true)
+    flag("theme", :string, "Glamour theme to use for markdown formatting", default: "pink", env: true)
+    flag("language", :string, "Programming language to parse code", short: 'l', default: "", env: true)
+    flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: true)
+    flag("type", :string, "Format to use (markdown,template,code,emoji)", short: 't', default: "markdown", env: true,
+      choices: %w(markdown template code emoji))
+
+    # Returns *text* rendered as Markdown, or as the kind *type* names.
+    #
+    # With `type: :template`, each `{…}` segment holds the flags of `conchula style` and the words to style:
+    #
+    # ```
+    # Conchula.format("{--bold done} in 3s", type: :template)
+    # ```
+    #
+    # *theme* applies to Markdown and *language* to code. Raises `Error` for a theme that cannot be read and for a
+    # malformed template.
+    def format(text : String) : String
+      Commands::Format.render(text, settings, {} of String => String, code_theme: "dark")
+    end
+  end
+end
+
 module Conchula::Commands
   # `conchula format`: renders markdown, code, emoji shortcodes or a template.
   module Format
     def self.run(v : CLI::Values) : Nil
       texts = v.strings("template")
       input = texts.empty? ? Stdin.read(strip_ansi: v.bool("strip-ansi")) || "" : texts.join('\n')
-      output = case v.string("type")
-               when "code"     then Markdown.code(input, v.string("language"))
-               when "emoji"    then Markdown.emoji(input)
-               when "template" then template(input)
-               else                 Markdown.markdown(input, v.string("theme"))
-               end
-      Conchula.print(output)
+      Conchula.print(render(input, Settings.new(v), Conchula.context.env))
+    end
+
+    # Returns *input* rendered as *settings* ask; template segments take their flag defaults from *env*.
+    def self.render(input : String, settings : Settings, env : Hash(String, String),
+                    code_theme : String = Markdown.code_theme) : String
+      case settings.type
+      when "code"     then Markdown.code(input, settings.language, code_theme)
+      when "emoji"    then Markdown.emoji(input)
+      when "template" then template(input, env)
+      else                 Markdown.markdown(input, settings.theme)
+      end
     end
 
     # Returns *input* with each `{…}` segment replaced by its text in the style its flags describe.
@@ -20,8 +50,8 @@ module Conchula::Commands
     #
     # Raises `Error` prefixed "unable to parse template: " for an unclosed or nested brace, an unmatched quote,
     # or flags `conchula style` rejects.
-    def self.template(input : String) : String
-      Template.new(input, Conchula.app, Conchula.context.env).render
+    def self.template(input : String, env : Hash(String, String) = Conchula.context.env) : String
+      Template.new(input, Conchula.app, env).render
     end
 
     # Renders one template; holds the reader so every step moves the same position.

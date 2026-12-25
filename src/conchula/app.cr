@@ -36,35 +36,13 @@ module Conchula
 
     Commands::Filter.register(app)
 
-    app.command("format", "Format a string using a template") { |v| Commands::Format.run(v) }
-      .arg("template", :strings, "Template string to format (can also be provided via stdin)", optional: true)
-      .flag("theme", :string, "Glamour theme to use for markdown formatting", default: "pink", env: true)
-      .flag("language", :string, "Programming language to parse code", short: 'l', default: "", env: true)
-      .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: true)
-      .flag("type", :string, "Format to use (markdown,template,code,emoji)", short: 't', default: "markdown", env: true,
-        choices: %w(markdown template code emoji))
+    Commands::Format.register(app)
 
     Commands::Input.register(app)
 
-    app.command("join", "Join text vertically or horizontally") { |v| Commands::Join.run(v) }
-      .arg("text", :strings, "Text to join.")
-      .flag("align", :string, "Text alignment", default: "left", choices: %w(left center right bottom middle top))
-      .flag("horizontal", :bool, "Join (potentially multi-line) strings horizontally")
-      .flag("vertical", :bool, "Join (potentially multi-line) strings vertically")
+    Commands::Join.register(app)
 
-    app.command("pager", "Scroll through a file") { |v| Commands::Pager.run(v) }
-      .key_map
-      .styles("", {"border" => "rounded", "padding" => "0 1", "border-foreground" => "212"})
-      .arg("content", :string, "Display content to scroll", optional: true)
-      .flag("show-line-numbers", :bool, "Show line numbers", default: "true")
-      .styles("line-number.", {"foreground" => "237"})
-      .flag("soft-wrap", :bool, "Soft wrap lines", default: "true", negatable: true)
-      .flag("code-blocks", :string, "How code lines wider than the pager show while wrapping", default: "wrap",
-        env: true, choices: %w(wrap cut scroll box))
-      .styles("match.", {"foreground" => "212", "bold" => "true"})
-      .styles("match-highlight.", {"foreground" => "235", "background" => "225", "bold" => "true"}, env: "CONCHULA_PAGER_MATCH_HIGH_")
-      .flag("timeout", :duration, "Timeout until command exits", default: "0s", env: true)
-      .styles("help.", {"foreground" => "241"})
+    Commands::Pager.register(app)
 
     session = app.group("session", "Show the conchula commands of a script in panes")
     session.command("run", "Run a command with its conchula commands in panes") { |v| Commands::Session.run(v) }
@@ -138,47 +116,15 @@ module Conchula
       .flag("timeout", :duration, "Timeout until spin command aborts", default: "0s", env: true)
       .padding
 
-    app.command("status", "Print the directory, branch, exit code and duration for a prompt") { |v| Commands::StatusCommand.run(v) }
-      .flag("directory", :string, "Directory to show instead of the current one", default: "")
-      .flag("exit-code", :int, "Exit code of the last command, shown unless it is 0", default: "0")
-      .flag("duration", :duration, "How long the last command took", default: "0s")
-      .flag("min-duration", :duration, "Shortest duration to show", default: "1s", env: true)
-      .flag("width", :int, "Width to fill, 0 for as short as possible", default: "0", env: true)
-      .flag("shell", :string, "Shell whose prompt shows the line", default: "none", env: true,
-        choices: %w(none zsh bash fish))
-      .styles("directory.", {"foreground" => "6"})
-      .styles("branch.", {"foreground" => "5"})
-      .styles("exit-code.", {"foreground" => "1"})
-      .styles("duration.", {"foreground" => "241"})
+    Commands::StatusCommand.register(app)
 
-    app.command("style", "Apply coloring, borders, spacing to text") { |v| Commands::StyleCommand.run(v) }
-      .arg("text", :strings, "Text to which to apply the style", optional: true)
-      .flag("trim", :bool, "Trim whitespaces on every input line", default: "false")
-      .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: true)
-      .styles(env: "", visible: true)
+    Commands::StyleCommand.register(app)
 
     Commands::Table.register(app)
 
     Commands::Write.register(app)
 
-    app.command("log", "Log messages to output") { |v| Commands::Log.run(v) }
-      .arg("text", :strings, "Text to log")
-      .flag("file", :string, "Log to file", short: 'o')
-      .flag("format", :bool, "Format message using printf", short: 'f')
-      .flag("formatter", :string, "The log formatter to use", default: "text", choices: %w(json logfmt text))
-      .flag("level", :string, "The log level to use", short: 'l', default: "none", choices: %w(none debug info warn error fatal))
-      .flag("prefix", :string, "Prefix to print before the message")
-      .flag("structured", :bool, "Use structured logging", short: 's')
-      .flag("time", :string, "The time format to use (kitchen, layout, ansic, rfc822, etc...)", short: 't', default: "")
-      .flag("min-level", :string, "Minimal level to show", default: "", env: "CONCHULA_LOG_LEVEL")
-      .styles("level.", {"bold" => "true"})
-      .styles("time.")
-      .styles("prefix.", {"bold" => "true", "faint" => "true"})
-      .styles("message.")
-      .styles("key.", {"faint" => "true"})
-      .styles("value.")
-      .styles("separator.", {"faint" => "true"})
-      .xor("format", "structured")
+    Commands::Log.register(app)
 
     app.command("version-check", "Semver check the compatibility version") { |v| Commands::VersionCheck.run(v) }
       .arg("constraint", :string, "Semantic version constraint")

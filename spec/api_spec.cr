@@ -90,10 +90,77 @@ describe "Conchula.table" do
   end
 end
 
+describe "Conchula.style" do
+  it "returns the styled text" do
+    typeof(Conchula.style("a")).should eq(String)
+    Conchula.style("a", border: :rounded, padding: {0, 1}).should eq("╭───╮\n│ a │\n╰───╯")
+  end
+
+  it "trims lines on request" do
+    Conchula.style("  a  ", trim: true).should eq("a")
+  end
+end
+
+describe "Conchula.join" do
+  it "joins side by side unless vertical" do
+    typeof(Conchula.join(%w[a b])).should eq(String)
+    Conchula.join(%w[a b]).should eq("ab")
+    Conchula.join(%w[a b], vertical: true).should eq("a\nb")
+  end
+
+  it "rejects an unknown alignment" do
+    expect_raises(ArgumentError) { Conchula.join(%w[a b], align: "sideways") }
+  end
+end
+
+describe "Conchula.format" do
+  it "returns the formatted text" do
+    typeof(Conchula.format("a")).should eq(String)
+    Conchula.format(":tada:", type: "emoji").should contain("🎉")
+  end
+end
+
+describe "Conchula.log" do
+  it "appends to a file and survives fatal" do
+    path = File.tempname("conchula", ".log")
+    begin
+      Conchula.log("kept", {port: 80}, level: "fatal", formatter: "json", file: path)
+      Conchula.log("dropped", level: "info", min_level: "error", file: path)
+      lines = File.read_lines(path)
+      lines.size.should eq(1)
+      record = JSON.parse(lines[0])
+      record["msg"].should eq("kept")
+      record["level"].should eq("fatal")
+    ensure
+      File.delete?(path)
+    end
+  end
+end
+
+describe "Conchula.status" do
+  it "shows a failed, slow command" do
+    typeof(Conchula.status).should eq(String)
+    text = Conchula.status(directory: "/", exit_code: 3, duration: 5.seconds)
+    text.should contain("3")
+    text.should contain("5.0s")
+  end
+
+  it "hides a command faster than the minimum" do
+    Conchula.status(directory: "/", duration: 500.milliseconds).should eq(Conchula.status(directory: "/"))
+  end
+end
+
+describe "Conchula.pager" do
+  it "takes text and returns nothing" do
+    typeof(Conchula.pager("a", soft_wrap: false, timeout: 1.second)).should eq(Nil)
+  end
+end
+
 describe "a declared command" do
-  {% for name, command in {Choose: "choose", Confirm: "confirm", FilePicker: "file", Filter: "filter", Input: "input", Table: "table", Write: "write"} %}
+  {% for name, command in {Choose: "choose", Confirm: "confirm", FilePicker: "file", Filter: "filter", Input: "input", Table: "table", Write: "write", Format: "format", Join: "join", Log: "log",
+                           Pager: "pager", StatusCommand: "status", StyleCommand: "style"} %}
     it "has the same defaults in both interfaces for {{command.id}}" do
-      parsed = Conchula.app.parse([{{command}}], {} of String => String).as(Conchula::CLI::Values)
+      parsed = Conchula.app.parse({{%w[join log].includes?(command) ? [command, "text"] : [command]}}, {} of String => String).as(Conchula::CLI::Values)
       settings = Conchula::Commands::{{name.id}}::Settings
       settings.new(parsed).should eq(settings.new)
     end

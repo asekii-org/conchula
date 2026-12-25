@@ -11,7 +11,8 @@ module Conchula::CLI
   # - Every `def` in the block becomes a method of `Conchula` that also takes each flag as a named argument. Its body
   #   finds them in `settings`.
   #
-  # `flag "show-help"` becomes the argument `show_help`, `styles "cursor."` becomes `cursor_style`. Flags listed in
+  # `flag "show-help"` becomes the argument `show_help`, `styles "cursor."` becomes `cursor_style`, `styles ""` becomes
+  # `style`. `styles` without a prefix takes the style fields themselves as arguments of the method. Flags listed in
   # *cli_only*, styles by their prefix, stay out of `Settings` and the methods. Arguments (`arg`) are declared by
   # the `def` itself. *command* names the command when it is not *name* in lower case.
   macro declare(name, help, cli_only = [] of String, command = nil, &block)
@@ -26,9 +27,10 @@ module Conchula::CLI
        parsed = [] of Nil
        docs = [] of Nil
        flags = [] of Nil
+       fields = false
 
        lines.each do |line|
-         line.raise "expected a flag, arg, styles, padding, key_map or def" unless line.is_a?(Call) || line.is_a?(Def)
+         line.raise "expected a flag, arg, styles, padding, key_map, xor or def" unless line.is_a?(Call) || line.is_a?(Def)
        end
 
        calls.each do |call|
@@ -86,11 +88,18 @@ module Conchula::CLI
              # The methods do not read stdin.
              docs << "*#{id}*: #{call.args[2].gsub(/ \(can (also )?be passed via stdin\)/, "").id}".id
            end
+         elsif kind == "styles" && call.args.empty?
+           fields = true
+           getters << "getter style : Style".id
+           stored << "@style = CLI.restyle(CLI.default_style(nil), style)".id
+           passed << "style: style".id
+           parsed << "style: values.style".id
+           docs << "*style*: The fields of the style, as in `Style#merge`".id
          elsif kind == "styles"
            prefix = call.args[0]
            flags << prefix
            unless cli_only.includes?(prefix)
-             id = "#{prefix.gsub(/\.$/, "").tr("-", "_").id}_style".id
+             id = prefix.empty? ? "style".id : "#{prefix.gsub(/\.$/, "").tr("-", "_").id}_style".id
              params << "#{id} : Style | NamedTuple = NamedTuple.new".id
              getters << "getter #{id} : Style".id
              stored << "@#{id} = CLI.restyle(CLI.default_style(#{call.args[1] || "nil".id}), #{id})".id
@@ -105,7 +114,7 @@ module Conchula::CLI
            passed << "padding: padding".id
            parsed << "padding: CLI.spacing(values.string(\"padding\"))".id
            docs << "*padding*: Space around it, in the order of CSS".id
-         elsif kind != "arg" && kind != "key_map"
+         elsif kind != "arg" && kind != "key_map" && kind != "xor"
            call.raise "unknown declaration '#{kind.id}'"
          end
        end
@@ -127,7 +136,7 @@ module Conchula::CLI
           {{getter}}
         {% end %}
 
-        def initialize(*, {{params.splat}})
+        def initialize(*, {{params.splat}}{% if fields %}, style : Style | NamedTuple = NamedTuple.new{% end %})
           {% for line in stored %}
             {{line}}
           {% end %}
@@ -155,7 +164,7 @@ module Conchula::CLI
       {% for doc in docs %}
         # * {{doc}}
       {% end %}
-      def self.{{method.name}}({% for arg in positional %}{{arg}}, {% end %}*, {% for arg in named %}{{arg}}, {% end %}{{params.splat}}) : {{method.return_type}}
+      def self.{{method.name}}({% for arg in positional %}{{arg}}, {% end %}*, {% for arg in named %}{{arg}}, {% end %}{{params.splat}}{% if fields %}, **style{% end %}) : {{method.return_type}}
         settings = Commands::{{name}}::Settings.new({{passed.splat}})
         {{method.body}}
       end
