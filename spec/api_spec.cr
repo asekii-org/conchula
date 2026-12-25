@@ -36,14 +36,68 @@ describe "Conchula.confirm" do
   end
 end
 
-describe "a declared command" do
-  it "has the same defaults in both interfaces" do
-    app = Conchula.app
-    Conchula::Commands::Choose::Settings.new(app.parse(["choose"], {} of String => String).as(Conchula::CLI::Values))
-      .should eq(Conchula::Commands::Choose::Settings.new)
-    Conchula::Commands::Confirm::Settings.new(app.parse(["confirm"], {} of String => String).as(Conchula::CLI::Values))
-      .should eq(Conchula::Commands::Confirm::Settings.new)
+describe "Conchula.filter" do
+  it "returns the option or a list, depending on limit" do
+    one = Conchula.filter(%w[dev prod], **ONLY, value: "pro")
+    one.should eq "prod"
+    typeof(one).should eq(String?)
+    many = Conchula.filter(%w[dev prod], **ONLY, limit: nil, value: "pro")
+    many.should eq ["prod"]
+    typeof(many).should eq(Array(String))
   end
+
+  it "refuses an empty list" do
+    expect_raises(Conchula::Error, "no options to filter") { Conchula.filter([] of String) }
+  end
+end
+
+describe "Conchula.input" do
+  it "returns a line or nil" do
+    typeof(Conchula.input(placeholder: "Name", char_limit: 40, cursor_mode: :hide, prompt_style: {bold: true})).should eq(String?)
+  end
+
+  it "refuses an unknown cursor mode" do
+    expect_raises(ArgumentError, "blnk") { Conchula.input(cursor_mode: :blnk) }
+  end
+end
+
+describe "Conchula.write" do
+  it "returns a text or nil" do
+    typeof(Conchula.write(height: 3, cursor_mode: "static", show_line_numbers: true)).should eq(String?)
+  end
+end
+
+describe "Conchula.file" do
+  it "returns a path or nil" do
+    typeof(Conchula.file).should eq(String?)
+    typeof(Conchula.file(Path["src"], all: true, directory: true)).should eq(String?)
+  end
+
+  it "refuses to pick neither files nor directories" do
+    expect_raises(Conchula::Error, "neither files nor directories") { Conchula.file(file: false) }
+  end
+end
+
+describe "Conchula.table" do
+  it "returns a row or nil" do
+    typeof(Conchula.table([%w[name age], %w[ann 30]], widths: [10, 4], header_style: {bold: true})).should eq(Array(String)?)
+    typeof(Conchula.table([{"ann", "30"}], columns: %w[name age])).should eq(Array(String)?)
+  end
+
+  it "refuses rows without columns and rows with too many" do
+    expect_raises(Conchula::Error, "no columns") { Conchula.table([] of Array(String)) }
+    expect_raises(Conchula::Error, "invalid number of columns") { Conchula.table([%w[a b]], columns: %w[one]) }
+  end
+end
+
+describe "a declared command" do
+  {% for name, command in {Choose: "choose", Confirm: "confirm", FilePicker: "file", Filter: "filter", Input: "input", Table: "table", Write: "write"} %}
+    it "has the same defaults in both interfaces for {{command.id}}" do
+      parsed = Conchula.app.parse([{{command}}], {} of String => String).as(Conchula::CLI::Values)
+      settings = Conchula::Commands::{{name.id}}::Settings
+      settings.new(parsed).should eq(settings.new)
+    end
+  {% end %}
 end
 
 describe "Conchula::Style#merge" do

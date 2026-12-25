@@ -1,35 +1,77 @@
+module Conchula
+  CLI.declare Input, "Prompt for some input",
+    cli_only: %w[strip-ansi] do
+    key_map
+    flag "placeholder", :string, "Placeholder value", default: "Type something...", env: true
+    flag "prompt", :string, "Prompt to display", default: "> ", env: true
+    styles "prompt."
+    styles "placeholder.", {"foreground" => "240"}
+    styles "cursor.", {"foreground" => "212"}
+    flag "cursor.mode", :string, "Cursor mode", default: "blink", env: true, choices: %w(blink hide static)
+    flag "value", :string, "Initial value (can also be passed via stdin)", default: ""
+    flag "char-limit", :int, "Maximum value length (0 for no limit)", default: "400"
+    flag "width", :int, "Input width (0 for terminal width)", default: "0", env: true
+    flag "password", :bool, "Mask input characters", default: "false"
+    flag "show-help", :bool, "Show help keybinds", default: "true", negatable: true, env: true
+    flag "header", :string, "Header value", default: "", env: true
+    styles "header.", {"foreground" => "240"}
+    flag "timeout", :duration, "Timeout until input aborts", default: "0s", env: true
+    flag "mouse", :bool, "Place the cursor with a click", default: "false", env: true
+    flag "strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: true
+    padding
+
+    # Returns the line the user types, or nil when they leave with esc.
+    #
+    # Raises `Aborted` on ctrl+c, `TimedOut` after *timeout*, and `Error` when there is no terminal.
+    #
+    # ```
+    # name = Conchula.input(placeholder: "Name", char_limit: 40)
+    # ```
+    def input : String?
+      Commands::Input.ask(settings)
+    end
+  end
+end
+
 module Conchula::Commands
   # `conchula input`: prompts for one line of text and prints it.
   module Input
     SUBMIT = Widgets::Binding.new(%w(enter shift+enter), "enter", "submit")
 
     def self.run(v : CLI::Values) : Nil
-      value = v.string("value")
+      settings = Settings.new(v)
+      value = settings.value
       value = Stdin.read(strip_ansi: v.bool("strip-ansi")) || "" if value.empty?
+      text = ask(settings, value) || raise Error.new("not submitted")
+      Conchula.stdout.puts text
+    end
 
-      cursor_style = v.style("cursor.")
-      cursor = Widgets::Cursor.new(Widgets::Cursor::Mode.named(v.string("cursor.mode")))
-      cursor_style.foreground.try { |c| cursor.style = Style.new.foreground(c) }
+    # Returns the submitted line, or nil when the user left with esc.
+    def self.ask(settings : Settings, value : String = settings.value) : String?
+      cursor = Widgets::Cursor.new(Widgets::Cursor::Mode.named(settings.cursor_mode))
+      settings.cursor_style.foreground.try { |color| cursor.style = Style.new.foreground(color) }
+
       input = Widgets::TextInput.new(cursor)
-      input.char_limit = v.int("char-limit")
+      input.char_limit = settings.char_limit
       input.value = value unless value.empty?
-      input.prompt = v.string("prompt")
-      input.placeholder = v.string("placeholder")
-      input.prompt_style = v.style("prompt.")
-      input.placeholder_style = v.style("placeholder.")
-      input.width = v.int("width")
-      if v.bool("password")
+      input.prompt = settings.prompt
+      input.placeholder = settings.placeholder
+      input.prompt_style = settings.prompt_style
+      input.placeholder_style = settings.placeholder_style
+      input.width = settings.width
+      if settings.password?
         input.echo_mode = Widgets::TextInput::EchoMode::Password
         input.echo_character = '•'
       end
 
       model = Model.new(input,
-        header: v.string("header"), header_style: v.style("header."),
-        padding: CLI.spacing(v.string("padding")), auto_width: v.int("width") < 1,
-        show_help: v.bool("show-help"))
-      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse"), hover: true).run
-      raise Error.new("not submitted") unless model.submitted?
-      Conchula.stdout.puts input.value
+        header: settings.header,
+        header_style: settings.header_style,
+        padding: settings.padding,
+        auto_width: settings.width < 1,
+        show_help: settings.show_help?)
+      TUI::Program.new(model, timeout: settings.timeout, mouse: settings.mouse?, hover: true).run
+      input.value if model.submitted?
     end
 
     # The text field with an optional header and help line.

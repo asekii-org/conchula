@@ -12,8 +12,9 @@ module Conchula::CLI
   #   finds them in `settings`.
   #
   # `flag "show-help"` becomes the argument `show_help`, `styles "cursor."` becomes `cursor_style`. Flags listed in
-  # *cli_only* stay out of `Settings` and the methods. Arguments (`arg`) are declared by the `def` itself.
-  macro declare(name, help, cli_only = [] of String, &block)
+  # *cli_only*, styles by their prefix, stay out of `Settings` and the methods. Arguments (`arg`) are declared by
+  # the `def` itself. *command* names the command when it is not *name* in lower case.
+  macro declare(name, help, cli_only = [] of String, command = nil, &block)
     {% body = block.body
        lines = body.is_a?(Expressions) ? body.expressions : [body]
        calls = lines.select(&.is_a?(Call))
@@ -36,10 +37,14 @@ module Conchula::CLI
            flag = call.args[0]
            flags << flag
            unless cli_only.includes?(flag)
-             id = flag.tr("-", "_").id
+             id = flag.tr("-.", "__").id
              default = nil
+             choices = nil
              if named = call.named_args
-               named.each { |arg| default = arg.value if arg.name.stringify == "default" }
+               named.each do |arg|
+                 default = arg.value if arg.name.stringify == "default"
+                 choices = arg.value if arg.name.stringify == "choices"
+               end
              end
              type = call.args[1]
              if type == :bool
@@ -50,6 +55,10 @@ module Conchula::CLI
                params << "#{id} : Int32 = #{(default || "0").id}".id
                getters << "getter #{id} : Int32".id
                stored << "@#{id} = #{id}".id
+             elsif type == :string && choices
+               params << "#{id} : String | Symbol = #{default || ""}".id
+               getters << "getter #{id} : String".id
+               stored << "@#{id} = CLI.choice(#{id.stringify}, #{id}, #{choices})".id
              elsif type == :string
                params << "#{id} : String = #{default || ""}".id
                getters << "getter #{id} : String".id
@@ -64,22 +73,31 @@ module Conchula::CLI
                params << "#{id} : Enumerable(String) = [] of String".id
                getters << "getter #{id} : Array(String)".id
                stored << "@#{id} = #{id}.to_a".id
+             elsif type == :ints
+               call.raise "a list flag with a default needs support in CLI.declare" if default
+               params << "#{id} : Enumerable(Int32) = [] of Int32".id
+               getters << "getter #{id} : Array(Int32)".id
+               stored << "@#{id} = #{id}.to_a".id
              else
                call.raise "no Crystal type for flag kind #{type}"
              end
              passed << "#{id}: #{id}".id
              parsed << "#{id}: values.#{type.id}(#{flag})".id
-             docs << "*#{id}*: #{call.args[2].id}".id
+             # The methods do not read stdin.
+             docs << "*#{id}*: #{call.args[2].gsub(/ \(can (also )?be passed via stdin\)/, "").id}".id
            end
          elsif kind == "styles"
            prefix = call.args[0]
-           id = "#{prefix.gsub(/\.$/, "").tr("-", "_").id}_style".id
-           params << "#{id} : Style | NamedTuple = NamedTuple.new".id
-           getters << "getter #{id} : Style".id
-           stored << "@#{id} = CLI.restyle(CLI.default_style(#{call.args[1] || "nil".id}), #{id})".id
-           passed << "#{id}: #{id}".id
-           parsed << "#{id}: values.style(#{prefix})".id
-           docs << "*#{id}*: A `Style`, or the fields to change in the default one, as in `Style#merge`".id
+           flags << prefix
+           unless cli_only.includes?(prefix)
+             id = "#{prefix.gsub(/\.$/, "").tr("-", "_").id}_style".id
+             params << "#{id} : Style | NamedTuple = NamedTuple.new".id
+             getters << "getter #{id} : Style".id
+             stored << "@#{id} = CLI.restyle(CLI.default_style(#{call.args[1] || "nil".id}), #{id})".id
+             passed << "#{id}: #{id}".id
+             parsed << "#{id}: values.style(#{prefix})".id
+             docs << "*#{id}*: A `Style`, or the fields to change in the default one, as in `Style#merge`".id
+           end
          elsif kind == "padding"
            params << "padding : Style::Spacing = 0".id
            getters << "getter padding : {Int32, Int32, Int32, Int32}".id
@@ -97,7 +115,7 @@ module Conchula::CLI
     module Commands::{{name}}
       # :nodoc:
       def self.register(app : CLI::App) : Nil
-        command = app.command({{name.stringify.downcase}}, {{help}}) { |values| run(values) }
+        command = app.command({{command || name.stringify.downcase}}, {{help}}) { |values| run(values) }
         {% for call in calls %}
           command.{{call}}
         {% end %}
@@ -142,6 +160,13 @@ module Conchula::CLI
         {{method.body}}
       end
     {% end %}
+  end
+
+  # :nodoc:
+  def self.choice(name : String, value : String | Symbol, choices : Array(String)) : String
+    value = value.to_s
+    return value if choices.includes?(value)
+    raise ArgumentError.new("unknown #{name} '#{value}', expected one of #{choices.join(", ")}")
   end
 
   # :nodoc:

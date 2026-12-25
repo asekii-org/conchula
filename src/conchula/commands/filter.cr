@@ -1,14 +1,76 @@
+module Conchula
+  CLI.declare Filter, "Filter items from a list",
+    cli_only: %w[limit no-limit input-delimiter output-delimiter strip-ansi quiet-empty sort] do
+    key_map
+    arg "options", :strings, "Options to filter.", optional: true
+    flag "indicator", :string, "Character for selection", default: "•", env: true
+    styles "indicator.", {"foreground" => "212"}
+    flag "limit", :int, "Maximum number of options to pick", default: "1", group: "Selection"
+    flag "no-limit", :bool, "Pick unlimited number of options (ignores limit)", group: "Selection"
+    flag "select-if-one", :bool, "Select the given option if there is only one", group: "Selection"
+    flag "selected", :strings, "Options that should start as selected (selects all if given *)", default: "", env: true
+    flag "show-help", :bool, "Show help keybinds", default: "true", negatable: true, env: true
+    flag "strict", :bool, "Only returns if anything matched. Otherwise return Filter", default: "true", negatable: true, group: "Selection"
+    flag "selected-prefix", :string, "Character to indicate selected items (hidden if limit is 1)", default: " ◉ ", env: true
+    styles "selected-indicator.", {"foreground" => "212"}, env: "CONCHULA_FILTER_SELECTED_PREFIX_"
+    flag "unselected-prefix", :string, "Character to indicate unselected items (hidden if limit is 1)", default: " ○ ", env: true
+    styles "unselected-prefix.", {"foreground" => "240"}
+    styles "header.", {"foreground" => "99"}
+    flag "header", :string, "Header value", default: "", env: true
+    styles "text."
+    styles "cursor-text."
+    styles "match.", {"foreground" => "212"}
+    flag "placeholder", :string, "Placeholder value", default: "Filter...", env: true
+    flag "prompt", :string, "Prompt to display", default: "> ", env: true
+    styles "prompt.", {"foreground" => "240"}
+    styles "placeholder.", {"foreground" => "240"}
+    flag "width", :int, "Input width", default: "0", env: true
+    flag "height", :int, "Input height", default: "0", env: true
+    flag "value", :string, "Initial filter value", default: "", env: true
+    flag "reverse", :bool, "Display from the bottom of the screen", env: true
+    flag "fuzzy", :bool, "Enable fuzzy matching; otherwise match from start of word", default: "true", negatable: true, env: true
+    flag "fuzzy-sort", :bool, "Sort fuzzy results by their scores", default: "true", negatable: true, env: true
+    flag "timeout", :duration, "Timeout until filter command aborts", default: "0s", env: true
+    flag "mouse", :bool, "Pick options with a click and scroll with the wheel", default: "false", env: true
+    flag "input-delimiter", :string, "Option delimiter when reading from STDIN", default: "\n", env: true
+    flag "output-delimiter", :string, "Option delimiter when writing to STDOUT", default: "\n", env: true
+    flag "strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: true
+    padding
+    flag "quiet-empty", :bool, "Do not print diagnostics if no options are selected", default: "false", negatable: true, env: true
+    flag "sort", :bool, "Sort fuzzy results by their scores", default: "true", negatable: true, env: "CONCHULA_FILTER_FUZZY_SORT", hidden: true
+
+    # Returns the option the user picks after narrowing the list by typing, or nil when they leave with esc or nothing
+    # matches.
+    #
+    # Raises `Aborted` on ctrl+c, `TimedOut` after *timeout*, and `Error` when *options* is empty or there is no
+    # terminal.
+    #
+    # ```
+    # branch = Conchula.filter(branches, placeholder: "Branch")
+    # ```
+    def filter(options : Enumerable(String)) : String?
+      Commands::Filter.pick(options.to_a, 1, settings).try(&.first?)
+    end
+
+    # Returns the options the user marks, at most *limit* of them, or any number when *limit* is nil. Holds the focused
+    # option when they mark none, and is empty when nothing matches or they leave with esc.
+    #
+    # Raises `Aborted` on ctrl+c, `TimedOut` after *timeout*, and `Error` when *options* is empty or there is no
+    # terminal.
+    #
+    # ```
+    # files = Conchula.filter(Dir.children("."), limit: nil)
+    # ```
+    def filter(options : Enumerable(String), *, limit : Int32?) : Array(String)
+      Commands::Filter.pick(options.to_a, limit, settings) || [] of String
+    end
+  end
+end
+
 module Conchula::Commands
   # `conchula filter`: narrows a list with a fuzzy search and picks from the matches.
   module Filter
     def self.run(v : CLI::Values) : Nil
-      input = Widgets::TextInput.new
-      input.prompt = v.string("prompt")
-      input.prompt_style = v.style("prompt.")
-      input.placeholder_style = v.style("placeholder.")
-      input.placeholder = v.string("placeholder")
-      input.width = v.int("width")
-
       options = v.strings("options")
       if options.empty?
         text = Stdin.read(strip_ansi: v.bool("strip-ansi"))
@@ -16,56 +78,82 @@ module Conchula::Commands
       end
       raise Error.new("no options provided, see `conchula filter --help`") if options.empty?
 
-      value = v.string("value")
+      settings = Settings.new(v)
+      limit = v.bool("no-limit") ? nil : v.int("limit")
+      picked = pick(options, limit, settings, sort: v.bool("sort") && settings.fuzzy_sort?)
+      if picked.nil?
+        raise Exit.new(1) if v.bool("quiet-empty")
+        raise Error.new("nothing selected")
+      end
+      Conchula.puts(picked.join(v.string("output-delimiter"))) unless picked.empty?
+    end
+
+    # Returns the picked options: nil when the user left with esc, empty when
+    # they submitted without a match.
+    def self.pick(options : Array(String), limit : Int32?, settings : Settings, *,
+                  sort : Bool = settings.fuzzy_sort?) : Array(String)?
+      raise Error.new("no options to filter") if options.empty?
+
+      value = settings.value
+      input = Widgets::TextInput.new
+      input.prompt = settings.prompt
+      input.prompt_style = settings.prompt_style
+      input.placeholder_style = settings.placeholder_style
+      input.placeholder = settings.placeholder
+      input.width = settings.width
       input.value = value unless value.empty?
 
       choices = {} of String => String
-      filtering = options.map do |opt|
-        stripped = Ansi.strip(opt)
-        choices[stripped] = opt
+      filtering = options.map do |option|
+        stripped = Ansi.strip(option)
+        choices[stripped] = option
         stripped
       end
-      fuzzy = v.bool("fuzzy")
+
       matches = if value.empty?
                   Model.match_all(filtering)
-                elsif fuzzy
+                elsif settings.fuzzy?
                   Fuzzy.find(value, filtering)
                 else
                   Model.exact_matches(value, filtering)
                 end
+      return [matches[0].str] if settings.select_if_one? && matches.size == 1
 
-      limit = v.bool("no-limit") ? options.size : v.int("limit")
-      if v.bool("select-if-one") && matches.size == 1
-        Conchula.puts(matches[0].str)
-        return
-      end
-
-      height = v.int("height")
-      model = Model.new(input, Widgets::Viewport.new(height, v.int("width")),
-        choices: choices, filtering: filtering, matches: matches,
-        indicator: v.string("indicator"), header: v.string("header"),
+      model = Model.new(input, Widgets::Viewport.new(settings.height, settings.width),
+        choices: choices,
+        filtering: filtering,
+        matches: matches,
+        indicator: settings.indicator,
+        header: settings.header,
         styles: Model::Styles.new(
-          indicator: v.style("indicator."), selected_prefix: v.style("selected-indicator."),
-          unselected_prefix: v.style("unselected-prefix."), match: v.style("match."),
-          header: v.style("header."), text: v.style("text."), cursor_text: v.style("cursor-text.")),
-        selected_prefix: v.string("selected-prefix"), unselected_prefix: v.string("unselected-prefix"),
-        height: height, padding: CLI.spacing(v.string("padding")), limit: limit,
-        reverse: v.bool("reverse"), fuzzy: fuzzy, sort: v.bool("sort") && v.bool("fuzzy-sort"),
-        strict: v.bool("strict"), show_help: v.bool("show-help"))
+          indicator: settings.indicator_style,
+          selected_prefix: settings.selected_indicator_style,
+          unselected_prefix: settings.unselected_prefix_style,
+          match: settings.match_style,
+          header: settings.header_style,
+          text: settings.text_style,
+          cursor_text: settings.cursor_text_style),
+        selected_prefix: settings.selected_prefix,
+        unselected_prefix: settings.unselected_prefix,
+        height: settings.height,
+        padding: settings.padding,
+        limit: limit || options.size,
+        reverse: settings.reverse?,
+        fuzzy: settings.fuzzy?,
+        sort: sort,
+        strict: settings.strict?,
+        show_help: settings.show_help?)
+      model.preselect(settings.selected)
+      TUI::Program.new(model,
+        timeout: settings.timeout,
+        alt_screen: settings.height == 0,
+        mouse: settings.mouse?,
+        hover: true).run
 
-      model.preselect(v.strings("selected"))
-
-      TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: height == 0,
-        mouse: v.bool("mouse"), hover: true).run
-      unless model.submitted?
-        raise Exit.new(1) if v.bool("quiet-empty")
-        raise Error.new("nothing selected")
-      end
-      if !model.selected.empty?
-        Conchula.puts(model.selected.join(v.string("output-delimiter")))
-      elsif (match = model.matches[model.cursor]?) && model.cursor >= 0
-        Conchula.puts(match.str)
-      end
+      return unless model.submitted?
+      return model.selected.to_a unless model.selected.empty?
+      match = model.matches[model.cursor]? if model.cursor >= 0
+      match ? [match.str] : [] of String
     end
 
     # Returns the files below the current directory, skipping `node_modules`, `.git` and dot paths.
