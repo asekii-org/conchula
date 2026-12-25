@@ -47,11 +47,12 @@ private def failure(declaration : String) : String
   outcome.errors.chomp
 end
 
-# Runs *code* and then *script* in the real *shell*, and returns its status and output.
+# Evaluates *code* as scripts do and then runs *script* in the real *shell*, and returns its status and output.
 private def evaluate(shell : String, code : String, script : String) : {Int32, String}
   output = IO::Memory.new
   flags = {"bash" => ["--norc", "--noprofile"], "zsh" => ["-f"], "fish" => ["--no-config"]}[shell]
-  status = Process.run(shell, flags + ["-c", "#{code}\n#{script}"], output: output, error: output)
+  evaluation = shell == "fish" ? "eval $CODE" : %(eval "$CODE")
+  status = Process.run(shell, flags + ["-c", "#{evaluation}\n#{script}"], env: {"CODE" => code}, output: output, error: output)
   {status.exit_code, output.to_s}
 end
 
