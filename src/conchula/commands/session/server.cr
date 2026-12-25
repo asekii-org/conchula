@@ -196,8 +196,8 @@ module Conchula::Commands::Session
 
     # Interrupts the commands still running and gives them a moment to clean up, since the process exits next.
     private def end_runs : Nil
-      @events.close
       @runs.each(&.gone!)
+      @events.close
       @runs.each { |run| run.guest.try(&.finish(Outcome::Gone)) }
       deadline = Time.instant + STOP_LIMIT
       while !@runs.empty? && Time.instant < deadline

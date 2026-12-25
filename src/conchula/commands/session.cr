@@ -133,7 +133,8 @@ module Conchula::Commands
         rescue IO::TimeoutError
           raise TimedOut.new
         rescue IO::Error
-          nil
+          # Closed on this side by `Run#gone!`: nobody is left to tell.
+          raise Aborted.new if socket.closed?
         end
         raise Error.new("the session ended, or events came faster than they were read") unless line
         event = JSON.parse(line)
