@@ -21,48 +21,9 @@ module Conchula
       .flag("shell", :string, "Shell that evaluates the output", default: "bash", choices: %w[bash zsh fish])
       .flag("prefix", :string, "Start of every variable name", default: "arg_")
 
-    app.command("choose", "Choose an option from a list of choices") { |v| Commands::Choose.run(v) }
-      .key_map
-      .arg("options", :strings, "Options to choose from.", optional: true)
-      .flag("limit", :int, "Maximum number of options to pick", default: "1", group: "Selection")
-      .flag("no-limit", :bool, "Pick unlimited number of options (ignores limit)", group: "Selection")
-      .flag("ordered", :bool, "Maintain the order of the selected options", env: true)
-      .flag("height", :int, "Height of the list", default: "10", env: true)
-      .flag("cursor", :string, "Prefix to show on item that corresponds to the cursor position", default: "> ", env: true)
-      .flag("show-help", :bool, "Show help keybinds", default: "true", negatable: true, env: true)
-      .flag("timeout", :duration, "Timeout until choose returns selected element", default: "0s", env: true)
-      .flag("mouse", :bool, "Pick options with a click and scroll with the wheel", default: "false", env: true)
-      .flag("header", :string, "Header value", default: "Choose:", env: true)
-      .flag("cursor-prefix", :string, "Prefix to show on the cursor item (hidden if limit is 1)", default: "• ", env: true)
-      .flag("selected-prefix", :string, "Prefix to show on selected items (hidden if limit is 1)", default: "✓ ", env: true)
-      .flag("unselected-prefix", :string, "Prefix to show on unselected items (hidden if limit is 1)", default: "• ", env: true)
-      .flag("selected", :strings, "Options that should start as selected (selects all if given *)", default: "", env: true)
-      .flag("select-if-one", :bool, "Select the given option if there is only one", group: "Selection")
-      .flag("input-delimiter", :string, "Option delimiter when reading from STDIN", default: "\n", env: true)
-      .flag("output-delimiter", :string, "Option delimiter when writing to STDOUT", default: "\n", env: true)
-      .flag("label-delimiter", :string, "Allows to set a delimiter, so options can be set as label:value", default: "", env: true)
-      .flag("strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: true)
-      .padding
-      .flag("quiet-empty", :bool, "Do not print diagnostics if no options are selected", default: "false", negatable: true, env: true)
-      .styles("cursor.", {"foreground" => "212"})
-      .styles("header.", {"foreground" => "99"})
-      .styles("item.")
-      .styles("selected.", {"foreground" => "212"})
+    Commands::Choose.register(app)
 
-    app.command("confirm", "Ask a user to confirm an action") { |v| Commands::Confirm.run(v) }
-      .key_map
-      .flag("default", :bool, "Default confirmation action", default: "true")
-      .flag("show-output", :bool, "Print prompt and chosen action to output", default: "false")
-      .flag("affirmative", :string, "The title of the affirmative action", default: "Yes")
-      .flag("negative", :string, "The title of the negative action", default: "No")
-      .arg("prompt", :string, "Prompt to display.", default: "Are you sure?")
-      .styles("prompt.", {"margin" => "0 0 0 1", "foreground" => "#7571F9", "bold" => "true"})
-      .styles("selected.", {"background" => "212", "foreground" => "230", "padding" => "0 3", "margin" => "0 1"})
-      .styles("unselected.", {"background" => "235", "foreground" => "254", "padding" => "0 3", "margin" => "0 1"})
-      .flag("show-help", :bool, "Show help key binds", default: "true", negatable: true, env: true)
-      .flag("timeout", :duration, "Timeout until confirm returns selected value or default if provided", default: "0s", env: true)
-      .flag("mouse", :bool, "Answer with a click on a button", default: "false", env: true)
-      .padding
+    Commands::Confirm.register(app)
 
     app.command("edit", "Edit a file") { |v| Commands::Edit.run(v) }
       .key_map

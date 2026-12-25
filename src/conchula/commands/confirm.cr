@@ -1,3 +1,33 @@
+module Conchula
+  CLI.declare Confirm, "Ask a user to confirm an action", cli_only: %w[show-output] do
+    key_map
+    flag "default", :bool, "Default confirmation action", default: "true"
+    flag "show-output", :bool, "Print prompt and chosen action to output", default: "false"
+    flag "affirmative", :string, "The title of the affirmative action", default: "Yes"
+    flag "negative", :string, "The title of the negative action", default: "No"
+    arg "prompt", :string, "Prompt to display.", default: "Are you sure?"
+    styles "prompt.", {"margin" => "0 0 0 1", "foreground" => "#7571F9", "bold" => "true"}
+    styles "selected.", {"background" => "212", "foreground" => "230", "padding" => "0 3", "margin" => "0 1"}
+    styles "unselected.", {"background" => "235", "foreground" => "254", "padding" => "0 3", "margin" => "0 1"}
+    flag "show-help", :bool, "Show help key binds", default: "true", negatable: true, env: true
+    flag "timeout", :duration, "Timeout until confirm returns selected value or default if provided", default: "0s", env: true
+    flag "mouse", :bool, "Answer with a click on a button", default: "false", env: true
+    padding
+
+    # Returns whether the user answers *prompt* with yes; false when they leave with esc. After *timeout*, returns the
+    # answer in focus, which is *default* unless they moved.
+    #
+    # Raises `Aborted` on ctrl+c and `Error` when there is no terminal.
+    #
+    # ```
+    # deploy if Conchula.confirm("Deploy?", default: false, timeout: 30.seconds)
+    # ```
+    def confirm(prompt : String = "Are you sure?") : Bool
+      Commands::Confirm.ask(prompt, settings)
+    end
+  end
+end
+
 module Conchula::Commands
   # `conchula confirm`: asks a yes/no question and exits 0 for yes, 1 for no.
   module Confirm
@@ -7,26 +37,31 @@ module Conchula::Commands
         return
       end
 
+      prompt = v.string("prompt")
+      settings = Settings.new(v)
+      confirmed = ask(prompt, settings)
+      Conchula.stdout.puts "#{prompt} #{confirmed ? settings.affirmative : settings.negative}" if v.bool("show-output")
+      raise Exit.new(1) unless confirmed
+    end
+
+    # Returns whether the user answers *prompt* with yes. The answer in focus counts when the time is up.
+    def self.ask(prompt : String, settings : Settings) : Bool
       model = Model.new(
-        prompt: v.string("prompt"),
-        affirmative: v.string("affirmative"),
-        negative: v.string("negative"),
-        default: v.bool("default"),
-        show_help: v.bool("show-help"),
-        prompt_style: v.style("prompt."),
-        selected_style: v.style("selected."),
-        unselected_style: v.style("unselected."),
-        padding: CLI.spacing(v.string("padding")),
+        prompt: prompt,
+        affirmative: settings.affirmative,
+        negative: settings.negative,
+        default: settings.default?,
+        show_help: settings.show_help?,
+        prompt_style: settings.prompt_style,
+        selected_style: settings.selected_style,
+        unselected_style: settings.unselected_style,
+        padding: settings.padding,
       )
       begin
-        TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse"), hover: true).run
+        TUI::Program.new(model, timeout: settings.timeout, mouse: settings.mouse?, hover: true).run
       rescue TimedOut
       end
-
-      if v.bool("show-output")
-        Conchula.stdout.puts "#{model.prompt} #{model.confirmation? ? model.affirmative : model.negative}"
-      end
-      raise Exit.new(1) unless model.confirmation?
+      model.confirmation?
     end
 
     # The two-button prompt.

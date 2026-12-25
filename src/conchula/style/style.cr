@@ -175,6 +175,55 @@ module Conchula
       border_top_background(color).border_right_background(color).border_bottom_background(color).border_left_background(color)
     end
 
+    # The width of the space on the sides of a box, in the order of CSS: all sides, `{vertical, horizontal}` or
+    # `{top, right, bottom, left}`.
+    alias Spacing = Int32 | {Int32, Int32} | {Int32, Int32, Int32, Int32}
+
+    # Returns a copy with the given fields changed and the others kept. Raises `ArgumentError` when *border* or *align*
+    # is an unknown name.
+    #
+    # ```
+    # Style.new.bold.merge(foreground: "212", border: :rounded, padding: {0, 1})
+    # ```
+    def merge(*, foreground : Color | String | Nil = nil, background : Color | String | Nil = nil,
+              border : Border | String | Symbol | Nil = nil,
+              border_foreground : Color | String | Nil = nil, border_background : Color | String | Nil = nil,
+              align : Position | String | Symbol | Nil = nil, width : Int32? = nil, height : Int32? = nil,
+              margin : Spacing? = nil, padding : Spacing? = nil,
+              bold : Bool? = nil, faint : Bool? = nil, italic : Bool? = nil,
+              strikethrough : Bool? = nil, underline : Bool? = nil) : Style
+      style = self
+      style = style.foreground(foreground) if foreground
+      style = style.background(background) if background
+      style = style.border(border.is_a?(Border) ? border : Style.named(Border::NAMED, border, "border")) if border
+      style = style.border_foreground(border_foreground) if border_foreground
+      style = style.border_background(border_background) if border_background
+      style = style.align(align.is_a?(Position) ? align : Style.named(Pos::NAMED, align, "alignment")) if align
+      style = style.width(width) if width
+      style = style.height(height) if height
+      style = style.margin(*Style.sides(margin)) if margin
+      style = style.padding(*Style.sides(padding)) if padding
+      style = style.bold(bold) unless bold.nil?
+      style = style.faint(faint) unless faint.nil?
+      style = style.italic(italic) unless italic.nil?
+      style = style.strikethrough(strikethrough) unless strikethrough.nil?
+      style = style.underline(underline) unless underline.nil?
+      style
+    end
+
+    # :nodoc:
+    def self.sides(spacing : Spacing) : {Int32, Int32, Int32, Int32}
+      case spacing
+      in Int32                             then {spacing, spacing, spacing, spacing}
+      in Tuple(Int32, Int32)               then {spacing[0], spacing[1], spacing[0], spacing[1]}
+      in Tuple(Int32, Int32, Int32, Int32) then spacing
+      end
+    end
+
+    protected def self.named(names, name : String | Symbol, what : String)
+      names[name.to_s]? || raise ArgumentError.new("unknown #{what} '#{name}', expected one of #{names.keys.join(", ")}")
+    end
+
     protected def self.expand(values : Tuple(*T)) forall T
       a = values.to_a
       case a.size
