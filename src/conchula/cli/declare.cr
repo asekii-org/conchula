@@ -164,7 +164,7 @@ module Conchula::CLI
       {% for doc in docs %}
         # * {{doc}}
       {% end %}
-      def self.{{method.name}}({% for arg in positional %}{{arg}}, {% end %}*, {% for arg in named %}{{arg}}, {% end %}{{params.splat}}{% if fields %}, **style{% end %}) : {{method.return_type}}
+      def self.{{method.name}}({% for arg in positional %}{{arg}}, {% end %}*, {% for arg in named %}{{arg}}, {% end %}{{params.splat}}{% if fields %}, **style{% end %}{% if method.block_arg %}, &{{method.block_arg}}{% end %}) : {{method.return_type}}{% unless method.free_vars.empty? %} forall {{method.free_vars.splat}}{% end %}
         settings = Commands::{{name}}::Settings.new({{passed.splat}})
         {{method.body}}
       end

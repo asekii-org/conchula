@@ -93,28 +93,9 @@ module Conchula
       .styles("match.", {"foreground" => "212", "bold" => "true"})
       .styles("match-highlight.", {"foreground" => "235", "background" => "225", "bold" => "true"}, env: "CONCHULA_SHELL_MATCH_HIGH_")
 
-    app.command("term", "Run a program on a terminal in conchula's screen or a session pane") { |v| Commands::TermCommand.run(v) }
-      .key_map
-      .arg("command", :strings, "Program to run (default $SHELL)", optional: true)
-      .flag("scrollback", :int, "Lines of history to keep", default: "10000", env: true)
-      .flag("timeout", :duration, "Timeout until the program is ended", default: "0s", env: true)
+    Commands::TermCommand.register(app)
 
-    app.command("spin", "Display spinner while running a command") { |v| Commands::Spin.run(v) }
-      .key_map
-      .arg("command", :strings, "Command to run")
-      .flag("show-output", :bool, "Show or pipe output of command during execution (shows both STDOUT and STDERR)", default: "false", env: true)
-      .flag("show-error", :bool, "Show output of command only if the command fails", default: "false", env: true)
-      .flag("show-stdout", :bool, "Show STDOUT output", default: "false", env: true)
-      .flag("show-stderr", :bool, "Show STDERR errput", default: "false", env: true)
-      .flag("spinner", :string, "Spinner type", short: 's', default: "dot", env: true, type_name: "spinner",
-        choices: %w(line dot minidot jump pulse points globe moon monkey meter hamburger))
-      .styles("spinner.", {"foreground" => "212"})
-      .flag("title", :string, "Text to display to user while spinning", default: "Loading...", env: true)
-      .styles("title.")
-      .flag("align", :string, "Alignment of spinner with regard to the title", short: 'a', default: "left", env: true, type_name: "align",
-        choices: %w(left right))
-      .flag("timeout", :duration, "Timeout until spin command aborts", default: "0s", env: true)
-      .padding
+    Commands::Spin.register(app)
 
     Commands::StatusCommand.register(app)
 

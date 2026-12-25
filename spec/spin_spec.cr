@@ -2,8 +2,8 @@ require "./spec_helper"
 
 private def spin_model(title = "Working", *, align = "left", tty = true) : Conchula::Commands::Spin::Model
   spinner = Conchula::Widgets::Spinner.new(Conchula::Widgets::Spinner::KINDS["dot"])
-  Conchula::Commands::Spin::Model.new(spinner, Conchula::Commands::Spin::Run.new, %w(true), title: title, align: align,
-    show_stdout: false, show_stderr: false, tty: tty, out_tty: true, padding: Drive::NO_PADDING)
+  Conchula::Commands::Spin::Model.new(spinner, Conchula::Commands::Spin::Run.new, -> { }, title: title, align: align,
+    show_stdout: false, show_stderr: false, tty: tty, padding: Drive::NO_PADDING)
 end
 
 # Runs *argv*. Capturing needs a terminal on both outputs.
