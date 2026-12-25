@@ -16,6 +16,11 @@ module Conchula
     completion.command("fish", "Generate the autocompletion script for fish") { Commands::Completion.fish(app) }
     app.command("man", "Generate man pages", hidden: true) { Commands::Man.run(app) }
 
+    app.command("args", "Parse the arguments of a script into variables") { |v| Commands::Args.run(v) }
+      .arg("args", :strings, "The script's arguments, after --", optional: true)
+      .flag("shell", :string, "Shell that evaluates the output", default: "bash", choices: %w[bash zsh fish])
+      .flag("prefix", :string, "Start of every variable name", default: "arg_")
+
     app.command("choose", "Choose an option from a list of choices") { |v| Commands::Choose.run(v) }
       .key_map
       .arg("options", :strings, "Options to choose from.", optional: true)

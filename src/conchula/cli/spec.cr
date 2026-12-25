@@ -63,9 +63,10 @@ module Conchula::CLI
     getter help : String
     getter default : String?
     getter env : String?
+    getter choices : Array(String)?
     getter? required : Bool
 
-    def initialize(@name, @kind, @help = "", @default = nil, @env = nil, optional : Bool = false)
+    def initialize(@name, @kind, @help = "", @default = nil, @env = nil, optional : Bool = false, @choices = nil)
       @required = !optional && @default.nil?
     end
 
@@ -132,14 +133,22 @@ module Conchula::CLI
       cmd
     end
 
+    # Adds a subcommand without an action and returns it, for a caller that acts on the parsed values itself.
+    def command(name : String, help : String, hidden : Bool = false) : Command
+      cmd = Command.new(name, help, hidden, self)
+      @commands << cmd
+      cmd
+    end
+
     # Returns the subcommand named *name*, or nil.
     def [](name : String) : Command?
       @commands.find { |c| c.name == name }
     end
 
-    # Returns the command names from the top-level command down to this one, joined by spaces.
+    # Returns the command names from the top-level command down to this one, joined by spaces; empty for `App#root`.
     def path : String
-      (p = @parent) ? "#{p.path} #{@name}" : @name
+      above = @parent.try(&.path) || ""
+      above.empty? ? @name : "#{above} #{@name}"
     end
 
     # Returns the flags of this command and its ancestors.
@@ -172,13 +181,13 @@ module Conchula::CLI
       self
     end
 
-    # Adds the `padding` style flag.
     # Adds the `--map` flag, keys to press in place of others, read from *env* as well; see `TUI::KeyMap`.
     def key_map(env : String = "CONCHULA_MAP") : self
       flag("map", :strings, "Press KEYS in place of KEY; empty KEYS ignore it", env: env,
         group: "Key Flags", type_name: "KEY=KEYS")
     end
 
+    # Adds the `padding` style flag.
     def padding : self
       flag("padding", :string, "Padding", default: "0 0", group: "Style Flags", env: true)
     end
@@ -214,7 +223,7 @@ module Conchula::CLI
       end
       # The parent's flags count; a top-level command's parent is the app, whose `--version` is optional.
       text += " [flags]" if (p = @parent).nil? || !(@flags + p.flags).empty?
-      text
+      text.lstrip
     end
   end
 
@@ -228,6 +237,11 @@ module Conchula::CLI
     # Returns whether *name* was given on the command line.
     def set?(name : String) : Bool
       @set.includes?(name)
+    end
+
+    # Returns the value of *name* whatever its kind.
+    def [](name : String) : Value
+      @values[name]
     end
 
     def bool(name : String) : Bool

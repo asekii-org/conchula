@@ -16,16 +16,23 @@ module Conchula::CLI
 
     getter name : String
     getter description : String
-    getter version : String
+    getter version : String?
+    getter root : Command? = nil
     getter commands = [] of Command
     getter global_flags : Array(Flag)
     @prepare : Proc(Values, Nil)? = nil
 
-    def initialize(@name, @description, @version)
-      @global_flags = [
-        Flag.new("help", Kind::Bool, "Show context-sensitive help.", short: 'h'),
-        Flag.new("version", Kind::Bool, "Print the version number", short: 'v'),
-      ]
+    # Creates an app with a `--help` flag, and a `--version` flag unless *version* is nil.
+    def initialize(@name, @description, @version = nil)
+      @global_flags = [Flag.new("help", Kind::Bool, "Show context-sensitive help.", short: 'h')]
+      @global_flags << Flag.new("version", Kind::Bool, "Print the version number", short: 'v') if @version
+    end
+
+    # Makes the app itself a command with arguments and flags of its own, and returns it.
+    #
+    # Its subcommands are added to the returned command, not to the app.
+    def root(help : String) : Command
+      @root = Command.new("", help)
     end
 
     # Runs the block with the parsed values before every command, as in setting up its context.
@@ -100,6 +107,7 @@ module Conchula::CLI
     @index = 0
 
     def initialize(@app : App, @argv : Array(String), @env : Hash(String, String))
+      @command = @app.root
     end
 
     def parse : Values | Command | Symbol
@@ -231,11 +239,11 @@ module Conchula::CLI
     end
 
     private def convert(flag : Flag, raw : String) : Value
-      CLI.convert(flag.name, flag.kind, raw, @command)
+      CLI.convert(flag.long, flag.kind, raw, @command)
     end
 
     private def store(flag : Flag, value : Value) : Nil
-      if flag.name == "help" || flag.name == "version"
+      if @app.global_flags.any?(&.same?(flag))
         @request ||= flag.name == "help" ? :help : :version
         return
       end
@@ -257,15 +265,10 @@ module Conchula::CLI
 
     private def resolve(command : Command) : Hash(String, Value)
       values = {} of String => Value
-      command.flags.each do |flag|
-        value = @given.fetch(flag.name) do
-          env = from_env(flag, command)
-          env.nil? ? default_value(flag, command) : env
-        end
-        if (choices = flag.choices) && value.is_a?(String) && !choices.includes?(value)
-          list = choices.join(',') { |c| c.inspect }
-          raise ParseError.new("--#{flag.name} must be one of #{list} but got #{value.inspect}", command)
-        end
+      command.all_flags.each do |flag|
+        given = @given.fetch(flag.name) { from_env(flag, command) }
+        value = given.nil? ? default_value(flag, command) : given
+        check_choices(flag.long, flag.choices, value, command) unless given.nil? && flag.default.nil?
         values[flag.name] = value
       end
 
@@ -279,11 +282,15 @@ module Conchula::CLI
             taken = env_value(arg.env).try { |v| [v] } || arg.default.try { |d| [d] } || [] of String
           end
           missing << arg.summary if taken.empty? && arg.required?
-          values[arg.name] = taken
+          value = arg.kind.ints? ? taken.map { |raw| CLI.convert("<#{arg.name}>", :int, raw, command).as(Int64) } : taken
+          check_choices("<#{arg.name}>", arg.choices, value, command)
+          values[arg.name] = value
         else
           v = remaining.shift? || env_value(arg.env) || arg.default
           missing << arg.summary if v.nil? && arg.required?
-          values[arg.name] = v || ""
+          value = v ? CLI.convert("<#{arg.name}>", arg.kind, v, command) : zero(arg.kind)
+          check_choices("<#{arg.name}>", arg.choices, value, command) if v
+          values[arg.name] = value
         end
       end
       raise ParseError.new("expected #{missing.join(' ').inspect}", command) unless missing.empty?
@@ -297,6 +304,17 @@ module Conchula::CLI
       values
     end
 
+    private def check_choices(label : String, choices : Array(String)?, value : Value, command : Command) : Nil
+      return unless choices
+      wrong = case value
+              when String        then value unless choices.includes?(value)
+              when Array(String) then value.find { |v| !choices.includes?(v) }
+              end
+      return unless wrong
+      list = choices.join(',', &.inspect)
+      raise ParseError.new("#{label} must be one of #{list} but got #{wrong.inspect}", command)
+    end
+
     private def env_value(name : String?) : String?
       Env.fetch(@env, name) if name
     end
@@ -306,16 +324,20 @@ module Conchula::CLI
       if flag.bool?
         CLI.parse_bool(flag, raw, command)
       else
-        CLI.convert(flag.name, flag.kind, raw, command)
+        CLI.convert(flag.long, flag.kind, raw, command)
       end
     end
 
     private def default_value(flag : Flag, command : Command) : Value
       if raw = flag.default
-        return CLI.convert(flag.name, flag.kind, raw, command) unless flag.bool?
+        return CLI.convert(flag.long, flag.kind, raw, command) unless flag.bool?
         return CLI.parse_bool(flag, raw, command)
       end
-      case flag.kind
+      zero(flag.kind)
+    end
+
+    private def zero(kind : Kind) : Value
+      case kind
       in .bool?     then false
       in .string?   then ""
       in .int?      then 0_i64
@@ -326,31 +348,31 @@ module Conchula::CLI
     end
   end
 
-  # Returns *raw* converted to the value of a flag or argument of *kind* named *name*.
-  def self.convert(name : String, kind : Kind, raw : String, command : Command? = nil) : Value
+  # Returns *raw* converted to the value of a flag or argument of *kind*, which errors call *label*.
+  def self.convert(label : String, kind : Kind, raw : String, command : Command? = nil) : Value
     case kind
     in .bool?
       raw == "true"
     in .string?
       raw
     in .int?
-      parse_int(name, raw, command)
+      parse_int(label, raw, command)
     in .duration?
       begin
         Duration.parse(raw)
       rescue ex : ArgumentError
-        raise ParseError.new(%(--#{name}: expected duration but got #{raw.inspect}: #{ex.message}), command)
+        raise ParseError.new(%(#{label}: expected duration but got #{raw.inspect}: #{ex.message}), command)
       end
     in .strings?
       raw.empty? ? [] of String : raw.split(',')
     in .ints?
-      raw.empty? ? [] of Int64 : raw.split(',').map { |r| parse_int(name, r, command) }
+      raw.empty? ? [] of Int64 : raw.split(',').map { |r| parse_int(label, r, command) }
     end
   end
 
-  private def self.parse_int(name : String, raw : String, command : Command?) : Int64
+  private def self.parse_int(label : String, raw : String, command : Command?) : Int64
     raw.to_i64?(prefix: true, underscore: true) ||
-      raise ParseError.new(%(--#{name}: expected a valid 64 bit int but got #{raw.inspect}), command)
+      raise ParseError.new(%(#{label}: expected a valid 64 bit int but got #{raw.inspect}), command)
   end
 
   # Returns *raw* as a bool the way kong's bool mapper reads it.
