@@ -156,11 +156,56 @@ describe "Conchula.pager" do
   end
 end
 
+describe "Conchula.spin" do
+  it "returns the value of the block" do
+    value = Conchula.spin(title: "Adding") { 40 + 2 }
+    typeof(value).should eq(Int32)
+    value.should eq(42)
+  end
+
+  it "returns nil from a block without a value" do
+    Conchula.spin { nil }.should be_nil
+  end
+
+  it "keeps a union type" do
+    value = Conchula.spin(title_style: {bold: true}) { ARGV.size > 1_000 ? 1 : "one" }
+    typeof(value).should eq(Int32 | String)
+    value.should eq("one")
+  end
+
+  it "raises what the block raises" do
+    expect_raises(ArgumentError, "broken") do
+      Conchula.spin { ARGV.size > 1_000 ? 1 : raise ArgumentError.new("broken") }
+    end
+  end
+
+  it "takes a block that always raises" do
+    expect_raises(ArgumentError, "broken") do
+      Conchula.spin { raise ArgumentError.new("broken") }
+    end
+  end
+
+  it "raises after the timeout" do
+    expect_raises(Conchula::TimedOut) do
+      Conchula.spin(timeout: 50.milliseconds) { sleep 2.seconds }
+    end
+  end
+end
+
+describe "Conchula.term" do
+  it "returns the exit status of the program" do
+    status = Conchula.term(["sh", "-c", "exit 3"])
+    typeof(status).should eq(Int32)
+    status.should eq(3)
+  end
+end
+
 describe "a declared command" do
   {% for name, command in {Choose: "choose", Confirm: "confirm", FilePicker: "file", Filter: "filter", Input: "input", Table: "table", Write: "write", Format: "format", Join: "join", Log: "log",
-                           Pager: "pager", StatusCommand: "status", StyleCommand: "style"} %}
+                           Pager: "pager", StatusCommand: "status", StyleCommand: "style",
+                           Spin: "spin", TermCommand: "term"} %}
     it "has the same defaults in both interfaces for {{command.id}}" do
-      parsed = Conchula.app.parse({{%w[join log].includes?(command) ? [command, "text"] : [command]}}, {} of String => String).as(Conchula::CLI::Values)
+      parsed = Conchula.app.parse({{%w[join log spin].includes?(command) ? [command, "text"] : [command]}}, {} of String => String).as(Conchula::CLI::Values)
       settings = Conchula::Commands::{{name.id}}::Settings
       settings.new(parsed).should eq(settings.new)
     end
