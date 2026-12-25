@@ -275,24 +275,7 @@ module Conchula::CLI
 
     # Returns the style built from the group added by `Command#styles` with *prefix*.
     def style(prefix : String = "") : Style
-      align = Pos::NAMED[string("#{prefix}align")]? || Pos::LEFT
-      border = Border::NAMED[string("#{prefix}border")]? || Border::NONE
-      Style.new
-        .background(string("#{prefix}background"))
-        .foreground(string("#{prefix}foreground"))
-        .border_background(string("#{prefix}border-background"))
-        .border_foreground(string("#{prefix}border-foreground"))
-        .align(align)
-        .border(border)
-        .height(int("#{prefix}height"))
-        .width(int("#{prefix}width"))
-        .margin(*CLI.spacing(string("#{prefix}margin")))
-        .padding(*CLI.spacing(string("#{prefix}padding")))
-        .bold(bool("#{prefix}bold"))
-        .faint(bool("#{prefix}faint"))
-        .italic(bool("#{prefix}italic"))
-        .strikethrough(bool("#{prefix}strikethrough"))
-        .underline(bool("#{prefix}underline"))
+      CLI.build_style { |field| @values["#{prefix}#{field}"].to_s }
     end
 
     # Returns the group added by `Command#styles` with *prefix* as `--NAME=VALUE` arguments, to hand it to another
@@ -300,6 +283,32 @@ module Conchula::CLI
     def style_args(prefix : String = "") : Array(String)
       STYLE_FIELDS.map { |field| "--#{prefix}#{field.name}=#{@values["#{prefix}#{field.name}"]}" }
     end
+  end
+
+  # Returns the style with the declared defaults of *set* over those of `STYLE_FIELDS`, as `Command#styles` gives them.
+  def self.default_style(set : Hash(String, String)? = nil) : Style
+    build_style { |field| set.try(&.[field]?) || STYLE_FIELDS.find! { |f| f.name == field }.default }
+  end
+
+  # Returns the style whose fields have the texts the block returns for their names.
+  def self.build_style(& : String -> String) : Style
+    int = ->(text : String) { text.to_i64.to_i32! }
+    Style.new
+      .background(yield "background")
+      .foreground(yield "foreground")
+      .border_background(yield "border-background")
+      .border_foreground(yield "border-foreground")
+      .align(Pos::NAMED[yield "align"]? || Pos::LEFT)
+      .border(Border::NAMED[yield "border"]? || Border::NONE)
+      .height(int.call(yield "height"))
+      .width(int.call(yield "width"))
+      .margin(*spacing(yield "margin"))
+      .padding(*spacing(yield "padding"))
+      .bold((yield "bold") == "true")
+      .faint((yield "faint") == "true")
+      .italic((yield "italic") == "true")
+      .strikethrough((yield "strikethrough") == "true")
+      .underline((yield "underline") == "true")
   end
 
   # Returns CSS-style spacing ("1", "1 2" or "1 2 3 4") as top, right, bottom, left; zeros when malformed.

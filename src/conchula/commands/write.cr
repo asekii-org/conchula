@@ -1,38 +1,94 @@
+module Conchula
+  CLI.declare Write, "Prompt for long-form text",
+    cli_only: %w[strip-ansi] do
+    key_map
+    flag "width", :int, "Text area width (0 for terminal width)", default: "0", env: true
+    flag "height", :int, "Text area height", default: "5", env: true
+    flag "header", :string, "Header value", default: "", env: true
+    flag "placeholder", :string, "Placeholder value", default: "Write something...", env: true
+    flag "prompt", :string, "Prompt to display", default: "┃ ", env: true
+    flag "show-cursor-line", :bool, "Show cursor line", default: "false", env: true
+    flag "show-line-numbers", :bool, "Show line numbers", default: "false", env: true
+    flag "value", :string, "Initial value (can be passed via stdin)", default: "", env: true
+    flag "char-limit", :int, "Maximum value length (0 for no limit)", default: "0"
+    flag "max-lines", :int, "Maximum number of lines (0 for no limit)", default: "0"
+    flag "show-help", :bool, "Show help key binds", default: "true", negatable: true, env: true
+    flag "cursor.mode", :string, "Cursor mode", default: "blink", env: true, choices: %w(blink hide static)
+    flag "timeout", :duration, "Timeout until write returns entered text", default: "0s", env: true
+    flag "mouse", :bool, "Place the cursor and select with the mouse and scroll with the wheel", default: "false", env: true
+    flag "strip-ansi", :bool, "Strip ANSI sequences when reading from STDIN", default: "true", negatable: true, env: true
+    styles "base."
+    styles "cursor-line-number.", {"foreground" => "7"}
+    styles "cursor-line."
+    styles "cursor.", {"foreground" => "212"}
+    styles "end-of-buffer.", {"foreground" => "0"}
+    styles "line-number.", {"foreground" => "7"}
+    styles "header.", {"foreground" => "240"}
+    styles "placeholder.", {"foreground" => "240"}
+    styles "prompt.", {"foreground" => "7"}
+    padding
+
+    # Returns the text the user writes, or nil when they leave with esc.
+    #
+    # Raises `Aborted` on ctrl+c, `TimedOut` after *timeout*, and `Error` when there is no terminal.
+    #
+    # ```
+    # body = Conchula.write(header: "Release notes", height: 10)
+    # ```
+    def write : String?
+      Commands::Write.ask(settings)
+    end
+  end
+end
+
 module Conchula::Commands
   # `conchula write`: prompts for multi-line text and prints it.
   module Write
     PLUS_LINE_EDITORS = %w(vi vim nvim nano emacs kak gedit)
 
     def self.run(v : CLI::Values) : Nil
-      value = v.string("value")
+      settings = Settings.new(v)
+      value = settings.value
       input = Stdin.read(strip_ansi: v.bool("strip-ansi"))
       value = input.delete('\r') if input && !input.empty? && value.empty?
+      text = ask(settings, value) || raise Error.new("not submitted")
+      Conchula.stdout.puts text
+    end
 
-      cursor = Widgets::Cursor.new(Widgets::Cursor::Mode.named(v.string("cursor.mode")))
-      v.style("cursor.").foreground.try { |c| cursor.style = Style.new.foreground(c) }
+    # Returns the submitted text, or nil when the user left with esc.
+    def self.ask(settings : Settings, value : String = settings.value) : String?
+      cursor = Widgets::Cursor.new(Widgets::Cursor::Mode.named(settings.cursor_mode))
+      settings.cursor_style.foreground.try { |color| cursor.style = Style.new.foreground(color) }
 
       area = Widgets::TextArea.new(cursor)
-      area.prompt = v.string("prompt")
-      area.placeholder = v.string("placeholder")
-      area.show_line_numbers = v.bool("show-line-numbers")
-      area.char_limit = v.int("char-limit")
-      area.max_height = v.int("max-lines")
+      area.prompt = settings.prompt
+      area.placeholder = settings.placeholder
+      area.show_line_numbers = settings.show_line_numbers?
+      area.char_limit = settings.char_limit
+      area.max_height = settings.max_lines
       area.styles = Widgets::TextArea::Styles.new(
-        base: v.style("base."), text: Style.new,
-        placeholder: v.style("placeholder."), cursor_line: v.style("cursor-line."),
-        cursor_line_number: v.style("cursor-line-number."), end_of_buffer: v.style("end-of-buffer."),
-        line_number: v.style("line-number."), prompt: v.style("prompt."))
+        base: settings.base_style,
+        text: Style.new,
+        placeholder: settings.placeholder_style,
+        cursor_line: settings.cursor_line_style,
+        cursor_line_number: settings.cursor_line_number_style,
+        end_of_buffer: settings.end_of_buffer_style,
+        line_number: settings.line_number_style,
+        prompt: settings.prompt_style)
       area.insert_newline = NewLine.binding
-      top, right, bottom, left = padding = CLI.spacing(v.string("padding"))
-      area.width = Math.max(0, v.int("width") - left - right)
-      area.height = Math.max(0, v.int("height") - top - bottom)
+      top, right, bottom, left = settings.padding
+      area.width = Math.max(0, settings.width - left - right)
+      area.height = Math.max(0, settings.height - top - bottom)
       area.value = value
 
-      model = Model.new(area, header: v.string("header"), header_style: v.style("header."),
-        auto_width: v.int("width") < 1, show_help: v.bool("show-help"), padding: padding)
-      TUI::Program.new(model, timeout: v.duration("timeout"), mouse: v.bool("mouse"), hover: true, drag: true).run
-      raise Error.new("not submitted") unless model.submitted?
-      Conchula.stdout.puts area.value
+      model = Model.new(area,
+        header: settings.header,
+        header_style: settings.header_style,
+        auto_width: settings.width < 1,
+        show_help: settings.show_help?,
+        padding: settings.padding)
+      TUI::Program.new(model, timeout: settings.timeout, mouse: settings.mouse?, hover: true, drag: true).run
+      area.value if model.submitted?
     end
 
     # Returns the command line opening *path* in `$EDITOR` (or nano) at *line*, at the end of the line.

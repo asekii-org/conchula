@@ -1,3 +1,41 @@
+module Conchula
+  CLI.declare Log, "Log messages to output", cli_only: %w[format structured] do
+    arg("text", :strings, "Text to log")
+    flag("file", :string, "Log to file", short: 'o')
+    flag("format", :bool, "Format message using printf", short: 'f')
+    flag("formatter", :string, "The log formatter to use", default: "text", choices: %w(json logfmt text))
+    flag("level", :string, "The log level to use", short: 'l', default: "none", choices: %w(none debug info warn error fatal))
+    flag("prefix", :string, "Prefix to print before the message")
+    flag("structured", :bool, "Use structured logging", short: 's')
+    flag("time", :string, "The time format to use (kitchen, layout, ansic, rfc822, etc...)", short: 't', default: "")
+    flag("min-level", :string, "Minimal level to show", default: "", env: "CONCHULA_LOG_LEVEL")
+    styles("level.", {"bold" => "true"})
+    styles("time.")
+    styles("prefix.", {"bold" => "true", "faint" => "true"})
+    styles("message.")
+    styles("key.", {"faint" => "true"})
+    styles("value.")
+    styles("separator.", {"faint" => "true"})
+    xor("format", "structured")
+
+    # Writes a log line with *message* and *fields* to standard error, or appends it to *file*.
+    #
+    # ```
+    # Conchula.log("Deployed", {env: "prod", took: 3.seconds}, level: :info)
+    # ```
+    #
+    # *fields* is a named tuple, a hash or a list of pairs. A line whose *level* is below *min_level* is dropped.
+    # The `fatal` level does not end the program. Raises `Error` when *file* cannot be opened or *min_level* is
+    # not a level.
+    def log(message : String, fields = NamedTuple.new) : Nil
+      pairs = [] of {String, String}
+      fields.each { |key, value| pairs << {key.to_s, value.to_s} }
+      Commands::Log.write(message, pairs, settings)
+      nil
+    end
+  end
+end
+
 module Conchula::Commands
   # `conchula log`: writes a leveled log line in text, JSON or logfmt format.
   module Log
@@ -13,6 +51,8 @@ module Conchula::Commands
 
     MISSING_VALUE = "missing value"
 
+    private NO_FIELDS = [] of {String, String}
+
     # Styles of the parts of a text log line.
     private record Styles,
       level : Style?, timestamp : Style, prefix : Style, message : Style,
@@ -22,25 +62,40 @@ module Conchula::Commands
     private record Field, key : String, value : String, reserved : Bool = false
 
     def self.run(v : CLI::Values) : Nil
-      level = v.string("level")
-      min = v.string("min-level")
+      text = v.strings("text")
+      first, rest = text[0]? || "", text[1..]? || [] of String
+      settings = Settings.new(v)
+      written = if v.bool("format")
+                  write(GoFmt.sprintf(first, rest), NO_FIELDS, settings)
+                elsif v.bool("structured")
+                  write(first, rest.each_slice(2).map { |pair| {pair[0], pair[1]? || MISSING_VALUE} }.to_a, settings)
+                else
+                  write(text.join(' '), NO_FIELDS, settings)
+                end
+      raise Exit.new(1) if written && settings.level == "fatal"
+    end
+
+    # Writes one line and returns whether the level reached the minimum level.
+    def self.write(message : String, args : Array({String, String}), settings : Settings) : Bool
+      level = settings.level
+      min = settings.min_level
       unless min.empty?
         min_level = LEVELS[min.downcase]? || raise Error.new("invalid level: #{GoFmt.quote(min)}")
-        return if (LEVELS[level]? || Int32::MAX) < min_level
+        return false if (LEVELS[level]? || Int32::MAX) < min_level
       end
 
       profile = Ansi::Profile.detect(Conchula.stderr, Conchula.context.env)
-      format = v.string("time")
+      format = settings.time
       time_format = GoTime::LAYOUTS[format.downcase]? || format
-      fields = record(v, level, format.empty? ? nil : time_format)
-      line = case v.string("formatter")
+      fields = record(message, args, settings, format.empty? ? nil : time_format)
+      line = case settings.formatter
              when "json"   then json(fields)
              when "logfmt" then logfmt(fields)
-             else               text(fields, styles(v, level))
+             else               text(fields, styles(settings))
              end
       line = profile.convert(line)
 
-      if (path = v.string("file")).presence
+      if path = settings.file.presence
         begin
           File.open(Conchula.context.path(path), "a", perm: 0o777) { |f| f.print(line) }
         rescue ex : File::Error
@@ -50,44 +105,35 @@ module Conchula::Commands
         Conchula.stderr.print(line)
         Conchula.stderr.flush
       end
-      raise Exit.new(1) if level == "fatal"
+      true
     end
 
-    private def self.record(v : CLI::Values, level : String, time_format : String?) : Array(Field)
-      text = v.strings("text")
-      message, args = if v.bool("format")
-                        {GoFmt.sprintf(text[0]? || "", text[1..]? || [] of String), [] of String}
-                      elsif v.bool("structured")
-                        {text[0]? || "", text[1..]? || [] of String}
-                      else
-                        {text.join(' '), [] of String}
-                      end
-
+    private def self.record(message : String, args : Array({String, String}), settings : Settings,
+                            time_format : String?) : Array(Field)
+      level = settings.level
       fields = [] of Field
       fields << Field.new("time", GoTime.format(Time.local, time_format), true) if time_format
       fields << Field.new("level", level, true) if LEVELS.has_key?(level)
-      prefix = v.string("prefix")
+      prefix = settings.prefix
       fields << Field.new("prefix", prefix, true) unless prefix.empty?
       fields << Field.new("msg", message, true) unless message.empty?
-      args.each_slice(2) do |pair|
-        fields << Field.new(pair[0], pair[1]? || MISSING_VALUE)
-      end
+      args.each { |key, value| fields << Field.new(key, value) }
       fields
     end
 
-    private def self.styles(v : CLI::Values, level : String) : Styles
-      level_style = if color = LEVEL_COLORS[level]?
-                      s = v.style("level.").inline
+    private def self.styles(settings : Settings) : Styles
+      level_style = if color = LEVEL_COLORS[settings.level]?
+                      s = settings.level_style.inline
                       s.foreground ? s : s.foreground(Color.indexed(color))
                     end
       Styles.new(
         level: level_style,
-        timestamp: v.style("time.").inline,
-        prefix: v.style("prefix.").inline,
-        message: v.style("message.").inline,
-        key: v.style("key.").inline,
-        value: v.style("value.").inline,
-        separator: v.style("separator.").inline,
+        timestamp: settings.time_style.inline,
+        prefix: settings.prefix_style.inline,
+        message: settings.message_style.inline,
+        key: settings.key_style.inline,
+        value: settings.value_style.inline,
+        separator: settings.separator_style.inline,
       )
     end
 

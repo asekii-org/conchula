@@ -199,12 +199,15 @@ module Conchula
       Renderer.new(styles, width).render(root)
     end
 
-    # Returns *input* highlighted as a code block in *language*, in the theme `GLAMOUR_STYLE` names (`dark` by
-    # default).
+    # Returns the theme `GLAMOUR_STYLE` names, `dark` by default.
+    def self.code_theme : String
+      Conchula.context["GLAMOUR_STYLE"]?.presence || "dark"
+    end
+
+    # Returns *input* highlighted as a code block in *language*, in *theme*.
     #
     # Raises `Conchula::Error` when that theme cannot be read or decoded.
-    def self.code(input : String, language : String) : String
-      theme = Conchula.context["GLAMOUR_STYLE"]?.presence || "dark"
+    def self.code(input : String, language : String, theme : String = code_theme) : String
       styles = begin
         StyleConfig.load(theme)
       rescue e : Conchula::Error

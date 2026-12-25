@@ -4,6 +4,35 @@ require "./pager/keymap"
 require "./pager/screen"
 require "./pager/commands"
 
+module Conchula
+  CLI.declare Pager, "Scroll through a file", cli_only: %w[help.] do
+    key_map
+    styles("", {"border" => "rounded", "padding" => "0 1", "border-foreground" => "212"})
+    arg("content", :string, "Display content to scroll", optional: true)
+    flag("show-line-numbers", :bool, "Show line numbers", default: "true")
+    styles("line-number.", {"foreground" => "237"})
+    flag("soft-wrap", :bool, "Soft wrap lines", default: "true", negatable: true)
+    flag("code-blocks", :string, "How code lines wider than the pager show while wrapping", default: "wrap",
+      env: true, choices: %w(wrap cut scroll box))
+    styles("match.", {"foreground" => "212", "bold" => "true"})
+    styles("match-highlight.", {"foreground" => "235", "background" => "225", "bold" => "true"}, env: "CONCHULA_PAGER_MATCH_HIGH_")
+    flag("timeout", :duration, "Timeout until command exits", default: "0s", env: true)
+    styles("help.", {"foreground" => "241"})
+
+    # Shows *content* in a full screen pager until the user quits.
+    #
+    # *content* is the text itself, never a path. Raises `Aborted` on ctrl+c and
+    # `TimedOut` after *timeout*.
+    #
+    # ```
+    # Conchula.pager(File.read("README.md"), soft_wrap: true)
+    # ```
+    def pager(content : String) : Nil
+      Commands::Pager.show(content, settings, "pink")
+    end
+  end
+end
+
 module Conchula::Commands
   # `conchula pager`: moves through text with Kakoune's keys: selections, regex search and text objects on a buffer that
   # cannot change.
@@ -23,15 +52,25 @@ module Conchula::Commands
       elsif text = file(content)
         content = drop_overstrikes(text)
       end
-      style = v.style
+      show(content, Settings.new(v), theme)
+    end
+
+    # :nodoc:
+    def self.show(content : String, settings : Settings, theme : String) : Nil
+      style = settings.style
       viewport = Widgets::Viewport.new(style.height || 0, style.width || 0)
       viewport.style = style
-      model = Model.new(viewport, content, renderer(content), rendered: Markdown.document?(content),
-        show_line_numbers: v.bool("show-line-numbers"), line_number_style: v.style("line-number."),
-        soft_wrap: v.bool("soft-wrap"), match_style: v.style("match."),
-        match_highlight_style: v.style("match-highlight."),
-        code_mode: CodeMode.parse(v.string("code-blocks")))
-      TUI::Program.new(model, timeout: v.duration("timeout"), alt_screen: true, mouse: true, drag: true, hover: true).run
+      model = Model.new(viewport, content, renderer(content, theme), rendered: Markdown.document?(content),
+        show_line_numbers: settings.show_line_numbers?, line_number_style: settings.line_number_style,
+        soft_wrap: settings.soft_wrap?, match_style: settings.match_style,
+        match_highlight_style: settings.match_highlight_style,
+        code_mode: CodeMode.parse(settings.code_blocks))
+      TUI::Program.new(model, timeout: settings.timeout, alt_screen: true, mouse: true, drag: true, hover: true).run
+    end
+
+    # Returns the theme `CONCHULA_FORMAT_THEME` names, or the default one.
+    private def self.theme : String
+      Conchula.context["CONCHULA_FORMAT_THEME"]?.presence || "pink"
     end
 
     # Drops the characters a backspace takes back, which is how man pages mark bold and underlined text.
@@ -58,9 +97,9 @@ module Conchula::Commands
     # Returns a renderer of *content* as a document at a given width, 0 for no wrapping, with its code laid out
     # as a given fit; it parses on first use.
     #
-    # Raises `Error` when the theme `CONCHULA_FORMAT_THEME` names cannot be read.
-    def self.renderer(content : String) : Proc(Int32, Markdown::CodeFit, Markdown::Layout)
-      styles = Markdown.styles(Conchula.context["CONCHULA_FORMAT_THEME"]?.presence || "pink")
+    # Raises `Error` when *theme*, by default the one `CONCHULA_FORMAT_THEME` names, cannot be read.
+    def self.renderer(content : String, theme : String = self.theme) : Proc(Int32, Markdown::CodeFit, Markdown::Layout)
+      styles = Markdown.styles(theme)
       root : Markdown::Node? = nil
       ->(width : Int32, fit : Markdown::CodeFit) do
         tree = root

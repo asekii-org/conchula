@@ -5,7 +5,10 @@ module Conchula
       # *candidates* are the names that fit what is typed.
       #
       # :nodoc:
-      record Completion, insert : String = "", candidates : Array(String) = [] of String do
+      record Completion, insert : String = "", candidates : Array(String) = [] of String
+
+      # :nodoc:
+      struct Completion
         # Commands whose arguments are directories.
         DIRECTORY_COMMANDS = %w(cd pushd rmdir)
         # Commands that run the command after them.
