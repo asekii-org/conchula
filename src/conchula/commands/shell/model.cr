@@ -152,7 +152,7 @@ module Conchula::Commands::Shell
       area.placeholder = @placeholder
       area.styles = Widgets::TextArea::Styles.new(cursor_line: Style.new, end_of_buffer: Style.new,
         prompt: prompt_style)
-      area.insert_newline = Widgets::Binding.new(%w(shift+enter alt+enter ctrl+j))
+      area.insert_newline = NewLine.binding
       @prompt = Prompt.new(area, @status_style)
       @prompt.hint_line = @border.none?
       @box = TUI.column(
@@ -810,6 +810,8 @@ module Conchula::Commands::Shell
                "unfinished: enter on an empty line runs it • ctrl+c drops it"
              elsif @mode.terminal?
                "runs full screen • enter run • tab complete • esc back"
+             elsif !area.value.empty?
+               "enter run • #{area.insert_newline.help_key} new line • tab complete • esc output • ctrl+c clear"
              else
                "enter run • tab complete • / commands • ! full screen • esc output • ctrl+d exit"
              end

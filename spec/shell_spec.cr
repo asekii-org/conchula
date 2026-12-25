@@ -186,6 +186,13 @@ describe Shell::Model do
     model.area.soft_wrap?.should eq(!wrapped)
   end
 
+  it "names the new line key once the prompt holds text" do
+    model = shell_model
+    model.@prompt.hint.should_not contain "new line"
+    type(model, "a")
+    model.@prompt.hint.should contain "#{model.area.insert_newline.help_key} new line"
+  end
+
   it "adds a line with shift+enter" do
     model = shell_model
     type(model, "a")
