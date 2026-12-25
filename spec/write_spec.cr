@@ -4,7 +4,7 @@ private def write_model(*, value = "", auto_width = true, header = "", padding =
   area = Conchula::Widgets::TextArea.new
   area.prompt = ""
   area.show_line_numbers = false
-  area.insert_newline = Conchula::Commands::Write::Model::INSERT_NEWLINE
+  area.insert_newline = Conchula::Commands::NewLine.binding({"TERM" => "xterm-kitty"})
   area.width = 40
   area.height = 5
   area.value = value
@@ -22,6 +22,13 @@ describe Conchula::Commands::Write::Model do
     Drive.press(model, "a", "ctrl+j", "b", "enter").should eq Conchula::TUI::QUIT
     model.submitted?.should be_true
     value(model).should eq "a\nb"
+  end
+
+  it "adds lines with shift+enter and alt+enter, and names the key in its help" do
+    model = write_model(show_help: true)
+    Drive.press(model, "a", "shift+enter", "b", "alt+enter", "c")
+    value(model).should eq "a\nb\nc"
+    Conchula::Ansi.strip(model.view).should contain "shift+enter new line"
   end
 
   it "leaves without submitting on esc and ctrl+c" do

@@ -22,7 +22,7 @@ module Conchula::Commands
         placeholder: v.style("placeholder."), cursor_line: v.style("cursor-line."),
         cursor_line_number: v.style("cursor-line-number."), end_of_buffer: v.style("end-of-buffer."),
         line_number: v.style("line-number."), prompt: v.style("prompt."))
-      area.insert_newline = Model::INSERT_NEWLINE
+      area.insert_newline = NewLine.binding
       top, right, bottom, left = padding = CLI.spacing(v.string("padding"))
       area.width = Math.max(0, v.int("width") - left - right)
       area.height = Math.max(0, v.int("height") - top - bottom)
@@ -59,11 +59,10 @@ module Conchula::Commands
 
     # The text area with an optional header and key help.
     class Model < TUI::Model
-      INSERT_NEWLINE = Widgets::Binding.new(%w(shift+enter ctrl+j), "ctrl+j", "insert newline")
-      QUIT           = Widgets::Binding.new(%w(esc), "esc", "quit")
-      ABORT          = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "cancel")
-      OPEN_EDITOR    = Widgets::Binding.new(%w(ctrl+e), "ctrl+e", "open editor")
-      SUBMIT         = Widgets::Binding.new(%w(enter), "enter", "submit")
+      QUIT        = Widgets::Binding.new(%w(esc), "esc", "quit")
+      ABORT       = Widgets::Binding.new(%w(ctrl+c), "ctrl+c", "cancel")
+      OPEN_EDITOR = Widgets::Binding.new(%w(ctrl+e), "ctrl+e", "open editor")
+      SUBMIT      = Widgets::Binding.new(%w(enter), "enter", "submit")
 
       # The text the editor saved, or nil when it failed.
       class EditedMsg < TUI::Msg
@@ -122,7 +121,7 @@ module Conchula::Commands
 
       def view : String
         return "" if @quitting
-        @frame.render([@area.view], (@help.short_view([INSERT_NEWLINE, OPEN_EDITOR, SUBMIT]) if @show_help))
+        @frame.render([@area.view], (@help.short_view([@area.insert_newline, OPEN_EDITOR, SUBMIT]) if @show_help))
       end
 
       def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
