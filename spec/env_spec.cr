@@ -16,6 +16,7 @@ describe Conchula::Env do
   it "names a session under both prefixes" do
     Conchula::Env.session("s", "l").should eq({
       "CONCHULA_SESSION" => "s", "CONCHULA_SESSION_LOG" => "l", "GUM_SESSION" => "s", "GUM_SESSION_LOG" => "l",
+      "CONCHULA_HOST_PANE" => "",
     })
   end
 

@@ -142,6 +142,14 @@ describe Interpreter do
     end
   end
 
+  it "keeps the pane of the context it stands in for" do
+    shell = Interpreter.new("/opt/oddsh", "/", {} of String => String)
+    outer = Conchula::Context.new(STDIN, STDOUT, STDERR)
+    outer.pane = "menu"
+    shell.context(outer).pane.should eq("menu")
+    shell.close
+  end
+
   it "runs lines in a shell it does not know" do
     shell = Interpreter.new("/opt/oddsh", "/", {} of String => String)
     shell.argv(1, "echo x").should eq(["/opt/oddsh", "-c", "echo x"])
