@@ -190,18 +190,20 @@ module Conchula::Commands
       end
     end
 
-    private def self.fish_node(io : IO, node : Node) : Nil
+    # Writes *node*, a child of *parent*. *seen* is the fish condition that the commands above it were typed.
+    private def self.fish_node(io : IO, node : Node, parent : Node? = nil, seen : String = "") : Nil
       app = node.app
       if node.root?
         io << "# " << app << "\n"
       else
         io << "# " << node.path << "\n"
-        io << "complete -c " << app << " -f -n '__fish_use_subcommand' -a " << node.name << " -d '" << node.help.gsub(/['\\]/) { |c| "\\#{c}" } << "'\n"
+        io << "complete -c " << app << " -f -n '" << fish_offer(parent, seen) << "' -a " << node.name << " -d '" << node.help.gsub(/['\\]/) { |c| "\\#{c}" } << "'\n"
       end
+      seen = "#{seen}#{"; and " unless seen.empty?}__fish_seen_subcommand_from #{node.name}" unless node.root?
       node.flags.each do |flag|
         next if flag.hidden?
         io << "complete -c " << app << " -f"
-        io << " -n '__fish_seen_subcommand_from " << node.name << "'" unless node.root?
+        io << " -n '" << seen << "'" unless node.root?
         unless flag.bool?
           values = possible_values(flag)
           io << (values.empty? ? " -x" : " -xa '#{values.join(' ')}'")
@@ -210,7 +212,13 @@ module Conchula::Commands
         io << " -l " << flag.name << " -d \"" << flag.help.gsub(/["\\$]/) { |c| "\\#{c}" } << "\"\n"
       end
       io << "\n"
-      node.visible_children.each { |c| fish_node(io, c) }
+      node.visible_children.each { |c| fish_node(io, c, node, seen) }
+    end
+
+    # Returns the fish condition under which the commands of *parent* are offered: it was typed and none of them yet.
+    private def self.fish_offer(parent : Node?, seen : String) : String
+      return "__fish_use_subcommand" if parent.nil? || parent.root?
+      "#{seen}; and not __fish_seen_subcommand_from #{parent.children.join(' ', &.name)}"
     end
 
     private def self.possible_values(flag : CLI::Flag) : Array(String)

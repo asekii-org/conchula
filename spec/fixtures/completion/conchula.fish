@@ -209,32 +209,32 @@ complete -c conchula -f -n '__fish_seen_subcommand_from pager' -x -l help.backgr
 complete -c conchula -f -n '__fish_use_subcommand' -a session -d 'Show the conchula commands of a script in panes'
 
 # session run
-complete -c conchula -f -n '__fish_use_subcommand' -a run -d 'Run a command with its conchula commands in panes'
-complete -c conchula -f -n '__fish_seen_subcommand_from run' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
-complete -c conchula -f -n '__fish_seen_subcommand_from run' -x -l layout -d "Panes, such as row(log, box(menu, title=Menu):40%)"
-complete -c conchula -f -n '__fish_seen_subcommand_from run' -x -l scrollback -d "Log lines to keep"
-complete -c conchula -f -n '__fish_seen_subcommand_from run' -x -l border.foreground -d "Foreground Color"
-complete -c conchula -f -n '__fish_seen_subcommand_from run' -x -l border.background -d "Background Color"
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and not __fish_seen_subcommand_from run start stop emit events serve' -a run -d 'Run a command with its conchula commands in panes'
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from run' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from run' -x -l layout -d "Panes, such as row(log, box(menu, title=Menu):40%)"
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from run' -x -l scrollback -d "Log lines to keep"
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from run' -x -l border.foreground -d "Foreground Color"
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from run' -x -l border.background -d "Background Color"
 
 # session start
-complete -c conchula -f -n '__fish_use_subcommand' -a start -d 'Start a session and print the lines that point conchula at it'
-complete -c conchula -f -n '__fish_seen_subcommand_from start' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
-complete -c conchula -f -n '__fish_seen_subcommand_from start' -x -l layout -d "Panes, such as row(log, box(menu, title=Menu):40%)"
-complete -c conchula -f -n '__fish_seen_subcommand_from start' -x -l scrollback -d "Log lines to keep"
-complete -c conchula -f -n '__fish_seen_subcommand_from start' -x -l owner -d "Process whose end ends the session (default the parent)"
-complete -c conchula -f -n '__fish_seen_subcommand_from start' -x -l border.foreground -d "Foreground Color"
-complete -c conchula -f -n '__fish_seen_subcommand_from start' -x -l border.background -d "Background Color"
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and not __fish_seen_subcommand_from run start stop emit events serve' -a start -d 'Start a session and print the lines that point conchula at it'
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from start' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from start' -x -l layout -d "Panes, such as row(log, box(menu, title=Menu):40%)"
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from start' -x -l scrollback -d "Log lines to keep"
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from start' -x -l owner -d "Process whose end ends the session (default the parent)"
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from start' -x -l border.foreground -d "Foreground Color"
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from start' -x -l border.background -d "Background Color"
 
 # session stop
-complete -c conchula -f -n '__fish_use_subcommand' -a stop -d 'End the session CONCHULA_SESSION names'
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and not __fish_seen_subcommand_from run start stop emit events serve' -a stop -d 'End the session CONCHULA_SESSION names'
 
 # session emit
-complete -c conchula -f -n '__fish_use_subcommand' -a emit -d 'Send an event to the scripts listening in the session'
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and not __fish_seen_subcommand_from run start stop emit events serve' -a emit -d 'Send an event to the scripts listening in the session'
 
 # session events
-complete -c conchula -f -n '__fish_use_subcommand' -a events -d 'Print the events of the session, one per line'
-complete -c conchula -f -n '__fish_seen_subcommand_from events' -x -l count -d "End after this many events (0 for no end)"
-complete -c conchula -f -n '__fish_seen_subcommand_from events' -x -l timeout -d "Timeout until the events have come"
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and not __fish_seen_subcommand_from run start stop emit events serve' -a events -d 'Print the events of the session, one per line'
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from events' -x -l count -d "End after this many events (0 for no end)"
+complete -c conchula -f -n '__fish_seen_subcommand_from session; and __fish_seen_subcommand_from events' -x -l timeout -d "Timeout until the events have come"
 
 # shell
 complete -c conchula -f -n '__fish_use_subcommand' -a shell -d 'Run commands from a prompt line with their output in a pager'
