@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.27.0] - 2026-12-25
+
+### Added
+
+- call prompts and output commands from crystal
+- call spin and term from crystal
+- run sessions from crystal
+
 ## [0.26.0] - 2026-12-25
 
 ### Added

@@ -200,12 +200,80 @@ describe "Conchula.term" do
   end
 end
 
+describe "Conchula.session" do
+  it "returns the value of the block" do
+    value = Conchula.session { |_| 42 }
+    typeof(value).should eq(Int32)
+    value.should eq(42)
+  end
+
+  it "returns the values of blocks run in panes" do
+    values = Conchula.session(layout: "row(box(a), box(b))") do |s|
+      first = s.spawn("a") { 1 }
+      second = s.spawn("b") { "two" }
+      {first.value, second.value, first.value, s.pane("a") { :three }}
+    end
+    typeof(values).should eq(Tuple(Int32, String, Int32, Symbol))
+    values.should eq({1, "two", 1, :three})
+  end
+
+  it "returns the exit status of a program" do
+    Conchula.session { |s| {s.run("sh", ["-c", "exit 3"]), s.run("true")} }.should eq({3, 0})
+  end
+
+  it "passes events on, with those sent before anyone listened" do
+    heard = [] of {String, String}
+    Conchula.session do |s|
+      s.emit("built", "app")
+      s.emit("other")
+      s.emit("done")
+      s.events("built", "done", count: 2) { |name, data| heard << {name, data} }
+    end
+    heard.should eq([{"built", "app"}, {"done", ""}])
+  end
+
+  it "yields every event without names" do
+    heard = [] of String
+    Conchula.session do |s|
+      s.emit("one")
+      s.emit("two")
+      s.events(count: 2) { |name, _| heard << name }
+    end
+    heard.should eq(["one", "two"])
+  end
+
+  it "raises TimedOut when no event comes in time" do
+    expect_raises(Conchula::TimedOut) do
+      Conchula.session { |s| s.events("never", timeout: 50.milliseconds) { |_, _| } }
+    end
+  end
+
+  it "refuses event names, data and counts that can't be used" do
+    expect_raises(Conchula::Error, "one word") { Conchula.session(&.emit("two words")) }
+    expect_raises(Conchula::Error, "one line") { Conchula.session(&.emit("name", "a\nb")) }
+    expect_raises(ArgumentError, "negative") { Conchula.session { |s| s.events(count: -1) { |_, _| } } }
+  end
+
+  it "raises what the block, a pane or a task raises" do
+    expect_raises(ArgumentError, "block") { Conchula.session { |_| raise ArgumentError.new("block") } }
+    expect_raises(ArgumentError, "pane") { Conchula.session { |s| s.pane { raise ArgumentError.new("pane") } } }
+    expect_raises(ArgumentError, "task") { Conchula.session { |s| s.spawn { raise ArgumentError.new("task") }.value } }
+  end
+
+  it "refuses a bad layout and a session in a session" do
+    expect_raises(Conchula::Error, "layout") { Conchula.session(layout: "row(") { |_| 1 } }
+    expect_raises(Conchula::Error, "already in a session") do
+      Conchula.session { |_| Conchula.session { |_| 1 } }
+    end
+  end
+end
+
 describe "a declared command" do
   {% for name, command in {Choose: "choose", Confirm: "confirm", FilePicker: "file", Filter: "filter", Input: "input", Table: "table", Write: "write", Format: "format", Join: "join", Log: "log",
                            Pager: "pager", StatusCommand: "status", StyleCommand: "style",
-                           Spin: "spin", TermCommand: "term"} %}
+                           Spin: "spin", TermCommand: "term", Session: "session"} %}
     it "has the same defaults in both interfaces for {{command.id}}" do
-      parsed = Conchula.app.parse({{%w[join log spin].includes?(command) ? [command, "text"] : [command]}}, {} of String => String).as(Conchula::CLI::Values)
+      parsed = Conchula.app.parse({{command == "session" ? ["session", "run", "text"] : %w[join log spin].includes?(command) ? [command, "text"] : [command]}}, {} of String => String).as(Conchula::CLI::Values)
       settings = Conchula::Commands::{{name.id}}::Settings
       settings.new(parsed).should eq(settings.new)
     end

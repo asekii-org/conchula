@@ -45,12 +45,7 @@ module Conchula
     Commands::Pager.register(app)
 
     session = app.group("session", "Show the conchula commands of a script in panes")
-    session.command("run", "Run a command with its conchula commands in panes") { |v| Commands::Session.run(v) }
-      .key_map("CONCHULA_SESSION_MAP")
-      .arg("command", :strings, "Command to run")
-      .flag("layout", :string, "Panes, such as row(log, box(menu, title=Menu):40%)", default: "log", env: true)
-      .flag("scrollback", :int, "Log lines to keep", default: "10000", env: true)
-      .styles("border.", {"foreground" => "240"})
+    Commands::Session.register(session)
     session.command("start", "Start a session and print the lines that point conchula at it") { |v| Commands::Session.start(v) }
       .key_map("CONCHULA_SESSION_MAP")
       .flag("layout", :string, "Panes, such as row(log, box(menu, title=Menu):40%)", default: "log", env: true)

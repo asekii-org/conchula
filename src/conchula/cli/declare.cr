@@ -123,7 +123,7 @@ module Conchula::CLI
 
     module Commands::{{name}}
       # :nodoc:
-      def self.register(app : CLI::App) : Nil
+      def self.register(app : CLI::App | CLI::Command) : Nil
         command = app.command({{command || name.stringify.downcase}}, {{help}}) { |values| run(values) }
         {% for call in calls %}
           command.{{call}}
