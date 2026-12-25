@@ -9,7 +9,7 @@ fi
 
 echo 'ctrl+space h: move to the shell, then try'
 echo '  conchula choose a b c'
-echo '  x=$(conchula choose a b c); echo "got $x"'
+echo '  echo "got $(conchula choose a b c)"'
 echo '  CONCHULA_PANE=extra conchula choose a b c'
 echo '  conchula session stop'
 
