@@ -78,7 +78,7 @@ command above them. Lines starting with `#` are comments.
 | `arg NAME [HELP]` | `--type`, `--default`, `--choices`, `--env`, `--optional` |
 
 Types are `bool`, `string`, `int`, `duration`, `strings` and `ints`. A flag is a `bool` unless it says otherwise or has a
-default or choices.
+default or choices without `--negatable`, which adds a `--no-NAME` form.
 
 - Variables are named `arg_NAME`, with `-` turned into `_`. `--prefix` changes `arg_`.
 - Every declared variable is set. One that was not given holds its default or is empty, `true` or `false` for a `bool`.

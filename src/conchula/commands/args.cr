@@ -198,6 +198,8 @@ module Conchula::Commands
       private def kind(values : CLI::Values, fallback : CLI::Kind) : CLI::Kind
         if type = values.string("type").presence
           KINDS[type]
+        elsif values.set?("negatable")
+          CLI::Kind::Bool
         elsif values.set?("choices") || values.set?("default")
           CLI::Kind::String
         else

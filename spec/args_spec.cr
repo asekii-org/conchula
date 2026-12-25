@@ -25,13 +25,14 @@ private LIST = <<-DECLARATION
 
 private record Outcome, status : Int32, output : String, errors : String
 
-private def args(declaration : String, *argv, shell : String = "bash", options : Array(String) = [] of String) : Outcome
+private def args(declaration : String, *argv, shell : String = "bash", options : Array(String) = [] of String,
+                 env : Hash(String, String) = {} of String => String) : Outcome
   input, feed = IO.pipe
   result, output = IO.pipe
   problems, errors = IO.pipe
   feed << declaration
   feed.close
-  env = {"TERM" => "dumb", "NO_COLOR" => "1"}
+  env = {"TERM" => "dumb", "NO_COLOR" => "1"}.merge(env)
   status = Conchula.with_context(Conchula::Context.new(input, output, errors, env)) do
     Conchula.main(["args", "--shell", shell, *options, "--", *argv])
   end
@@ -107,6 +108,48 @@ describe "conchula args" do
     args(LIST, "--version").status.should eq(80)
   end
 
+  it "gives commands that share a name the value of the chosen one" do
+    declaration = <<-DECLARATION
+      app a
+      command push
+      flag force
+      arg file
+      command pull
+      flag force
+      arg file
+      DECLARATION
+    {"push", "pull"}.each do |command|
+      lines = args(declaration, command, "--force", "x").output.lines
+      lines.select(&.starts_with?("arg_force=")).should eq(["arg_force='true'"])
+      lines.select(&.starts_with?("arg_file=")).should eq(["arg_file='x'"])
+    end
+  end
+
+  it "takes negatable, duration, list and choice options" do
+    declaration = <<-DECLARATION
+      app a
+      flag color --negatable --default true
+      flag wait --type duration --default 1m30s
+      flag number --type ints
+      arg mode --choices x,y --default x
+      DECLARATION
+    lines = args(declaration).output.lines
+    lines.should contain("arg_color='true'")
+    lines.should contain("arg_wait='90'")
+    lines.should contain("arg_number=()")
+    lines.should contain("arg_mode='x'")
+    lines = args(declaration, "--no-color", "--number", "1,2", "y").output.lines
+    lines.should contain("arg_color='false'")
+    lines.should contain("arg_number=('1' '2')")
+    lines.should contain("arg_mode='y'")
+    args(declaration, "z").status.should eq(80)
+    args(declaration, "--number", "one").status.should eq(80)
+  end
+
+  it "reads a flag's variable from the environment" do
+    args("app a\nflag token --type string --env FOO", env: {"FOO" => "bar"}).output.lines.should contain("arg_token='bar'")
+  end
+
   describe "declaration errors" do
     it "needs a declaration" do
       failure("").should eq("conchula args: no declaration on standard input")
@@ -124,6 +167,9 @@ describe "conchula args" do
       "app a\ncommand b\ncommand b"                   => "line 3: command b is already declared",
       "app a\ncommand \"b c\""                        => "line 2: command b is not declared",
       "app a\narg x --type strings\narg y"            => "line 3: no arg can follow the list <x>",
+      "app a\nflag dry-run\nflag dry_run"             => "line 3: dry_run is already taken",
+      "app a\nflag env\ncommand p\nflag env"          => "line 4: env is already taken",
+      "app a\nflag command\ncommand p"                => "line 2: command is already taken",
       "app a\nflag 1x"                                => "line 2: \"1x\" is not a name",
       "app a\nflag x\nflag x"                         => "line 3: x is already taken",
       "app a\nflag x --choices a,b --default c"       => "line 2: the default \"c\" is not one of the choices",
