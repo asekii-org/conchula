@@ -1,0 +1,13 @@
+Usage: conchula args [<args> ...] [flags]
+
+Parse the arguments of a script into variables
+
+Arguments:
+  [<args> ...]    The script's arguments, after --
+
+Flags:
+  -h, --help             Show context-sensitive help.
+  -v, --version          Print the version number
+
+      --shell="bash"     Shell that evaluates the output
+      --prefix="arg_"    Start of every variable name

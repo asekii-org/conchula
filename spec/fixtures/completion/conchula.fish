@@ -8,6 +8,11 @@ complete -c conchula -f
 complete -c conchula -f -s h -l help -d "Show context-sensitive help."
 complete -c conchula -f -s v -l version -d "Print the version number"
 
+# args
+complete -c conchula -f -n '__fish_use_subcommand' -a args -d 'Parse the arguments of a script into variables'
+complete -c conchula -f -n '__fish_seen_subcommand_from args' -xa 'bash zsh fish' -l shell -d "Shell that evaluates the output"
+complete -c conchula -f -n '__fish_seen_subcommand_from args' -x -l prefix -d "Start of every variable name"
+
 # choose
 complete -c conchula -f -n '__fish_use_subcommand' -a choose -d 'Choose an option from a list of choices'
 complete -c conchula -f -n '__fish_seen_subcommand_from choose' -x -l map -d "Press KEYS in place of KEY; empty KEYS ignore it"
@@ -222,6 +227,14 @@ complete -c conchula -f -n '__fish_seen_subcommand_from start' -x -l border.back
 
 # session stop
 complete -c conchula -f -n '__fish_use_subcommand' -a stop -d 'End the session CONCHULA_SESSION names'
+
+# session emit
+complete -c conchula -f -n '__fish_use_subcommand' -a emit -d 'Send an event to the scripts listening in the session'
+
+# session events
+complete -c conchula -f -n '__fish_use_subcommand' -a events -d 'Print the events of the session, one per line'
+complete -c conchula -f -n '__fish_seen_subcommand_from events' -x -l count -d "End after this many events (0 for no end)"
+complete -c conchula -f -n '__fish_seen_subcommand_from events' -x -l timeout -d "Timeout until the events have come"
 
 # shell
 complete -c conchula -f -n '__fish_use_subcommand' -a shell -d 'Run commands from a prompt line with their output in a pager'

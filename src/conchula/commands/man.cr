@@ -1,7 +1,7 @@
 module Conchula::Commands
   # `conchula man`: prints the roff man page of the command tree, as mango-kong builds it.
   module Man
-    DESCRIPTION = "A tool for glamorous shell scripts."
+    DESCRIPTION = "A TUI toolkit for shell scripts: prompts, styling and pane sessions as commands."
     COPYRIGHT   = "(c) 2022-2024 Charmbracelet, Inc.\nReleased under MIT license."
 
     def self.run(app : CLI::App) : Nil

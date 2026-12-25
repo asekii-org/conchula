@@ -1,12 +1,13 @@
 Usage: conchula <command> [flags]
 
-A tool for [38;5;212mglamorous[m shell scripts.
+A TUI toolkit for shell scripts: prompts, styling and pane sessions as commands.
 
 Flags:
   -h, --help       Show context-sensitive help.
   -v, --version    Print the version number
 
 Commands:
+  args             Parse the arguments of a script into variables
   choose           Choose an option from a list of choices
   confirm          Ask a user to confirm an action
   edit             Edit a file

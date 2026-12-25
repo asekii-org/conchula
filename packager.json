@@ -2,7 +2,7 @@
   "$schema": "./packager.schema.json",
   "name": "conchula",
   "version": "0.25.0",
-  "description": "A tool for glamorous shell scripts, with prompts, styling, panes and sessions",
+  "description": "A TUI toolkit for shell scripts: prompts, styling and pane sessions as commands",
   "license": "MIT",
   "formats": [
     "tar.gz",

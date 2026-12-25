@@ -1,6 +1,6 @@
-.TH CONCHULA 1 "2026-12-21" "conchula" "A tool for glamorous shell scripts."
+.TH CONCHULA 1 "2026-12-21" "conchula" "A TUI toolkit for shell scripts: prompts, styling and pane sessions as commands."
 .SH NAME
-conchula - A tool for glamorous shell scripts\&.
+conchula - A TUI toolkit for shell scripts: prompts, styling and pane sessions as commands\&.
 .SH SYNOPSIS
 \fBconchula\fP [\fIoptions\&.\&.\&.\fP] [\fIargument\&.\&.\&.\fP]
 .SH DESCRIPTION
@@ -12,6 +12,20 @@ Show context-sensitive help\&.
 \fB-v, --version\fP
 Print the version number
 .SH COMMANDS
+.TP
+\fBargs [<args> \&.\&.\&.] [flags]\fP
+.RS 4
+Parse the arguments of a script into variables
+.RE
+.TP
+\fBOPTIONS\fP
+.RS 4
+\fB--prefix="arg_"\fP
+Start of every variable name
+.TP
+\fB--shell="bash"\fP
+Shell that evaluates the output
+.RE
 .TP
 \fBchoose [<options> \&.\&.\&.] [flags]\fP
 .RS 4
@@ -2224,6 +2238,25 @@ Show the conchula commands of a script in panes
 .TP
 \fBCOMMANDS\fP
 .RS 4
+\fBsession emit <name> [<data>]\fP
+.RS 4
+Send an event to the scripts listening in the session
+.RE
+.TP
+\fBsession events [<names> \&.\&.\&.] [flags]\fP
+.RS 4
+Print the events of the session, one per line
+.RE
+.TP
+\fBOPTIONS\fP
+.RS 4
+\fB--count=0\fP
+End after this many events (0 for no end)
+.TP
+\fB--timeout=0s\fP
+Timeout until the events have come
+.RE
+.TP
 \fBsession run <command> \&.\&.\&. [flags]\fP
 .RS 4
 Run a command with its conchula commands in panes

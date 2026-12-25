@@ -7,7 +7,7 @@ module Conchula
 
   # Returns conchula's command-line interface: every command with its arguments and flags.
   def self.app : CLI::App
-    app = CLI::App.new("conchula", "A tool for #{Style.new.foreground("212").render("glamorous")} shell scripts.", VERSION_LINE)
+    app = CLI::App.new("conchula", "A TUI toolkit for shell scripts: prompts, styling and pane sessions as commands.", VERSION_LINE)
 
     # Hidden commands come first, as in gum's command struct; completion scripts depend on the order.
     completion = app.group("completion", "Request shell completion", hidden: true)
