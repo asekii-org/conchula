@@ -7,5 +7,5 @@ mapfile -t files < <(conchula filter --no-limit --header "tab marks, enter opens
 [ "${#files[@]}" -gt 0 ] || exit 0
 
 for f in "${files[@]}"; do
-    conchula pager --show-line-numbers <"$f"
+	conchula pager --show-line-numbers <"$f"
 done

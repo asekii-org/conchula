@@ -2,7 +2,9 @@
 # Write a Conventional Commits message step by step, then commit the staged changes.
 set -euo pipefail
 
-git diff --cached --quiet && { conchula log --level warn "nothing staged"; exit 1; }
+git diff --cached --quiet && {
+	conchula log --level warn "nothing staged"; exit 1
+}
 
 type=$(conchula choose --header "Type" feat fix docs refactor perf test build ci chore)
 scope=$(conchula input --placeholder "scope (optional)")

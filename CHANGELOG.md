@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.28.0] - 2026-12-26
+
+### Added
+
+- shell: put prompt inline with output
+
 ## [0.27.0] - 2026-12-25
 
 ### Added
@@ -236,4 +242,3 @@ All notable changes to this project are documented in this file.
 ### Added
 
 - port gum v2.0.2 to Crystal
-

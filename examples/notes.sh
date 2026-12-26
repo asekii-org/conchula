@@ -10,8 +10,8 @@ note=$(printf '# %s\n\n%s\n' "$title" "$text")
 echo "$note" | conchula format | conchula pager
 
 if conchula confirm "Save to $dir?"; then
-    mkdir -p "$dir"
-    file="$dir/$(date +%F)-$(echo "$title" | tr ' A-Z' '-a-z').md"
-    echo "$note" >"$file"
-    conchula log --level info "saved" file "$file"
+	mkdir -p "$dir"
+	file="$dir/$(date +%F)-$(echo "$title" | tr ' A-Z' '-a-z').md"
+	echo "$note" >"$file"
+	conchula log --level info "saved" file "$file"
 fi

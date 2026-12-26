@@ -117,6 +117,8 @@ module Conchula::Commands::Shell
       @prefix = prefix
       return unless shell = shell?
       inner = shell.panes.prefix_keys
+      inner << "j" if shell.terminal_neighbour?(1)
+      inner << "k" if shell.terminal_neighbour?(-1)
       outer = @panes.prefix_keys
       keys = (inner | outer).select { |key| (outer?(key) ? outer : inner).includes?(key) }
       keys.delete("x") if shell.busy?
@@ -139,13 +141,9 @@ module Conchula::Commands::Shell
       !inner_neighbour?(direction)
     end
 
-    # Whether the focused shell has a pane of its own below (1) or above (-1) its focused one.
+    # Whether the focused shell has a full-screen terminal below or above its inline prompt.
     private def inner_neighbour?(direction : Int32) : Bool
-      return false unless inner = shell?.try(&.panes)
-      return false unless from = inner.focused.try(&.rect)
-      inner.visible.any? do |leaf|
-        direction > 0 ? leaf.rect.y >= from.bottom : leaf.rect.bottom <= from.y
-      end
+      shell?.try(&.terminal_neighbour?(direction)) || false
     end
 
     private def split(leaf : TUI::Leaf, axis : TUI::Axis) : TUI::Cmd?

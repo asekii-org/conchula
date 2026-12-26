@@ -9,14 +9,14 @@ conchula choose --mouse staging production
 export CONCHULA_CONFIRM_MOUSE=true   # for every confirm in a script
 ```
 
-| Prompt | With `--mouse` |
-| --- | --- |
-| `choose`, `filter`, `table` | a click picks the option and submits, the wheel moves the highlight |
-| `file` | a click on a file picks it and submits, a click on a folder opens it, or picks it with `--directory`; the wheel moves the highlight |
-| `choose`, `filter` with several answers | a click marks the option, enter submits |
-| `confirm` | a click on a button answers; the button under the pointer lights up |
-| `input`, `filter` | a click in the text places the cursor |
-| `write` | a click places the cursor, a drag selects and copies, the wheel scrolls |
+| Prompt                                  | With `--mouse`                                                                                                                      |
+|-----------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------|
+| `choose`, `filter`, `table`             | a click picks the option and submits, the wheel moves the highlight                                                                 |
+| `file`                                  | a click on a file picks it and submits, a click on a folder opens it, or picks it with `--directory`; the wheel moves the highlight |
+| `choose`, `filter` with several answers | a click marks the option, enter submits                                                                                             |
+| `confirm`                               | a click on a button answers; the button under the pointer lights up                                                                 |
+| `input`, `filter`                       | a click in the text places the cursor                                                                                               |
+| `write`                                 | a click places the cursor, a drag selects and copies, the wheel scrolls                                                             |
 
 A click counts when you let go on the option you pressed. While a prompt reads the mouse, hold shift to select text with
 the terminal instead; most terminals support that. The pointer turns into a hand over what a click picks and a text
@@ -49,13 +49,13 @@ conchula choose --header "Environment" staging production
 printf '%s\n' red green blue | conchula choose --no-limit --header "Colors"
 ```
 
-| Flag | Effect |
-| --- | --- |
-| `--limit 3`, `--no-limit` | allow several answers, marked with space or `x` |
-| `--selected a,b` | start with these marked, `*` marks all |
-| `--ordered` | print answers in the order they were picked |
-| `--select-if-one` | return a single option without asking |
-| `--label-delimiter :` | show `label` and print `value` for options like `label:value` |
+| Flag                      | Effect                                                        |
+|---------------------------|---------------------------------------------------------------|
+| `--limit 3`, `--no-limit` | allow several answers, marked with space or `x`               |
+| `--selected a,b`          | start with these marked, `*` marks all                        |
+| `--ordered`               | print answers in the order they were picked                   |
+| `--select-if-one`         | return a single option without asking                         |
+| `--label-delimiter :`     | show `label` and print `value` for options like `label:value` |
 
 ```sh
 conchula choose --label-delimiter : "Production:prod-eu-1" "Staging:stage-eu-1"
@@ -96,14 +96,14 @@ Input is limited to 400 characters; `--char-limit 0` removes the limit.
 conchula write --header "Release notes" --height 10 --show-line-numbers > notes.md
 ```
 
-| Key | Action |
-| --- | --- |
-| enter | submit |
-| shift+enter, alt+enter, ctrl+j | new line |
-| ctrl+e | open the text in your editor |
-| shift+arrows | select |
-| alt+w, ctrl+x | copy, cut |
-| ctrl+z, ctrl+y | undo, redo |
+| Key                            | Action                       |
+|--------------------------------|------------------------------|
+| enter                          | submit                       |
+| shift+enter, alt+enter, ctrl+j | new line                     |
+| ctrl+e                         | open the text in your editor |
+| shift+arrows                   | select                       |
+| alt+w, ctrl+x                  | copy, cut                    |
+| ctrl+z, ctrl+y                 | undo, redo                   |
 
 ## file: pick a file
 

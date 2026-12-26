@@ -41,7 +41,7 @@ module Conchula::Commands::Shell
     Complete
   end
 
-  # The output pane above the prompt.
+  # The scrollback with an inline prompt at its end.
   class Model < TUI::Model
     BUILTINS = %w(cd export unset)
 
@@ -97,6 +97,8 @@ module Conchula::Commands::Shell
     getter job : Job?
     getter history = [] of String
     @spans = [] of Span
+    # Output lines without the live prompt appended to them.
+    @block_lines = [] of String
     @prompt : Prompt
     @limit : Int32
     @prompt_text : String
@@ -123,9 +125,10 @@ module Conchula::Commands::Shell
     @handoffs = {} of Int32 => {TUI::Leaf, Int32, Term::Pty}
     # The ways to complete the prompt's text that the last tab found, or nil after any other key.
     @offers : Array(String)? = nil
-    # The prompt pane's size as set last, and the least rows that the user gave it.
-    @fitted = TUI::Size.cells(1)
-    @least_rows = 1
+    # Whether keys edit the prompt at the end of the output or navigate the output.
+    @at_prompt = true
+    # Whether a mouse drag belongs to the prompt even after it leaves its rows.
+    @prompt_mouse = false
     # The exit code and the time of the command that ended last.
     @last = {0, Time::Span.zero}
     # The branch checked out in a directory, or nil when it has to be looked up again.
@@ -153,18 +156,15 @@ module Conchula::Commands::Shell
       area.styles = Widgets::TextArea::Styles.new(cursor_line: Style.new, end_of_buffer: Style.new,
         prompt: prompt_style)
       area.insert_newline = NewLine.binding
-      @prompt = Prompt.new(area, @status_style)
-      @prompt.hint_line = @border.none?
+      @prompt = Prompt.new(area)
       @box = TUI.column(
-        TUI.pane("output", @output, TUI::Size.fill(min: 1), closable: false, foldable: false),
-        TUI.pane("prompt", @prompt, TUI::Size.cells(prompt_rows(1)), closable: false, foldable: false), frame: @border)
+        TUI.pane("output", @output, TUI::Size.fill(min: 1), closable: false, foldable: false), frame: @border)
       @box.frame_style = @border_style
       @panes = TUI::Panes.new(@box)
       @panes.divider_style = @border_style unless @border.none?
-      @panes.focus(@panes["prompt"])
-      @fitted = @panes["prompt"].size
       @panes.on_quit { |leaf, interrupted| pane_quit(leaf, interrupted) }
       @output.footer_keys = FOOTER
+      @output.footer_override = -> { prompt_footer }
       @output.fold_height = Math.max(@block_height, 0)
       @output.extra_help = [{"Blocks", OUTPUT_KEYS.map { |k| {k.label, k.help} } + OBJECT_HELP},
                             {"Splits", Splits::HELP}]
@@ -177,7 +177,9 @@ module Conchula::Commands::Shell
       @output.extra_objects = {'o' => ->(inner : Bool) { object(inner) }}
       add_commands
       load_history
+      focus_prompt
       update_hint
+      draw
     end
 
     def init : TUI::Cmd?
@@ -196,7 +198,25 @@ module Conchula::Commands::Shell
     end
 
     def focused=(value : Bool)
-      @panes.focused.try(&.focused = value)
+      unless value
+        @prompt.focused = false
+        @panes.focused.try(&.focused = false)
+        return
+      end
+      if (leaf = @panes.focused) && leaf.model.is_a?(Widgets::Terminal)
+        leaf.focused = true
+      elsif @at_prompt
+        focus_prompt
+      else
+        @output.focused = true
+      end
+    end
+
+    # Returns whether a pane key moves between the inline prompt and a full-screen terminal.
+    def terminal_neighbour?(direction : Int32) : Bool
+      focused = @panes.focused || return false
+      return focused.model.is_a?(Widgets::Terminal) if direction > 0
+      focused == @panes["output"] && @panes.leaves.any? { |leaf| leaf.model.is_a?(Widgets::Terminal) }
     end
 
     # Shows why the shell can't be closed now and returns true, if a command runs.
@@ -214,7 +234,9 @@ module Conchula::Commands::Shell
     def update(msg : TUI::Msg) : TUI::Cmd?
       cmd = handle(msg)
       later, @later = @later, nil
+      fit_prompt
       update_hint
+      draw
       TUI.batch(cmd, later)
     end
 
@@ -240,11 +262,15 @@ module Conchula::Commands::Shell
         resize_job
         cmd
       when TUI::KeyMsg
-        key(msg) || TUI.batch(@panes.update(msg), fit_prompt)
+        terminal_key(msg) || key(msg) || prompt_input(msg) || TUI.batch(@panes.update(msg), fit_prompt)
       when TUI::MouseMsg
-        click(msg) || TUI.batch(@panes.update(msg), fit_prompt)
+        click(msg) || mouse(msg) || TUI.batch(@panes.update(msg), fit_prompt)
       else
-        TUI.batch(@panes.update(msg), fit_prompt)
+        if @at_prompt && @panes.focused == @panes["output"]
+          TUI.batch(@prompt.update(msg), fit_prompt)
+        else
+          TUI.batch(@panes.update(msg), fit_prompt)
+        end
       end
     end
 
@@ -266,7 +292,9 @@ module Conchula::Commands::Shell
     end
 
     def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-      header_at(x, y) ? Tesserula::PointerShape::Pointer : @panes.pointer_shape(x, y)
+      return Tesserula::PointerShape::Pointer if header_at(x, y)
+      return Tesserula::PointerShape::Text if prompt_row(x, y)
+      @panes.pointer_shape(x, y)
     end
 
     # Returns the index of the block whose heading is drawn at a cell.
@@ -278,6 +306,8 @@ module Conchula::Commands::Shell
       index = block_at(line) || return nil
       index if line < @spans[index].body
     end
+
+    getter? at_prompt
 
     # Returns the prompt's text area.
     def area : Widgets::TextArea
@@ -314,9 +344,26 @@ module Conchula::Commands::Shell
       start(line)
     end
 
+    # Moves between a full-screen terminal and the inline prompt after the pane prefix.
+    private def terminal_key(msg : TUI::KeyMsg) : TUI::Cmd?
+      return nil unless @panes.pending?
+      name = msg.key.to_s
+      return nil unless name == "j" || name == "k"
+      focused = @panes.focused || return nil
+      if name == "j" && focused.model.is_a?(Widgets::Terminal)
+        return TUI.batch(@panes.update(msg), focus_prompt, true_cmd)
+      end
+      return nil unless name == "k" && focused == @panes["output"]
+      term = @panes.leaves.reverse.find { |leaf| leaf.model.is_a?(Widgets::Terminal) } || return nil
+      cmd = @panes.update(msg)
+      @prompt.focused = false
+      @output.focused = false
+      TUI.batch(cmd, @panes.focus(term), true_cmd)
+    end
+
     # Handles a key for the prompt, or returns nil to pass it on.
     private def key(msg : TUI::KeyMsg) : TUI::Cmd?
-      return nil if @panes.pending? || @panes.focused.try(&.name) != "prompt"
+      return nil if @panes.pending? || !@at_prompt || @panes.focused != @panes["output"]
       name = msg.key.to_s
       @offers = nil
       if (search = @search) && name != "ctrl+r"
@@ -340,6 +387,13 @@ module Conchula::Commands::Shell
       end
       action = PROMPT_KEYS[name]? || return nil
       prompt_key(action, msg)
+    end
+
+    # Sends editing keys to the inline prompt; shell keys are handled first.
+    private def prompt_input(msg : TUI::KeyMsg) : TUI::Cmd?
+      return nil if msg.key.to_s == TUI::Panes::PREFIX
+      return nil unless @at_prompt && !@panes.pending? && @panes.focused == @panes["output"]
+      TUI.batch(@prompt.update(msg), true_cmd)
     end
 
     private def prompt_key(action : PromptAction, msg : TUI::KeyMsg) : TUI::Cmd?
@@ -426,7 +480,7 @@ module Conchula::Commands::Shell
       n = Math.max(count, 1)
       case action
       in .prompt?
-        @later = @panes.focus(@panes["prompt"])
+        @later = focus_prompt
       in .next?
         jump(n)
       in .previous?
@@ -479,6 +533,41 @@ module Conchula::Commands::Shell
       true_cmd
     end
 
+    # Routes mouse events on the live prompt to its text area.
+    private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
+      output = @panes["output"]
+      unless @panes.visible.includes?(output)
+        @prompt_mouse = false
+        return nil
+      end
+      rect = output.rect
+      if @prompt_mouse
+        @prompt_mouse = false if msg.release?
+        line = @output.content_line_at(msg.y - rect.y)
+        row = line ? line - @block_lines.size : (msg.y >= rect.bottom ? area.height - 1 : 0)
+        row = row.clamp(0, area.height - 1)
+        return TUI.batch(@prompt.update(msg.at(msg.x - rect.x, row)), true_cmd)
+      end
+      row = prompt_row(msg.x, msg.y)
+      unless row
+        to_output if @at_prompt && msg.press?
+        return nil
+      end
+      @prompt_mouse = msg.press? && msg.button.left?
+      TUI.batch(focus_prompt, @prompt.update(msg.at(msg.x - rect.x, row)), true_cmd)
+    end
+
+    # Returns the prompt-local row at a screen cell, or nil outside the visible prompt.
+    private def prompt_row(x : Int32, y : Int32) : Int32?
+      output = @panes["output"]
+      return nil unless @panes.visible.includes?(output)
+      rect = output.rect
+      return nil unless rect.contains?(x, y)
+      line = @output.content_line_at(y - rect.y) || return nil
+      row = line - @block_lines.size
+      0 <= row < area.height ? row : nil
+    end
+
     # A command that does nothing, which tells `#update` the key is handled.
     private def true_cmd : TUI::Cmd
       -> { nil.as(TUI::Msg?) }
@@ -498,12 +587,12 @@ module Conchula::Commands::Shell
         @handoffs.reject! { |_, handoff| handoff[1] == term.id }
         cmd = @panes.close(leaf)
         refresh
-        return TUI.batch(cmd, @panes.focus(@panes["prompt"]), tail, fit_prompt)
+        return TUI.batch(cmd, focus_prompt, tail)
       end
       if leaf.name == "output" && !interrupted
         return quit
       end
-      @panes.focus(@panes["prompt"])
+      focus_prompt
     end
 
     # Returns whether a command runs, at the prompt or on a terminal.
@@ -550,14 +639,27 @@ module Conchula::Commands::Shell
 
     private def to_output : TUI::Cmd?
       goto_block(@blocks.size - 1) unless @blocks.empty?
+      @at_prompt = false
+      @prompt.focused = false
+      @output.focused = true
       @panes.focus(@panes["output"]) || true_cmd
+    end
+
+    # Puts the live prompt at the end of the output and gives it the keys.
+    private def focus_prompt : TUI::Cmd?
+      cmd = @panes.focus(@panes["output"])
+      @at_prompt = true
+      @prompt.focused = true
+      @output.focused = false
+      prompt_tail
+      cmd
     end
 
     # Puts the command of *block* in the prompt, in the mode it was typed in.
     private def recall(block : Block) : TUI::Cmd?
       @browsing = nil
       block.slash? ? show(:slash, block.command) : show_line(block.command)
-      TUI.batch(@panes.focus(@panes["prompt"]), fit_prompt, true_cmd)
+      TUI.batch(focus_prompt, fit_prompt, true_cmd)
     end
 
     # Runs the command of *block* again.
@@ -691,7 +793,7 @@ module Conchula::Commands::Shell
           @blocks.index { |b| b.id == n } || raise Pager::CommandError.new("no command ##{n}")
         end
       end
-      if @panes.focused.try(&.name) == "output"
+      unless @at_prompt
         [block_at(@output.content_line) || @blocks.size - 1]
       else
         [@blocks.size - 1]
@@ -757,7 +859,7 @@ module Conchula::Commands::Shell
       help = table["help"].try(&.run)
       table << Pager::CommandSpec.new("help", "", "show every key and command", ->(args : Array(String)) : TUI::Cmd? {
         help.try(&.call(args))
-        @later = @panes.focus(@panes["output"])
+        @later = to_output
         nil
       })
     end
@@ -776,23 +878,31 @@ module Conchula::Commands::Shell
       tail
     end
 
-    # Sizes the prompt pane to its text, up to `--max-lines` lines, and the hint
-    # line. A height that the user gave it by moving the divider is the least.
+    # Sizes the live prompt to its text, up to `--max-lines` rows.
     private def fit_prompt : TUI::Cmd?
-      rows = area.rows.clamp(1, Math.max(@max_lines, 1))
-      pane = @panes["prompt"]
-      moved = pane.size != @fitted
-      @least_rows = pane.size.value.to_i if moved
-      @fitted = TUI::Size.cells(Math.max(prompt_rows(rows), @least_rows))
-      cmd = @panes.resize_pane(pane, @fitted)
-      resize_job if cmd || moved
-      cmd
+      rect = @panes["output"].rect
+      area.width = rect.width
+      area.height = area.rows.clamp(1, Math.max(@max_lines, 1))
+      nil
     end
 
-    # Returns the height of the prompt pane for *rows* lines of text: one more for the hints unless the box shows
-    # them.
-    private def prompt_rows(rows : Int32) : Int32
-      @prompt.hint_line? ? rows + 1 : rows
+    # Appends the prompt to the output, making it part of the scrollback.
+    private def draw : Nil
+      lines = @block_lines.dup
+      prompt = @prompt.area.view
+      lines.concat(prompt.lines)
+      text = lines.join('\n')
+      return if @output.content == text
+      @output.content = text
+      prompt_tail if @at_prompt
+    end
+
+    # Returns the unframed shell's status and prompt hints for the pager footer.
+    private def prompt_footer : String?
+      return nil unless @at_prompt && !@box.framed?
+      hint = Widgets::StatusLine::Segment.new(@prompt.hint, @status_style, Int32::MAX)
+      width = @panes["output"].rect.width
+      Widgets::StatusLine.new(left: [hint], right: @prompt.status).view(width > 0 ? width : nil)
     end
 
     private def update_hint : Nil
@@ -1063,7 +1173,8 @@ module Conchula::Commands::Shell
         folds << (body..last) if block.fold.box? && last >= body && @block_height > 0
       end
       @output.folds = folds
-      @output.content = lines.join('\n')
+      @block_lines = lines
+      draw
     end
 
     # Returns the header lines of *block*: a mark, the command and what became of it.
@@ -1117,8 +1228,17 @@ module Conchula::Commands::Shell
 
     # Moves the output's cursor to the last line, so the view follows what comes.
     private def tail : Nil
+      return prompt_tail if @at_prompt
       last = @spans.last? || return
       @output.goto_content(last.last)
+    end
+
+    # Brings the end of the inline prompt into view.
+    private def prompt_tail : Nil
+      if last = @spans.last?
+        @output.goto_content(last.last)
+      end
+      @output.reveal_content(@block_lines.size + area.height - 1)
     end
 
     private def resize_job : Nil

@@ -4,7 +4,7 @@
 set -uo pipefail
 
 if [ -z "${CONCHULA_SESSION:-}" ]; then
-    exec conchula session run --layout 'row(log, term:50%)' -- "$0"
+	exec conchula session run --layout 'row(log, term:50%)' -- "$0"
 fi
 
 echo "less opens here on a terminal; q closes it"

@@ -5,7 +5,8 @@
 - c
 
 * star
-+ plus
+
+- plus
 
 3. three
 4. four

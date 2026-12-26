@@ -12,13 +12,13 @@ git branch --format '%(refname:short)' | conchula filter --header "Branch"
 
 ## Exit statuses
 
-| Status | Meaning |
-| --- | --- |
-| 0 | answered, or "yes" in `confirm` |
-| 1 | an error, nothing selected (esc in `choose`), or "no" in `confirm` |
-| 80 | a wrong flag |
-| 124 | `--timeout` ran out, except in `confirm` |
-| 130 | aborted with ctrl+c |
+| Status | Meaning                                                            |
+|--------|--------------------------------------------------------------------|
+| 0      | answered, or "yes" in `confirm`                                    |
+| 1      | an error, nothing selected (esc in `choose`), or "no" in `confirm` |
+| 80     | a wrong flag                                                       |
+| 124    | `--timeout` ran out, except in `confirm`                           |
+| 130    | aborted with ctrl+c                                                |
 
 `conchula spin` and `conchula term` exit with the status of the command they run.
 
@@ -70,12 +70,12 @@ esac
 The `app` line comes first. Flags and arguments before the first `command` belong to the whole script, the others to the
 command above them. Lines starting with `#` are comments.
 
-| Line | Options |
-| --- | --- |
-| `app NAME [HELP]` | `--version` |
-| `command PATH [HELP]` | |
-| `flag NAME [HELP]` | `--type`, `--short`, `--default`, `--choices`, `--env`, `--negatable` |
-| `arg NAME [HELP]` | `--type`, `--default`, `--choices`, `--env`, `--optional` |
+| Line                  | Options                                                               |
+|-----------------------|-----------------------------------------------------------------------|
+| `app NAME [HELP]`     | `--version`                                                           |
+| `command PATH [HELP]` |                                                                       |
+| `flag NAME [HELP]`    | `--type`, `--short`, `--default`, `--choices`, `--env`, `--negatable` |
+| `arg NAME [HELP]`     | `--type`, `--default`, `--choices`, `--env`, `--optional`             |
 
 Types are `bool`, `string`, `int`, `duration`, `strings` and `ints`. A flag is a `bool` unless it says otherwise or has a
 default or choices without `--negatable`, which adds a `--no-NAME` form.

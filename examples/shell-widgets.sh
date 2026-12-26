@@ -4,7 +4,7 @@
 set -uo pipefail
 
 if [ -z "${CONCHULA_SESSION:-}" ]; then
-    exec conchula session run --layout 'row(shell, column(menu:8, log):40%)' -- "$0"
+	exec conchula session run --layout 'row(shell, column(menu:8, log):40%)' -- "$0"
 fi
 
 echo 'ctrl+space h: move to the shell, then try'

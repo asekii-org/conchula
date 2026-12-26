@@ -22,10 +22,10 @@ EOF
 
 case $arg_command in
 push)
-    echo "sending $arg_file to $arg_env"
-    for tag in ${arg_tag[@]+"${arg_tag[@]}"}; do echo "  tagged $tag"; done
-    ;;
+	echo "sending $arg_file to $arg_env"
+	for tag in ${arg_tag[@]+"${arg_tag[@]}"}; do echo "  tagged $tag"; done
+	;;
 status)
-    echo "staging and production are up"
-    ;;
+	echo "staging and production are up"
+	;;
 esac

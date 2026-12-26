@@ -24,31 +24,31 @@ Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard a
 
 ## Commands
 
-| Command | Does |
-|---|---|
-| `choose` | Choose an option from a list of choices |
-| `confirm` | Ask a user to confirm an action |
-| `edit` | Edit a file (`conchula edit notes.md`) |
-| `file` | Pick a file from a folder |
-| `filter` | Filter items from a list |
-| `format` | Format markdown (or reStructuredText, man pages, AsciiDoc), code, emoji shortcodes or a style template |
-| `input` | Prompt for some input |
-| `join` | Join text vertically or horizontally |
-| `pager` | Scroll through a file (`conchula pager README.md`, `.gz` too); documents are rendered |
-| `args` | Give a script flags, subcommands and a help page |
-| `session run\|start\|stop` | Show the conchula commands of a script in panes, beside its output |
-| `session emit\|events` | Send events between the commands of a session, and wait for them |
-| `shell` | Run commands from a prompt line with their output in a pager |
-| `spin` | Display spinner while running a command |
-| `status` | Print the directory, branch, exit code and duration for a prompt |
-| `term` | Run a program on a terminal in conchula's screen or a session pane (`conchula term -- htop`) |
-| `style` | Apply coloring, borders, spacing to text |
-| `table` | Render a table of data |
-| `write` | Prompt for long-form text |
-| `log` | Log messages to output |
-| `version-check` | Semver check the compatibility version |
-| `completion bash\|zsh\|fish` | Print a shell completion script (hidden) |
-| `man` | Print the roff man page (hidden) |
+| Command                      | Does                                                                                                   |
+|------------------------------|--------------------------------------------------------------------------------------------------------|
+| `choose`                     | Choose an option from a list of choices                                                                |
+| `confirm`                    | Ask a user to confirm an action                                                                        |
+| `edit`                       | Edit a file (`conchula edit notes.md`)                                                                 |
+| `file`                       | Pick a file from a folder                                                                              |
+| `filter`                     | Filter items from a list                                                                               |
+| `format`                     | Format markdown (or reStructuredText, man pages, AsciiDoc), code, emoji shortcodes or a style template |
+| `input`                      | Prompt for some input                                                                                  |
+| `join`                       | Join text vertically or horizontally                                                                   |
+| `pager`                      | Scroll through a file (`conchula pager README.md`, `.gz` too); documents are rendered                  |
+| `args`                       | Give a script flags, subcommands and a help page                                                       |
+| `session run\|start\|stop`   | Show the conchula commands of a script in panes, beside its output                                     |
+| `session emit\|events`       | Send events between the commands of a session, and wait for them                                       |
+| `shell`                      | Run commands from a prompt line with their output in a pager                                           |
+| `spin`                       | Display spinner while running a command                                                                |
+| `status`                     | Print the directory, branch, exit code and duration for a prompt                                       |
+| `term`                       | Run a program on a terminal in conchula's screen or a session pane (`conchula term -- htop`)           |
+| `style`                      | Apply coloring, borders, spacing to text                                                               |
+| `table`                      | Render a table of data                                                                                 |
+| `write`                      | Prompt for long-form text                                                                              |
+| `log`                        | Log messages to output                                                                                 |
+| `version-check`              | Semver check the compatibility version                                                                 |
+| `completion bash\|zsh\|fish` | Print a shell completion script (hidden)                                                               |
+| `man`                        | Print the roff man page (hidden)                                                                       |
 
 Results go to stdout, the interface to stderr, and keys are read from `/dev/tty` when stdin is piped. Ctrl+C exits with status 130, `--timeout` with 124, errors with 1, flag errors with 80.
 
@@ -90,16 +90,15 @@ conchula session stop
 
 ### Shell
 
-`conchula shell` runs each command line from a prompt in `$SHELL` on a pseudo-terminal and shows it as a block in a pager above the prompt, in one box (`--border`, `rounded` by default; `none` drops it) whose top edge shows the working directory, the git branch and how the last command went, and whose bottom edge the keys.
+`conchula shell` runs each command line from a prompt in `$SHELL` on a pseudo-terminal and shows it as a block in a pager, with the next prompt directly after the output as in a regular terminal. One box (`--border`, `rounded` by default; `none` drops it) shows the working directory, the git branch and how the last command went on its top edge, and the keys on its bottom edge.
 
 - **Blocks.** A header shows ✓, ✗ or ⋯ (running), `#n`, the exit code or signal, how long it took and the command; the output follows, colours kept. Output longer than `--block-height` lines (15, `0` for no box) sits in a box that shows its end and scrolls. `--fold auto` (the default) boxes output but shows a failed command's whole, `all` boxes every block and `none` none.
-- **Prompt.** It grows to `--max-lines` lines (10). Enter runs the text, or goes on to a new line while it reads as unfinished (a trailing `\`, `|` or `&&`, an open quote, bracket, `if`, loop, `case`, `{` or heredoc); enter on an empty last line runs it as it is. shift+enter, alt+enter or ctrl+j adds a line, alt+shift+w toggles wrapping, shift with the arrows, home or end (and alt+shift for words) selects, as do a drag, a double click and a triple click, `up`/`down` on the first or last line walk the history in `$XDG_STATE_HOME/conchula/shell_history`, and ctrl+r brings back the latest entry holding the text typed so far (again for older ones, esc for the text). alt+up/alt+down and shift+pgup/shift+pgdown move through the output, ctrl+o folds the last block, ctrl+c interrupts the running command, and ctrl+d on an empty prompt quits.
+- **Prompt.** It follows the latest output in the scrollback and grows to `--max-lines` lines (10). Enter runs the text, or goes on to a new line while it reads as unfinished (a trailing `\`, `|` or `&&`, an open quote, bracket, `if`, loop, `case`, `{` or heredoc); enter on an empty last line runs it as it is. shift+enter, alt+enter or ctrl+j adds a line, alt+shift+w toggles wrapping, shift with the arrows, home or end (and alt+shift for words) selects, as do a drag, a double click and a triple click, `up`/`down` on the first or last line walk the history in `$XDG_STATE_HOME/conchula/shell_history`, and ctrl+r brings back the latest entry holding the text typed so far (again for older ones, esc for the text). alt+up/alt+down and shift+pgup/shift+pgdown move through the output, ctrl+o folds the last block, ctrl+c interrupts the running command, and ctrl+d on an empty prompt quits.
 - **Output.** esc moves there; the pager's keys work, and `ctrl+n`/`ctrl+p` move between commands, `o` folds one (box, whole, header only), `O` folds all, `r` runs it again, `R` puts it in the prompt, `d` drops it, and `alt+i o`/`alt+a o` select a command's output or all of it. `i`, `a` or esc go back to the prompt and `q` quits. A click on a header folds the block, a double click puts its command in the prompt.
 - **Commands.** `/` on an empty prompt takes a command instead (`//` types a `/`, and the path of a program runs as typed): `fold [box|full|header] [n|all]`, `clear`, `drop [n]`, `rerun [n]`, `recall [n]`, `history [text]`, `help`, `quit` and the pager's `wrap`. `n` is the `#n` a header shows; without one a command acts on the block at the output's cursor, or the last block from the prompt. `tab` completes, the hint line lists what fits, `up`/`down` walk the commands taken, and backspace on an empty line or esc go back. While a command runs, `/` goes to it as input. The output's `:` prompt takes the same commands.
 - **State.** sh, bash, zsh and fish read their startup files once, when the prompt opens, and the directory, variables, aliases and functions a line sets are there for the next. Other shells keep only what `cd`, `export` and `unset` change on a line of their own. `clear` empties the output, and `exit` on its own leaves.
 - **Completion.** `tab` completes commands, files and variables as the shell would write them, and the hint line lists the candidates when there are several.
 - **Full screen.** A program that takes over the terminal, such as an editor, `top` or the pager of `git log`, moves to a terminal in place of the output by itself and comes back when it ends. `!` on an empty prompt starts the next command there (esc, ctrl+c or backspace goes back); its block keeps the text the terminal showed last. `ctrl+space j` moves to the prompt while it runs and `ctrl+space k` back.
-- **Size.** Drag the line above the prompt, or press `ctrl+space` then `K` or `J`, to make the prompt taller or smaller.
 - **Splits.** `ctrl+space` then `v` or `s`, or `/split right` and `/split down`, opens another shell beside or below this
   one. It starts with the directory, variables and aliases of the first, and runs its own commands. `ctrl+space` then `h`
   `j` `k` `l` moves between them, `x` closes one, `z` zooms it.

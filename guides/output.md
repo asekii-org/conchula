@@ -64,11 +64,11 @@ conchula spin --title "Building" -- make
 
 The command's output is hidden unless a flag asks for it:
 
-| Flag | Shows |
-| --- | --- |
-| `--show-output` | stdout and stderr |
-| `--show-stdout`, `--show-stderr` | one of them |
-| `--show-error` | the output, only when the command fails |
+| Flag                             | Shows                                   |
+|----------------------------------|-----------------------------------------|
+| `--show-output`                  | stdout and stderr                       |
+| `--show-stdout`, `--show-stderr` | one of them                             |
+| `--show-error`                   | the output, only when the command fails |
 
 `spin` exits with the command's status, so a failure can be handled:
 

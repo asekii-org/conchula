@@ -6,7 +6,7 @@ env=$(CONCHULA_PANE=menu conchula choose --header "Environment" staging producti
 CONCHULA_PANE=info conchula spin --title "building for $env" -- sleep 2
 echo "built release for $env"
 for step in migrate upload restart; do
-    CONCHULA_PANE=info conchula spin --title "$step" -- sleep 1
-    echo "$step: ok"
+	CONCHULA_PANE=info conchula spin --title "$step" -- sleep 1
+	echo "$step: ok"
 done
 CONCHULA_PANE=info conchula confirm "Announce on $env?" && echo "announced"

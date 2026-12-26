@@ -39,14 +39,14 @@ Three things differ from the commands:
 
 ## Prompts
 
-| Method | Returns |
-| --- | --- |
-| `choose(options)`, `filter(options)` | the chosen `String`, or `nil` |
-| `choose(options, limit: 3)`, `filter(options, limit: 3)` | the chosen `Array(String)`, empty for none |
-| `confirm(prompt)` | `true` or `false` |
-| `input`, `write` | the text, or `nil` |
-| `file(path)` | the absolute path of the chosen file, or `nil` |
-| `table(rows)` | the chosen row as `Array(String)`, or `nil` |
+| Method                                                   | Returns                                        |
+|----------------------------------------------------------|------------------------------------------------|
+| `choose(options)`, `filter(options)`                     | the chosen `String`, or `nil`                  |
+| `choose(options, limit: 3)`, `filter(options, limit: 3)` | the chosen `Array(String)`, empty for none     |
+| `confirm(prompt)`                                        | `true` or `false`                              |
+| `input`, `write`                                         | the text, or `nil`                             |
+| `file(path)`                                             | the absolute path of the chosen file, or `nil` |
+| `table(rows)`                                            | the chosen row as `Array(String)`, or `nil`    |
 
 `nil` means the user left with esc; `confirm` returns `false` then. In `filter` the first esc leaves the search box and
 the second one the prompt. `limit: nil` lets the user choose any number.
@@ -71,14 +71,14 @@ end
 
 ## Output
 
-| Method | Does |
-| --- | --- |
-| `style(text)` | returns the text with colors, borders and spacing |
-| `join(texts)` | returns blocks of text side by side, or stacked with `vertical: true` |
-| `format(text)` | returns Markdown, code, a template or emoji rendered for the terminal |
-| `status` | returns a prompt line, as `conchula status` prints it |
-| `log(message, fields)` | writes a log line to standard error, or to `file` |
-| `pager(text)` | shows text to scroll through; it takes the text, not a path |
+| Method                 | Does                                                                  |
+|------------------------|-----------------------------------------------------------------------|
+| `style(text)`          | returns the text with colors, borders and spacing                     |
+| `join(texts)`          | returns blocks of text side by side, or stacked with `vertical: true` |
+| `format(text)`         | returns Markdown, code, a template or emoji rendered for the terminal |
+| `status`               | returns a prompt line, as `conchula status` prints it                 |
+| `log(message, fields)` | writes a log line to standard error, or to `file`                     |
+| `pager(text)`          | shows text to scroll through; it takes the text, not a path           |
 
 ```crystal
 require "conchula"
@@ -105,14 +105,14 @@ Conchula.choose(%w[eu us], cursor_style: {foreground: "212", bold: true})
 
 `Conchula.style` takes the same fields directly:
 
-| Field | Value |
-| --- | --- |
-| `foreground`, `background`, `border_foreground`, `border_background` | a color, such as `"212"` or `"#ff8800"` |
-| `border` | a border name, such as `:rounded` |
-| `align` | a position, such as `:center` |
-| `width`, `height` | a number of cells |
-| `margin`, `padding` | a number for all sides, `{vertical, horizontal}` or `{top, right, bottom, left}` |
-| `bold`, `faint`, `italic`, `strikethrough`, `underline` | `true` or `false` |
+| Field                                                                | Value                                                                            |
+|----------------------------------------------------------------------|----------------------------------------------------------------------------------|
+| `foreground`, `background`, `border_foreground`, `border_background` | a color, such as `"212"` or `"#ff8800"`                                          |
+| `border`                                                             | a border name, such as `:rounded`                                                |
+| `align`                                                              | a position, such as `:center`                                                    |
+| `width`, `height`                                                    | a number of cells                                                                |
+| `margin`, `padding`                                                  | a number for all sides, `{vertical, horizontal}` or `{top, right, bottom, left}` |
+| `bold`, `faint`, `italic`, `strikethrough`, `underline`              | `true` or `false`                                                                |
 
 [Colors and defaults](styling.md) shows the same fields as flags.
 
@@ -160,14 +160,14 @@ Conchula.session(layout: "row(log, column(box(size, title=Size), box(color, titl
 end
 ```
 
-| Method | Does |
-| --- | --- |
-| `s.pane(name) { … }` | runs the block with its prompts in that pane and returns its value |
-| `s.spawn(name) { … }` | does so in the background; `value` of the task it returns waits for the result |
-| `s.puts`, `s.print` | write to the `log` pane |
-| `s.run(command, args)` | runs a program with its output in the log and returns its exit status, 127 if there is no such program |
-| `s.emit(name, data)` | sends an event |
-| `s.events(*names) { \|name, data\| … }` | yields events as they come, all of them without names; `count` and `timeout` end it |
+| Method                                  | Does                                                                                                   |
+|-----------------------------------------|--------------------------------------------------------------------------------------------------------|
+| `s.pane(name) { … }`                    | runs the block with its prompts in that pane and returns its value                                     |
+| `s.spawn(name) { … }`                   | does so in the background; `value` of the task it returns waits for the result                         |
+| `s.puts`, `s.print`                     | write to the `log` pane                                                                                |
+| `s.run(command, args)`                  | runs a program with its output in the log and returns its exit status, 127 if there is no such program |
+| `s.emit(name, data)`                    | sends an event                                                                                         |
+| `s.events(*names) { \|name, data\| … }` | yields events as they come, all of them without names; `count` and `timeout` end it                    |
 
 - Print with `s.puts`. Plain `puts` draws over the panes.
 - The log is printed to standard output when the session ends.
@@ -189,11 +189,11 @@ puts "Build failed" unless status == 0
 
 ## Errors
 
-| Exception | Raised when |
-| --- | --- |
-| `Conchula::Aborted` | the user presses ctrl+c |
-| `Conchula::TimedOut` | `timeout` passes; `confirm` returns the answer in focus instead |
-| `Conchula::Error` | the arguments cannot work, such as no options to choose from, or a prompt has no terminal |
+| Exception            | Raised when                                                                               |
+|----------------------|-------------------------------------------------------------------------------------------|
+| `Conchula::Aborted`  | the user presses ctrl+c                                                                   |
+| `Conchula::TimedOut` | `timeout` passes; `confirm` returns the answer in focus instead                           |
+| `Conchula::Error`    | the arguments cannot work, such as no options to choose from, or a prompt has no terminal |
 
 ```crystal
 require "conchula"
