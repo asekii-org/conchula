@@ -2,7 +2,7 @@
 
 ## conchula shell
 
-An interactive prompt around your shell that keeps each command and its output as a block:
+An interactive prompt around your shell that keeps each command and its output as a block. The next prompt follows the latest output in the scrollback, as in a regular terminal:
 
 ```sh
 conchula shell
@@ -57,7 +57,6 @@ The top edge of the box shows the directory and the git branch on the left, and 
 command unless it was 0 and its duration from one second on. With `--border none` they are at the end of the line of keys.
 The round ends of the directory and the branch are powerline symbols, so the terminal needs a font that has them, such as a
 Nerd Font.
-Drag the line above the prompt, or press `ctrl+space` then `K` or `J`, to resize the prompt.
 
 ### Several shells at once
 
@@ -78,8 +77,8 @@ press one. esc or a click cancels.
 
 Dragging the edge where two shells meet resizes them too; the pointer shows a resize arrow over it.
 
-`j`, `k`, `J` and `K` act on the prompt and output of a shell first, and go to the next shell from its edge. `exit`, ctrl+d
-and `/quit` close one shell; the last one ends the program.
+While a full-screen program runs, `j` and `k` switch between its terminal and the inline prompt before moving to another
+shell. `exit`, ctrl+d and `/quit` close one shell; the last one ends the program.
 
 ## conchula status
 

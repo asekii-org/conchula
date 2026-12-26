@@ -347,7 +347,7 @@ describe Shell::Model do
     model.blocks.should be_empty
     run_line(model, "echo y")
     Drive.press(model, "esc", "R")
-    model.panes.focused.try(&.name).should eq("prompt")
+    model.at_prompt?.should be_true
     model.area.value.should eq("echo y")
   end
 
@@ -402,6 +402,48 @@ describe "Conchula::Commands::Shell::Model r" do
 end
 
 describe "Conchula::Commands::Shell::Model prompt" do
+  it "follows the output in the scrollback without a separate input pane" do
+    model = shell_model
+    model.panes.leaves.map(&.name).should eq(["output"])
+    run_line(model, "echo before")
+    type(model, "echo next")
+    lines = content(model)
+    before = lines.index! { |line| line.includes?("before") }
+    prompt = lines.index! { |line| line.includes?("> echo next") }
+    prompt.should be > before
+    model.at_prompt?.should be_true
+    Drive.press(model, "esc")
+    model.at_prompt?.should be_false
+  end
+
+  it "keeps the prompt visible after long output and when returning from output" do
+    model = shell_model(Shell::FoldPolicy::None)
+    model.update(Conchula::TUI::ResizeMsg.new(40, 10))
+    run_line(model, "seq 1 30")
+    content(model).should contain(">")
+    Drive.press(model, "esc", "pgup", "pgup", "i")
+    model.at_prompt?.should be_true
+    content(model).should contain(">")
+  end
+
+  it "keeps output selections through unchanged prompt redraws" do
+    model = shell_model
+    run_line(model, "echo selected")
+    Drive.press(model, "esc", "%")
+    before = model.output.selected
+    model.update(Shell::TickMsg.new(-1))
+    model.output.selected.should eq(before)
+  end
+
+  it "pastes and clicks directly into the inline prompt" do
+    model = shell_model
+    model.update(Conchula::TUI::PasteMsg.new("abc"))
+    model.area.value.should eq("abc")
+    Drive.click(model, 2, 0)
+    type(model, "x")
+    model.area.value.should eq("xabc")
+  end
+
   it "grows with its lines and keeps the first in view" do
     model = shell_model
     model.area.value = "for i in 1 2"
@@ -540,6 +582,15 @@ describe "Conchula::Commands::Shell::Model / commands" do
     content(model).should contain("/x")
   end
 
+  it "routes help keys to the output after /help" do
+    model = shell_model
+    type(model, "/help")
+    Drive.press(model, "enter")
+    model.at_prompt?.should be_false
+    Drive.press(model, "esc")
+    Conchula::Ansi.strip(model.view).should_not contain("Blocks")
+  end
+
   it "leaves out the pager's document views" do
     model = shell_model
     model.output.commands["raw"].should be_nil
@@ -666,6 +717,41 @@ describe "Conchula::Commands::Shell full-screen programs" do
     model.blocks.last.kind.terminal?.should be_true
   end
 
+  it "switches between a full-screen program and the inline prompt" do
+    model = shell_model(Shell::FoldPolicy::None)
+    model.area.value = "stty -icanon -echo; head -c 1 >/dev/null; stty sane"
+    channel = Channel(Conchula::TUI::Msg).new(64)
+    launch(channel, Drive.press(model, "enter"))
+    deadline = Time.instant + 5.seconds
+    until model.panes.focused.try(&.model).is_a?(Conchula::Widgets::Terminal)
+      select
+      when msg = channel.receive
+        launch(channel, model.update(msg))
+      when timeout(deadline - Time.instant)
+        fail "program did not open a terminal"
+      end
+    end
+    Drive.click(model, 0, 0)
+    model.panes.focused.try(&.model).should be_a(Conchula::Widgets::Terminal)
+    model.area.value.should eq("")
+    Drive.press(model, "ctrl+space", "j")
+    model.at_prompt?.should be_true
+    model.panes.focused.try(&.name).should eq("output")
+    type(model, "draft")
+    Drive.press(model, "ctrl+space", "k")
+    model.panes.focused.try(&.model).should be_a(Conchula::Widgets::Terminal)
+    launch(channel, Drive.press(model, "q"))
+    while model.busy?
+      select
+      when msg = channel.receive
+        launch(channel, model.update(msg))
+      when timeout(deadline - Time.instant)
+        fail "program did not end"
+      end
+    end
+    model.area.value.should eq("draft")
+  end
+
   it "leaves a program that reads lines at the prompt" do
     model = shell_model(Shell::FoldPolicy::None)
     run_line(model, "sleep 0.3; echo done")
@@ -733,26 +819,26 @@ describe Conchula::Commands::Shell::Splits do
     end
   end
 
-  it "moves between shells, and inside one first with j and k" do
+  it "moves directly between shells without a hidden input pane" do
     splits do |s|
       first = s.shell?.not_nil!
       prefixed(s, "s")
       second = s.shell?.not_nil!
-      second.panes.focused.try(&.name).should eq("prompt")
-      prefixed(s, "k")
-      s.shell?.should be(second)
-      second.panes.focused.try(&.name).should eq("output")
+      second.at_prompt?.should be_true
       prefixed(s, "k")
       s.shell?.should be(first)
       prefixed(s, "j")
       s.shell?.should be(second)
+      second.at_prompt?.should be_true
     end
   end
 
   it "sends the pane keys to a single shell" do
     splits do |s|
+      Drive.press(s, "esc")
+      s.shell?.not_nil!.at_prompt?.should be_false
       prefixed(s, "k")
-      s.shell?.not_nil!.panes.focused.try(&.name).should eq("output")
+      s.shell?.not_nil!.at_prompt?.should be_false
       prefixed(s, "x")
       s.panes.leaves.size.should eq(1)
     end

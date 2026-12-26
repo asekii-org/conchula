@@ -186,6 +186,8 @@ module Conchula::Commands
       getter commands = CommandTable.new
       # The keys the footer lists.
       property footer_keys : Array(Widgets::Binding) = FOOTER
+      # Returns replacement footer text, or nil to use the usual footer.
+      property footer_override : Proc(String?)? = nil
       # Ranges of content lines, from 0, that show in a box of at most `#fold_height` rows scrolling with the
       # cursor; a change shows with the next `#content=`.
       property folds = [] of Range(Int32, Int32)
@@ -201,6 +203,11 @@ module Conchula::Commands
                      @code_mode : CodeMode = CodeMode::Wrap)
         @view = @editor.open_view(@editor.buffers.create("pager0", "", read_only: true, undo_enabled: false))
         add_commands
+      end
+
+      # Returns the unrendered content.
+      def content : String
+        @source
       end
 
       # Replaces the content with raw *text*. A cursor on the last line moves to the new last line, so the view
@@ -231,6 +238,13 @@ module Conchula::Commands
         return if @plain.empty?
         guard { select_only(Calamus::Selection.new(Calamus::Coord.new(row_of(line + 1)))) }
         follow
+      end
+
+      # Scrolls the end of content line *line* into view without moving the cursor or selections.
+      def reveal_content(line : Int32) : Nil
+        return if @plain.empty?
+        row = last_row_of(line.clamp(0, @plain.size - 1))
+        @top = (@screen_of_line[row] - page + 1).clamp(0, max_top)
       end
 
       # Selects the content lines *lines*, from 0, without the last line break.
@@ -331,6 +345,10 @@ module Conchula::Commands
         end
         if message = @message
           return " " + @match_style.render(message)
+        end
+        if override = @footer_override
+          text = override.call
+          return text if text
         end
         hint = @count > 0 ? " #{@count}" : ""
         hint = " #{@pending_count > 0 ? @pending_count : ""}…" if @pending
