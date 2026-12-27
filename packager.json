@@ -1,7 +1,7 @@
 {
   "$schema": "./packager.schema.json",
   "name": "conchula",
-  "version": "0.31.1",
+  "version": "0.31.2",
   "description": "A TUI toolkit for shell scripts: prompts, styling and pane sessions as commands",
   "license": "MIT",
   "formats": [
