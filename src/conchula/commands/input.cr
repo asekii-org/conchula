@@ -96,7 +96,7 @@ module Conchula::Commands
         when TUI::ResizeMsg
           if @auto_width
             # A width below one would mean no limit.
-            @input.width = Math.max(1, msg.width - 1 - UnicodeWidth.of(@input.prompt) - @frame.width)
+            @input.width = Math.max(1, msg.width - 1 - UnicodeUtil::Cells.of(@input.prompt) - @frame.width)
           end
         when TUI::MouseMsg
           return nil unless @clicks.click?(msg, msg.y == @frame.top ? msg.y : nil)

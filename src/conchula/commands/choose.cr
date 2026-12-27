@@ -297,7 +297,7 @@ module Conchula::Commands
       end
 
       private def row(item : Item, current : Bool) : String
-        lead = current ? @cursor_style.render(@cursor) : " " * UnicodeWidth.of(@cursor)
+        lead = current ? @cursor_style.render(@cursor) : " " * UnicodeUtil::Cells.of(@cursor)
         if item.selected?
           lead + @selected_item_style.render(@selected_prefix + item.text)
         elsif current

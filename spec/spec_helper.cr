@@ -59,6 +59,6 @@ module Drive
   end
 
   def widest(model) : Int32
-    lines(model).max_of? { |line| UnicodeWidth.of(line) } || 0
+    lines(model).max_of? { |line| UnicodeUtil::Cells.of(line) } || 0
   end
 end

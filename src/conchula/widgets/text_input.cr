@@ -81,7 +81,7 @@ module Conchula::Widgets
       unless @echo_mode.none?
         cell = column - Ansi.width(@prompt_style.render(@prompt))
         index = @offset
-        UnicodeWidth.each_cluster(@value[@offset...@offset_right]) do |_, size, width|
+        UnicodeUtil::Cells.each_cluster(@value[@offset...@offset_right]) do |_, size, width|
           break if cell < width
           cell -= width
           index += size
@@ -161,7 +161,7 @@ module Conchula::Widgets
         @cursor.char = " "
         v += @cursor.view
       end
-      val_width = UnicodeWidth.of(value.join)
+      val_width = UnicodeUtil::Cells.of(value.join)
       if @width > 0 && val_width <= @width
         padding = Math.max(0, @width - val_width)
         padding += 1 if val_width + padding <= @width && pos < value.size
@@ -177,10 +177,10 @@ module Conchula::Widgets
       v = @cursor.view
       return @prompt_style.render(@prompt) + v if @width < 1
 
-      avail = @width + 1 - UnicodeWidth.of(first.to_s)
+      avail = @width + 1 - UnicodeUtil::Cells.of(first.to_s)
       shown = String.build do |io|
         rest.each_char do |char|
-          cells = UnicodeWidth.of(char.to_s)
+          cells = UnicodeUtil::Cells.of(char.to_s)
           break if cells > avail
           avail -= cells
           io << char
@@ -193,7 +193,7 @@ module Conchula::Widgets
 
     private def echo(s : String) : String
       case @echo_mode
-      in .password? then @echo_character.to_s * UnicodeWidth.of(s)
+      in .password? then @echo_character.to_s * UnicodeUtil::Cells.of(s)
       in .none?     then ""
       in .normal?   then s
       end
@@ -226,7 +226,7 @@ module Conchula::Widgets
     end
 
     private def handle_overflow : Nil
-      if @width <= 0 || UnicodeWidth.of(@value.join) <= @width
+      if @width <= 0 || UnicodeUtil::Cells.of(@value.join) <= @width
         @offset = 0
         @offset_right = @value.size
         return
@@ -238,7 +238,7 @@ module Conchula::Widgets
         i = 0
         runes = @value[@offset..]
         while i < runes.size && w <= @width
-          w += UnicodeWidth.of(runes[i].to_s)
+          w += UnicodeUtil::Cells.of(runes[i].to_s)
           i += 1 if w <= @width + 1
         end
         @offset_right = @offset + i
@@ -248,7 +248,7 @@ module Conchula::Widgets
         runes = @value[0, @offset_right]
         i = runes.size - 1
         while i > 0 && w < @width
-          w += UnicodeWidth.of(runes[i].to_s)
+          w += UnicodeUtil::Cells.of(runes[i].to_s)
           i -= 1 if w <= @width
         end
         @offset = @offset_right - (runes.size - 1 - i)

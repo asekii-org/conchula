@@ -1,4 +1,4 @@
-require "unicode_width"
+require "unicodeutil"
 
 module Conchula
   # Splits terminal text into escape sequences, C0 controls and grapheme clusters.
@@ -15,7 +15,7 @@ module Conchula
       Escape
     end
 
-    TEXT_POLICY = UnicodeWidth::Policy.new(escapes: false)
+    TEXT_POLICY = UnicodeUtil::Cells::Policy.new(escapes: false)
 
     # Yields every token of *s*: its kind, byte offset, byte size and display width.
     #
@@ -43,7 +43,7 @@ module Conchula
             j += 1
           end
           start = i
-          UnicodeWidth.each_cluster(bytes[start, j - start], TEXT_POLICY) do |offset, size, width|
+          UnicodeUtil::Cells.each_cluster(bytes[start, j - start], TEXT_POLICY) do |offset, size, width|
             yield Token::Text, start + offset, size, width
           end
           i = j
