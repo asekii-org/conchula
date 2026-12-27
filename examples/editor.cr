@@ -36,7 +36,7 @@ class FileEditor < Conchula::TUI::Model
   private def save : Nil
     @editor.session.buffer.save
     @editor.mark_saved
-  rescue e : IO::Error | Calamus::ReadOnlyError
+  rescue e : IO::Error | TextEditUtil::ReadOnlyError
     @error = e.message
   end
 end
@@ -44,7 +44,7 @@ end
 path = ARGV.first? || abort "usage: crystal run examples/editor.cr -- FILE"
 begin
   model = FileEditor.new(path)
-rescue e : IO::Error | Calamus::BufferError
+rescue e : IO::Error | TextEditUtil::BufferError
   abort e.message
 end
 Conchula::TUI::Program.new(model, alt_screen: true, mouse: true, drag: true).run

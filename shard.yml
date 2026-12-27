@@ -31,6 +31,9 @@ dependencies:
   docutil:
     github: asekii-org/docutil
     version: ~> 0.4.1
+  texteditutil:
+    github: asekii-org/texteditutil
+    version: ~> 0.1.0
   calamus:
     github: asekii-org/calamus
     version: ~> 0.2.5

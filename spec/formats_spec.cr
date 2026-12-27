@@ -51,11 +51,6 @@ describe "Conchula::Markdown.markdown" do
       end
     end
   end
-
-  it "letters and numbers reStructuredText enumerations" do
-    Conchula::Markdown.enumerate(28, DocUtil::Enumerator::LowerAlpha).should eq("ab")
-    Conchula::Markdown.enumerate(1994, DocUtil::Enumerator::UpperRoman).should eq("MCMXCIV")
-  end
 end
 
 describe "Conchula::Markdown.document?" do

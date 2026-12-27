@@ -1,7 +1,6 @@
-require "calamus"
-require "./help_pane"
-
 module Conchula::Commands
+  alias HelpPane = Calamus::HelpPane
+
   # `conchula edit`: edits a file full screen with Kakoune's keys.
   #
   # A file that does not exist is created by the first save. `ctrl+s` saves, `ctrl+q` quits and `f1` lists every key.
@@ -175,7 +174,7 @@ module Conchula::Commands
       # Takes the text on disk, which undo turns back into the edited one.
       private def reload : TUI::Cmd?
         attempt("reload") do
-          @editor.session.run(Calamus::Actions::ExitInsert.new) if @editor.inserting?
+          @editor.session.run(TextEditUtil::Actions::ExitInsert.new) if @editor.inserting?
           buffer.reload
           stay
         end
@@ -185,18 +184,18 @@ module Conchula::Commands
       # file when that fails, and keeping the program open.
       private def attempt(action : String, & : -> TUI::Cmd?) : TUI::Cmd?
         yield
-      rescue e : IO::Error | Calamus::ReadOnlyError
+      rescue e : IO::Error | TextEditUtil::ReadOnlyError
         @error = "unable to #{action} #{@name}: #{Conchula.reason(e)}"
         stay
       end
 
-      private def buffer : Calamus::Buffer
+      private def buffer : TextEditUtil::Buffer
         @editor.session.buffer
       end
 
       private def open(path : String) : Widgets::Editor
         Widgets::Editor.open(Conchula.context.path(path))
-      rescue e : IO::Error | Calamus::BufferError
+      rescue e : IO::Error | TextEditUtil::BufferError
         raise Error.new("unable to read #{path}: #{Conchula.reason(e)}")
       end
 

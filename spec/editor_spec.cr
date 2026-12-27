@@ -168,7 +168,7 @@ describe Conchula::Widgets::Editor do
 
     it "takes other keys from the host" do
       e = editor("one")
-      e.keymap.bind("X", Conchula::Editing.plain(Calamus::Actions::Delete.new))
+      e.keymap.bind("X", Conchula::Editing.plain(TextEditUtil::Actions::Delete.new))
       Drive.press(e, "x", "X")
       e.value.should eq "\n"
       e.keymap.unbind("X")
