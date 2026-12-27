@@ -456,12 +456,12 @@ module Conchula::Widgets
         if @col <= 0
           merge_line_above(@row)
         elsif !line.empty?
-          from = Clusters.before(line, @col)
+          from = UnicodeUtil::Cells.cluster_before(line, @col)
           @value[@row] = line[0, from] + line[@col..]
           self.cursor_column = from
         end
       when DELETE_CHAR_FORWARD
-        line = @value[@row] = line[0, @col] + line[Clusters.after(line, @col)..] if @col < line.size
+        line = @value[@row] = line[0, @col] + line[UnicodeUtil::Cells.cluster_after(line, @col)..] if @col < line.size
         merge_line_below(@row) if @col >= line.size
       when DELETE_WORD_BACKWARD
         @col <= 0 ? merge_line_above(@row) : delete_word_left
@@ -700,7 +700,7 @@ module Conchula::Widgets
 
     private def character_right : Nil
       if @col < @value[@row].size
-        self.cursor_column = Clusters.after(@value[@row], @col)
+        self.cursor_column = UnicodeUtil::Cells.cluster_after(@value[@row], @col)
       elsif @row < @value.size - 1
         @row += 1
         self.cursor_column = 0
@@ -713,7 +713,7 @@ module Conchula::Widgets
         self.cursor_column = @value[@row].size
         return unless inside_line
       end
-      self.cursor_column = Clusters.before(@value[@row], @col) if @col > 0
+      self.cursor_column = UnicodeUtil::Cells.cluster_before(@value[@row], @col) if @col > 0
     end
 
     private def word_left : Nil
