@@ -1,0 +1,2 @@
+# Generated files, compared byte for byte by the specs.
+spec/fixtures/completion/* -whitespace
