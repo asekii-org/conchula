@@ -787,6 +787,11 @@ private def splits(border : Conchula::Border = Conchula::Border::NONE, &) : Nil
   end
 end
 
+# A command that prints "there" in the folder *path*. The path itself would wrap or scroll away in a small pane.
+private def in_folder(path : String) : String
+  "[ \"$PWD\" = #{Process.quote(path)} ] && echo there"
+end
+
 private def prefixed(splits : Shell::Splits, name : String) : Conchula::TUI::Cmd?
   Drive.press(splits, "ctrl+space")
   Drive.press(splits, name)
@@ -801,8 +806,8 @@ describe Conchula::Commands::Shell::Splits do
       s.panes.leaves.size.should eq(2)
       second = s.shell?.not_nil!
       second.should_not be(first)
-      run_line(second, "pwd; echo v=$SPLIT_SPEC")
-      content(second).should contain(File.join(Dir.current, "src"))
+      run_line(second, "#{in_folder(File.join(Dir.current, "src"))}; echo v=$SPLIT_SPEC")
+      content(second).should contain("there")
       content(second).should contain("v=1")
     end
   end
@@ -813,9 +818,9 @@ describe Conchula::Commands::Shell::Splits do
       run_line(first, "export SPLIT_SPEC=1")
       prefixed(s, "s")
       run_line(s.shell?.not_nil!, "cd src; export SPLIT_SPEC=2")
-      run_line(first, "pwd; echo v=$SPLIT_SPEC")
+      run_line(first, "#{in_folder(Dir.current)}; echo v=$SPLIT_SPEC")
       content(first).should contain("v=1")
-      content(first).should contain(Dir.current)
+      content(first).should contain("there")
     end
   end
 
