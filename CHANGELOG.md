@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.31.0] - 2026-12-27
+
+### Added
+
+- add charm themes and yaml theme files
+
 ## [0.30.0] - 2026-12-27
 
 ### Breaking
