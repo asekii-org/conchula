@@ -1024,7 +1024,7 @@ module Conchula::Commands::Shell
       id = job.id
       -> {
         text = job.read
-        (text ? OutputMsg.new(id, text) : DoneMsg.new(id, job.process.wait)).as(TUI::Msg?)
+        (text ? OutputMsg.new(id, text) : DoneMsg.new(id, job.pty.wait)).as(TUI::Msg?)
       }
     end
 

@@ -337,14 +337,18 @@ module Conchula::Widgets
       end
     end
 
+    # Waits for the program to end and returns how it did.
+    def wait : Process::Status
+      @pty.wait
+    end
+
     private def read : TUI::Cmd
       id = @id
       pty = @pty
       buffer = @buffer
-      process = @process
       -> {
         n = pty.read(buffer)
-        (n > 0 ? OutputMsg.new(id, buffer[0, n].dup) : ExitMsg.new(id, process.wait)).as(TUI::Msg?)
+        (n > 0 ? OutputMsg.new(id, buffer[0, n].dup) : ExitMsg.new(id, pty.wait)).as(TUI::Msg?)
       }
     end
 

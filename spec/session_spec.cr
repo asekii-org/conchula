@@ -414,7 +414,7 @@ describe Session::Server do
     leaf = model.panes["menu"]
     pump(model, model.update(Conchula::TUI::PaneMsg.new(leaf.id, Session::GuestMsg.new(g, Conchula::TUI::QuitMsg.new))), 10)
     slot.overlay.should be_nil
-    term.process.wait.signal_exit?.should be_true
+    term.wait.signal_exit?.should be_true
   ensure
     listener.try &.close
     path.try { |p| File.delete?(p) }

@@ -52,8 +52,9 @@ module Conchula::Commands::Session
 
     def init : TUI::Cmd?
       cmds = [@panes.init, accept, read_log, inbox] of TUI::Cmd?
-      if script = @script
-        cmds << -> { ScriptDoneMsg.new(script.wait).as(TUI::Msg?) }
+      if @script
+        pty = @pty
+        cmds << -> { ScriptDoneMsg.new(pty.wait).as(TUI::Msg?) }
       end
       cmds << watch_owner if @owner > 0
       TUI.batch(cmds)

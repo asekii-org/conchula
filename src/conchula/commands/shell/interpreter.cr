@@ -137,11 +137,11 @@ module Conchula
         # of their own and a time limit.
         private def start_up(argv : Array(String)) : Nil
           pty = Term::Pty.new(80, 24)
-          process = @startup = pty.spawn(argv)
+          @startup = pty.spawn(argv)
           spawn { while pty.read_text; end }
           done = Channel(Nil).new
           spawn do
-            process.wait
+            pty.wait
             done.close
           end
           select
