@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.30.0] - 2026-12-27
+
+### Breaking
+
+- build the editor and pager on calamus
+
 ## [0.29.4] - 2026-12-27
 
 ### Fixed

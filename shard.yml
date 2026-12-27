@@ -1,5 +1,5 @@
 name: conchula
-version: 0.29.4
+version: 0.30.0
 
 description: |
   A TUI toolkit for shell scripts: prompts, styling and pane sessions as commands.
@@ -30,13 +30,13 @@ dependencies:
     version: ~> 0.14.1
   docutil:
     github: asekii-org/docutil
-    version: ~> 0.4.1
+    version: ~> 0.5.0
   texteditutil:
     github: asekii-org/texteditutil
     version: ~> 0.1.0
   calamus:
     github: asekii-org/calamus
-    version: ~> 0.2.5
+    version: ~> 0.3.0
   xpty:
     github: shpeckman/xpty
     version: ~> 0.5.0
