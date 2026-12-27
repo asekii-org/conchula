@@ -12,6 +12,10 @@ shards:
     git: https://github.com/asekii-org/treesitter.git
     version: 0.14.1
 
+  tuiutil:
+    git: https://github.com/asekii-org/tuiutil.git
+    version: 0.1.0
+
   unicodeutil:
     git: https://github.com/asekii-org/unicodeutil.git
     version: 0.2.0
