@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.29.4] - 2026-12-27
+
+### Fixed
+
+- update treesitter and restore completion fixtures
+
 ## [0.29.1] - 2026-12-27
 
 ### Fixed
