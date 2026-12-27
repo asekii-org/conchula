@@ -30,6 +30,16 @@ module Conchula::TUI
   alias MouseLocator = TUIUtil::MouseLocator
   alias ClickCounter = TUIUtil::ClickCounter
   alias ClickTracker = TUIUtil::ClickTracker
+  alias Regions = TUIUtil::Regions
+  alias Press = TUIUtil::Press
+  alias Hover = TUIUtil::Hover
+  alias Drag = TUIUtil::Drag
+  alias Focus = TUIUtil::Focus
+  alias Selection = TUIUtil::Selection
+  alias Scroll = TUIUtil::Scroll
+  alias Typeahead = TUIUtil::Typeahead
+  alias Keys = TUIUtil::Keys
+  alias History = TUIUtil::History
 
   # Quits the program.
   QUIT = TUIUtil::QUIT
