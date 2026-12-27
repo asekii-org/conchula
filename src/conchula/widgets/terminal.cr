@@ -88,6 +88,7 @@ module Conchula::Widgets
     @selecting = false
     @dragged = false
     @presses = TUI::ClickCounter.new
+    @edge = TUI::EdgeScroll.new
 
     # Starts *argv* on a terminal of *cols* by *rows* cells, keeping *history* rows that scroll off, with *env*
     # added to the command's environment.
@@ -179,11 +180,17 @@ module Conchula::Widgets
         nil
       when TUI::MouseMsg
         mouse(msg)
+      when TUI::EdgeScroll::TickMsg
+        @edge.update(msg) do |rows|
+          @term.scroll_view(-rows)
+          extend_to(@edge.x, @edge.y)
+        end
       end
     end
 
     def focused=(value : Bool) : Nil
       @focused = value
+      @edge.stop unless value
       @emulator.focused = value
       answer
     end
@@ -395,9 +402,9 @@ module Conchula::Widgets
         return nil
       end
       if msg.wheel?
-        @term.scroll_view(WHEEL_ROWS) if msg.button.wheel_up?
-        @term.scroll_view(-WHEEL_ROWS) if msg.button.wheel_down?
-        @term.extend_selection(msg.x, msg.y) if @selecting
+        lines = msg.wheel_lines
+        @term.scroll_view(-lines * WHEEL_ROWS) unless lines == 0
+        extend_to(msg.x, msg.y) if @selecting
         return nil
       end
       drag(msg)
@@ -405,10 +412,10 @@ module Conchula::Widgets
 
     # Starts, grows or ends a selection with the left button, and copies it when the button goes up.
     private def drag(msg : TUI::MouseMsg) : TUI::Cmd?
-      x = msg.x.clamp(0, @term.cols - 1)
       if msg.release?
         return nil unless @selecting
         @selecting = false
+        @edge.stop
         unless @dragged
           @term.clear_selection
           return nil
@@ -418,20 +425,27 @@ module Conchula::Widgets
       end
       if msg.motion?
         return nil unless @selecting
-        # Dragging past an edge scrolls the history that way.
-        @term.scroll_view(1) if msg.y < 0
-        @term.scroll_view(-1) if msg.y >= @term.rows
-        @term.extend_selection(x, msg.y.clamp(0, @term.rows - 1))
+        extend_to(msg.x, msg.y)
         @dragged = true
-        return nil
+        # Holding the drag past an edge scrolls the history that way.
+        return @edge.drag(msg, @term.rows + @edge.margin)
       end
       return nil unless msg.button.left?
+      x = msg.x.clamp(0, @term.cols - 1)
       y = msg.y.clamp(0, @term.rows - 1)
       clicks = @presses.press(x, y)
       @term.select(x, y, CLICK_KINDS[clicks - 1])
       @selecting = true
       @dragged = clicks > 1
+      @edge.stop
+      # The view may touch the top of the screen, where the pointer can't go past it. A drag that starts in the first
+      # row stays there without scrolling.
+      @edge.margin = y == 0 ? 0 : 1
       nil
+    end
+
+    private def extend_to(x : Int32, y : Int32) : Nil
+      @term.extend_selection(x.clamp(0, @term.cols - 1), y.clamp(0, @term.rows - 1))
     end
   end
 end

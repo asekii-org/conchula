@@ -202,6 +202,10 @@ module Conchula::Commands
       @focus_out = Widgets::Binding.new(%w(esc), "esc", "blur search")
       @down = Widgets::Binding.new(%w(down ctrl+j ctrl+n))
       @up = Widgets::Binding.new(%w(up ctrl+k ctrl+p))
+      # The match on each line of the list, the blank lines above it, and the lines hidden below the view.
+      @line_matches = [] of Int32
+      @blank = 0
+      @below = 0
       @n_down = Widgets::Binding.new(%w(j))
       @n_up = Widgets::Binding.new(%w(k))
       @home = Widgets::Binding.new(%w(g home))
@@ -263,15 +267,13 @@ module Conchula::Commands
           @viewport.height -= @padding[0] + @padding[2]
           @viewport.width = msg.width - @padding[1] - @padding[3]
           @input.width = @viewport.width
-          if @reverse
-            @viewport.y_offset = (@matches.size - @viewport.height).clamp(0, @matches.size)
-          end
         when TUI::MouseMsg
           target = target_at(msg.y)
           clicked = @clicks.click?(msg, target)
-          case msg.button
-          when .wheel_up?   then cursor_up if @reverse ? @cursor < @matches.size - 1 : @cursor > 0
-          when .wheel_down? then cursor_down if @reverse ? @cursor > 0 : @cursor < @matches.size - 1
+          if msg.wheel? && !@matches.empty?
+            # The wheel stops at the ends, where the keys go on at the other one.
+            lines = @reverse ? -msg.wheel_lines : msg.wheel_lines
+            @cursor = (@cursor + lines).clamp(0, @matches.size - 1)
           end
           if clicked && target
             if target == INPUT_TARGET
@@ -308,10 +310,8 @@ module Conchula::Commands
             cursor_up
           when @home
             @cursor = 0
-            @reverse ? @viewport.goto_bottom : @viewport.goto_top
           when @last
-            @cursor = @choices.size - 1
-            @reverse ? @viewport.goto_top : @viewport.goto_bottom
+            @cursor = Math.max(0, @matches.size - 1)
           when @toggle_and_next
             toggle_selection
             cursor_down
@@ -357,20 +357,32 @@ module Conchula::Commands
         end
       end
 
-      # Fills the viewport with the matches unless it already shows them as they are.
+      # Fills the viewport with the matches and scrolls to the cursor, unless it already shows them as they are.
       private def draw_matches : Nil
         state = {@cursor, @viewport.height}
         return if @drawn == state
         @drawn = state
-        @viewport.content = String.build do |io|
-          if @reverse && @matches.size < @viewport.height
-            io << "\n" * (@viewport.height - @matches.size)
-          end
-          last = @matches.size - 1
+        @line_matches.clear
+        top = bottom = 0
+        last = @matches.size - 1
+        text = String.build do |io|
           @matches.size.times do |k|
-            io << match_line(@reverse ? last - k : k) << '\n'
+            i = @reverse ? last - k : k
+            line = match_line(i)
+            top = @line_matches.size if i == @cursor
+            (line.count('\n') + 1).times { @line_matches << i }
+            bottom = @line_matches.size - 1 if i == @cursor
+            io << '\n' if k > 0
+            io << line
           end
         end
+        # Reversed, a short list sits at the bottom, and a long one keeps its distance from there.
+        @blank = @reverse && !@matches.empty? ? Math.max(0, @viewport.height - @line_matches.size) : 0
+        @viewport.content = "\n" * @blank + text
+        @viewport.y_offset = @viewport.max_y_offset - @below if @reverse
+        @viewport.show(@blank + bottom)
+        @viewport.show(@blank + top)
+        @below = @viewport.max_y_offset - @viewport.y_offset
       end
 
       private def match_line(i : Int32) : String
@@ -417,16 +429,9 @@ module Conchula::Commands
 
       private def match_at(row : Int32) : Int32?
         return nil unless 0 <= row < @viewport.height
-        line = row + @viewport.y_offset
-        line -= Math.max(0, @viewport.height - @matches.size) if @reverse
-        return nil if line < 0
-        last = @matches.size - 1
-        @matches.size.times do |k|
-          i = @reverse ? last - k : k
-          line -= Style.lines(match_line(i))[0].size
-          return i if line < 0
-        end
-        nil
+        draw_matches
+        line = row + @viewport.y_offset - @blank
+        @line_matches[line]? if line >= 0
       end
 
       private def help_view : String
@@ -435,7 +440,6 @@ module Conchula::Commands
       end
 
       private def refilter : Nil
-        offset_from_bottom = @reverse ? Math.max(0, @matches.size - @viewport.y_offset) : 0
         value = @input.value
         candidates = @strict ? @filtering : [value] + @filtering
         @matches = if value.empty?
@@ -446,38 +450,19 @@ module Conchula::Commands
                      Model.exact_matches(value, candidates)
                    end
         @drawn = nil
-        if @reverse
-          max_offset = Math.max(0, @matches.size - @viewport.height)
-          @viewport.y_offset = (@matches.size - offset_from_bottom).clamp(0, max_offset)
-        end
       end
 
       private def cursor_up : Nil
-        n = @matches.size
-        return if n == 0
-        if @reverse
-          @cursor = (@cursor + 1) % n
-          @viewport.scroll_up(1) if n - @cursor <= @viewport.y_offset
-          @viewport.y_offset = n - @viewport.height if n - @cursor > @viewport.height + @viewport.y_offset
-        else
-          @cursor = (@cursor - 1 + n) % n
-          @viewport.scroll_up(1) if @cursor < @viewport.y_offset
-          @viewport.y_offset = n - @viewport.height if @cursor >= @viewport.y_offset + @viewport.height
-        end
+        step(@reverse ? 1 : -1)
       end
 
       private def cursor_down : Nil
-        n = @matches.size
-        return if n == 0
-        if @reverse
-          @cursor = (@cursor - 1 + n) % n
-          @viewport.scroll_down(1) if n - @cursor > @viewport.height + @viewport.y_offset
-          @viewport.goto_top if n - @cursor <= @viewport.y_offset
-        else
-          @cursor = (@cursor + 1) % n
-          @viewport.scroll_down(1) if @cursor >= @viewport.y_offset + @viewport.height
-          @viewport.goto_top if @cursor < @viewport.y_offset
-        end
+        step(@reverse ? -1 : 1)
+      end
+
+      # Moves the cursor by *count* matches and goes on at the other end.
+      private def step(count : Int32) : Nil
+        @cursor = (@cursor + count) % @matches.size unless @matches.empty?
       end
 
       private def toggle_selection : Nil

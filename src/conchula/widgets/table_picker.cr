@@ -18,9 +18,9 @@ module Conchula::Widgets
     # The chosen row, or nil when the user quit without choosing.
     getter selected : Array(String)? = nil
 
-    @start = 0
-    @end = 0
     @quitting = false
+    # Counts in table rows; the viewport holds only the rows in view.
+    @scroll = TUI::Scroll.new
     @viewport : Viewport
     @help = Help.new
     @press = TUI::Press(Int32).new
@@ -55,14 +55,14 @@ module Conchula::Widgets
       when ABORT
         @quitting = true
         return TUI::INTERRUPT
-      when LINE_UP        then move_up(1)
-      when LINE_DOWN      then move_down(1)
-      when PAGE_UP        then move_up(@viewport.height)
-      when PAGE_DOWN      then move_down(@viewport.height)
-      when HALF_PAGE_UP   then move_up(@viewport.height // 2)
-      when HALF_PAGE_DOWN then move_down(@viewport.height // 2)
-      when GOTO_TOP       then move_up(cursor)
-      when GOTO_BOTTOM    then move_down(@rows.size)
+      when LINE_UP        then move(-1)
+      when LINE_DOWN      then move(1)
+      when PAGE_UP        then move(-@viewport.height)
+      when PAGE_DOWN      then move(@viewport.height)
+      when HALF_PAGE_UP   then move(-(@viewport.height // 2))
+      when HALF_PAGE_DOWN then move(@viewport.height // 2)
+      when GOTO_TOP       then move(-cursor)
+      when GOTO_BOTTOM    then move(@rows.size)
       end
       nil
     end
@@ -83,10 +83,7 @@ module Conchula::Widgets
     private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
       row = row_at(msg.y)
       clicked = @press.handle(msg, row).clicked?
-      case msg.button
-      when .wheel_up?   then move_up(1) if cursor > 0
-      when .wheel_down? then move_down(1) if cursor < @rows.size - 1
-      end
+      move(msg.wheel_lines) if msg.wheel?
       return nil unless clicked && row
       @selection.move_to(row)
       @selected = @rows[row]
@@ -98,12 +95,10 @@ module Conchula::Widgets
     private def row_at(y : Int32) : Int32?
       y -= @padding[0] + Style.lines(headers_view)[0].size
       return nil unless 0 <= y < @viewport.height
-      line = y + @viewport.y_offset
-      (@start...@end).each do |i|
-        line -= Style.lines(render_row(i))[0].size
-        return i if line < 0
+      (@scroll.offset...@rows.size).find do |i|
+        y -= Style.lines(render_row(i))[0].size
+        y < 0
       end
-      nil
     end
 
     private def count_view : String
@@ -135,48 +130,26 @@ module Conchula::Widgets
       Style.new.width(width).max_width(width).inline.render(Ansi.truncate(text, width, "…"))
     end
 
+    private def move(count : Int32) : Nil
+      @selection.move(count)
+      update_viewport
+    end
+
+    # Scrolls to the cursor and renders the rows in view.
     private def update_viewport : Nil
-      h = @viewport.height
-      @start = (cursor - h).clamp(0, cursor)
-      @end = clamp(cursor + h, cursor, @rows.size)
-      @viewport.content = (@start...@end).join('\n') { |i| render_row(i) }
-    end
-
-    private def move_up(n : Int32) : Nil
-      h = @viewport.height
-      @selection.move(-n)
-      offset = @viewport.y_offset
-      if @start == 0
-        offset = clamp(offset, 0, cursor)
-      elsif @start < h
-        offset = clamp(clamp(offset + n, 0, cursor), 0, h)
-      elsif offset >= 1
-        offset = clamp(offset + n, 1, h)
+      height = @viewport.height
+      lines = [] of String
+      if height > 0 && !@rows.empty?
+        # A row takes several lines when the cell style has a border or padding.
+        @scroll.height = Math.max(1, height // Style.lines(render_row(cursor))[0].size)
+        @scroll.size = @rows.size
+        @scroll.show(cursor)
+        (@scroll.offset...@rows.size).each do |i|
+          break if lines.size >= height
+          lines.concat(render_row(i).split('\n'))
+        end
       end
-      @viewport.y_offset = offset
-      update_viewport
-    end
-
-    private def move_down(n : Int32) : Nil
-      h = @viewport.height
-      @selection.move(n)
-      update_viewport
-      offset = @viewport.y_offset
-      if @end == @rows.size && offset > 0
-        offset = clamp(offset - n, 1, h)
-      elsif cursor > (@end - @start) // 2 && offset > 0
-        offset = clamp(offset - n, 1, cursor)
-      elsif offset > 1
-      elsif cursor > offset + h - 1
-        offset = clamp(offset + 1, 0, 1)
-      end
-      @viewport.y_offset = offset
-    end
-
-    # Go's generic clamp: swaps the bounds when *high* is below *low*.
-    private def clamp(v : Int32, low : Int32, high : Int32) : Int32
-      low, high = high, low if high < low
-      Math.min(high, Math.max(low, v))
+      @viewport.content = lines.join('\n')
     end
   end
 end

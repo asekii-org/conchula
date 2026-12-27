@@ -268,10 +268,7 @@ module Conchula::Commands
 
       private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
         clicked = @clicks.click?(msg)
-        case msg.button
-        when .wheel_up?   then move_to(@index - 1)
-        when .wheel_down? then move_to(@index + 1)
-        end
+        move_to(@index + msg.wheel_lines) if msg.wheel?
         return nil unless clicked && (index = index_at(msg.y))
         move_to(index)
         return submit if @limit == 1

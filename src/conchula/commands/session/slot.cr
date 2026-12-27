@@ -46,6 +46,9 @@ module Conchula::Commands::Session
       case msg
       when Widgets::Terminal::OutputMsg, Widgets::Terminal::ExitMsg
         terminal_msg(msg)
+      when TUI::EdgeScroll::TickMsg
+        # A guest's own ticks come as a GuestMsg, so this one is from a terminal here, which knows its own.
+        TUI.batch(@overlay.try(&.[0].update(msg)), @base.try(&.update(msg)))
       when TUI::ResizeMsg
         @width = msg.width
         @height = msg.height
@@ -77,6 +80,11 @@ module Conchula::Commands::Session
           TUI.batch(inner.cmds.map { |c| wrap(guest, c).as(TUI::Cmd?) })
         when TUI::ExecMsg
           hand_over(guest, inner)
+        when TUI::AskClipboardMsg
+          -> { inner.as(TUI::Msg?) }
+        when TUI::SuspendMsg, TUI::PrintMsg, TUI::ScreenMsg
+          # They would act on the whole session.
+          nil
         else
           wrap(guest, guest.update(inner))
         end
