@@ -16,6 +16,10 @@ shards:
     git: https://github.com/asekii-org/unicode_width.git
     version: 1.0.1
 
+  vtutil:
+    git: https://github.com/asekii-org/vtutil.git
+    version: 0.1.0
+
   xpty:
     git: https://github.com/shpeckman/xpty.git
     version: 0.5.0
