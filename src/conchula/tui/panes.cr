@@ -327,6 +327,10 @@ module Conchula::TUI
     @visible = [] of Leaf
     @sizes = {} of Int32 => {Int32, Int32}
     @capture : Leaf? = nil
+    # The panes a desktop drag is over, that got the last drop, and that the last drag out began in.
+    @drag_over : Leaf? = nil
+    @drop_target : Leaf? = nil
+    @drag_source : Leaf? = nil
     @divider = TUIUtil::Divider(Tuple(Split, Node, Node)).new
     @on_quit : Proc(Leaf, Bool, Cmd?)? = nil
     @next_id = 0
@@ -448,6 +452,7 @@ module Conchula::TUI
       return nil unless @leaves.delete(leaf.id)
       @sizes.delete(leaf.id)
       @capture = nil if @capture == leaf
+      ended = end_drags(leaf)
       stack = leaf.parent.as?(Stack)
       detach(leaf)
       if @focused == leaf
@@ -462,7 +467,7 @@ module Conchula::TUI
         end
       end
       return QUIT if @root.nil?
-      relayout
+      TUI.batch(ended, relayout)
     end
 
     # Zooms the focused pane to the whole screen, or back, and returns the commands its resize needs.
@@ -509,10 +514,14 @@ module Conchula::TUI
 
     def update(msg : Msg) : Cmd?
       case msg
-      when PaneMsg   then routed(msg)
-      when ResizeMsg then resize(msg.width, msg.height)
-      when KeyMsg    then key(msg)
-      when MouseMsg  then mouse(msg)
+      when PaneMsg        then routed(msg)
+      when ResizeMsg      then resize(msg.width, msg.height)
+      when KeyMsg         then key(msg)
+      when MouseMsg       then mouse(msg)
+      when DragMsg        then desktop_drag(msg)
+      when DragGestureMsg then drag_out(msg)
+      when DropDataMsg    then @drop_target.try { |l| deliver(l, msg) }
+      when DragEndMsg     then @drag_source.try { |l| deliver(l, msg) }
       else
         @pending = false if msg.is_a?(PasteMsg)
         @focused.try { |l| deliver(l, msg) }
@@ -622,6 +631,17 @@ module Conchula::TUI
       end
       return VTUtil::PointerShape::Default if root.nil? || @zoomed
       titled(root, x, y) ? VTUtil::PointerShape::Pointer : VTUtil::PointerShape::Default
+    end
+
+    def text_cursor : TextCursor?
+      leaf = @focused
+      return nil unless leaf && !leaf.folded? && @visible.includes?(leaf)
+      return nil unless cursor = leaf.model.text_cursor
+      cursor = cursor.offset(leaf.rect.x, leaf.rect.y)
+      return nil unless leaf.rect.contains?(cursor.x, cursor.y)
+      # The hint line covers the last row.
+      return nil if (@hint || @pending) && cursor.y == @height - 1
+      cursor
     end
 
     private def resize_shape(split : Split) : VTUtil::PointerShape
@@ -874,8 +894,56 @@ module Conchula::TUI
       end
     end
 
-    private def local(msg : MouseMsg, leaf : Leaf) : MouseMsg
+    private def local(msg : PointerMsg, leaf : Leaf)
       msg.at(msg.x - leaf.rect.x, msg.y - leaf.rect.y)
+    end
+
+    # Returns the unfolded pane whose content is at *x*, *y*.
+    private def pane_at(x : Int32, y : Int32) : Leaf?
+      @visible.find { |leaf| !leaf.folded? && leaf.rect.contains?(x, y) }
+    end
+
+    # Sends a drag from the desktop to the pane under it, and tells the pane it left.
+    private def desktop_drag(msg : DragMsg) : Cmd?
+      old = @drag_over
+      if msg.left?
+        @drag_over = nil
+        return old.try { |l| deliver(l, msg) }
+      end
+      leaf = pane_at(msg.x, msg.y)
+      cmds = [] of Cmd?
+      if old && old != leaf
+        # First, so that the old pane's answer does not stand for a new pane that gives none.
+        cmds << DragDrop.reject_cmd
+        cmds << deliver(old, DragMsg.new(:left, -1, -1, own: msg.own?))
+      end
+      @drag_over = msg.dropped? ? nil : leaf
+      if msg.dropped?
+        @drop_target = leaf
+        cmds << DragDrop.finish_cmd(nil) unless leaf
+      end
+      cmds << deliver(leaf, local(msg, leaf)) if leaf
+      TUI.batch(cmds)
+    end
+
+    private def drag_out(msg : DragGestureMsg) : Cmd?
+      leaf = @drag_source = pane_at(msg.x, msg.y)
+      leaf.try { |l| deliver(l, local(msg, l)) }
+    end
+
+    # Forgets the drags of the closed *leaf* and returns the commands that answer the desktop in its place.
+    private def end_drags(leaf : Leaf) : Cmd?
+      cmds = [] of Cmd?
+      if @drag_over == leaf
+        @drag_over = nil
+        cmds << DragDrop.reject_cmd
+      end
+      if @drop_target == leaf
+        @drop_target = nil
+        cmds << DragDrop.finish_cmd(nil)
+      end
+      @drag_source = nil if @drag_source == leaf
+      TUI.batch(cmds)
     end
 
     # Shows the pane whose tab or title row was clicked.
@@ -939,8 +1007,9 @@ module Conchula::TUI
       when ExecMsg
         callback = msg.callback
         ExecMsg.new(msg.argv) { |ok| address(id, callback.call(ok)) }
-      when AskClipboardMsg, SuspendMsg
-        # For the program itself; the clipboard's text comes back to the focused pane.
+      when AskClipboardMsg, SuspendMsg, DragDrop::Request
+        # For the program itself. The clipboard's text comes back to the focused pane, and what a drag brings to the
+        # pane that has the drag.
         msg
       when PrintMsg, ScreenMsg
         # A pane has no screen of its own to change or print above.

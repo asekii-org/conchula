@@ -5,6 +5,7 @@ private class Fake < Conchula::TUI::Model
   getter msgs = [] of Conchula::TUI::Msg
   getter? has_focus = false
   property reply : Conchula::TUI::Cmd? = nil
+  property text_cursor : Conchula::TUI::TextCursor? = nil
   @width = 0
   @height = 0
 
@@ -36,6 +37,10 @@ private class Fake < Conchula::TUI::Model
     msgs.compact_map { |m| m.as?(Conchula::TUI::KeyMsg).try(&.to_s) }
   end
 
+  def drags : Array(Conchula::TUI::DragMsg)
+    msgs.compact_map(&.as?(Conchula::TUI::DragMsg))
+  end
+
   def mice : Array(Conchula::TUI::MouseMsg)
     msgs.compact_map(&.as?(Conchula::TUI::MouseMsg))
   end
@@ -46,6 +51,24 @@ end
 
 private def key(name : String, ctrl = false) : Conchula::TUI::KeyMsg
   Conchula::TUI::KeyMsg.new(Conchula::TUI::Key.new(name, ctrl: ctrl))
+end
+
+private def desktop(kind : Conchula::TUI::DragMsg::Kind, x = -1, y = -1) : Conchula::TUI::DragMsg
+  Conchula::TUI::DragMsg.new(kind, x, y, ["text/plain"])
+end
+
+# Counts the requests to the terminal that *cmd* leads to.
+private def requests(panes : Conchula::TUI::Panes, cmd : Conchula::TUI::Cmd?) : Int32
+  count = 0
+  queue = [cmd]
+  while c = queue.shift?
+    case msg = c.call
+    when Conchula::TUI::DragDrop::Request then count += 1
+    when Conchula::TUI::BatchMsg          then queue.concat(msg.cmds)
+    when Conchula::TUI::Msg               then queue << panes.update(msg)
+    end
+  end
+  count
 end
 
 private def prefix : Conchula::TUI::KeyMsg
@@ -630,6 +653,75 @@ describe "Conchula::TUI::Panes dividers" do
     panes.pointer_shape(2, 1).should eq across
     panes.update(left(10, 5, release: true))
     panes.pointer_shape(2, 1).should eq VTUtil::PointerShape::Text
+  end
+
+  it "places the focused pane's text cursor and hides it under the hint line" do
+    panes, a, b, _ = layout
+    b.text_cursor = Conchula::TUI::TextCursor.new(1, 1)
+    panes.text_cursor.should be_nil
+    settle(panes, panes.focus(panes["b"]))
+    rect = panes["b"].rect
+    cursor = panes.text_cursor.should_not be_nil
+    {cursor.x, cursor.y}.should eq({rect.x + 1, rect.y + 1})
+    b.text_cursor = Conchula::TUI::TextCursor.new(rect.width, 0)
+    panes.text_cursor.should be_nil
+
+    settle(panes, panes.focus(panes["a"]))
+    a.text_cursor = Conchula::TUI::TextCursor.new(0, panes["a"].rect.height - 1)
+    panes.text_cursor.should_not be_nil
+    settle(panes, panes.update(prefix))
+    panes.text_cursor.should be_nil
+  end
+
+  it "sends desktop drags to the pane under them and tells the pane they leave" do
+    panes, a, b, _ = layout
+    rect = panes["b"].rect
+    requests(panes, panes.update(desktop(:moved, 2, 1))).should eq 0
+    {a.drags.last.x, a.drags.last.y}.should eq({2, 1})
+    requests(panes, panes.update(desktop(:moved, rect.x + 3, rect.y + 1))).should eq 1
+    a.drags.last.left?.should be_true
+    {b.drags.last.x, b.drags.last.y}.should eq({3, 1})
+    b.drags.last.offers?("text/plain").should be_true
+    panes.update(desktop(:left))
+    b.drags.last.left?.should be_true
+    a.drags.size.should eq 2
+  end
+
+  it "passes a pane's answer to a drag on to the program" do
+    panes, a, _, _ = layout
+    a.reply = Conchula::TUI::DragDrop.accept_cmd(["text/plain"])
+    requests(panes, panes.update(desktop(:moved, 2, 1))).should eq 1
+  end
+
+  it "sends the data of a drop to the pane that got it" do
+    panes, a, b, _ = layout
+    settle(panes, panes.focus(panes["a"]))
+    rect = panes["b"].rect
+    panes.update(desktop(:dropped, rect.x, rect.y))
+    panes.update(Conchula::TUI::DropDataMsg.new("text/plain", "hi".to_slice))
+    b.msgs.last.should be_a(Conchula::TUI::DropDataMsg)
+    a.msgs.any?(Conchula::TUI::DropDataMsg).should be_false
+  end
+
+  it "finishes a drop that no pane can take" do
+    panes, _, b, _ = layout
+    requests(panes, panes.update(desktop(:dropped, 10, 5))).should eq 1
+    rect = panes["b"].rect
+    panes.update(desktop(:dropped, rect.x, rect.y))
+    requests(panes, panes.close(panes["b"])).should eq 1
+    b.drags.size.should eq 1
+  end
+
+  it "tells the pane a drag out began in how it ended" do
+    panes, a, b, _ = layout
+    settle(panes, panes.focus(panes["a"]))
+    rect = panes["b"].rect
+    panes.update(Conchula::TUI::DragGestureMsg.new(rect.x + 2, rect.y))
+    gesture = b.msgs.last.as(Conchula::TUI::DragGestureMsg)
+    {gesture.x, gesture.y}.should eq({2, 0})
+    panes.update(Conchula::TUI::DragEndMsg.new)
+    b.msgs.last.should be_a(Conchula::TUI::DragEndMsg)
+    a.msgs.any?(Conchula::TUI::DragEndMsg).should be_false
   end
 
   it "lists the keys that apply while the prefix is held" do

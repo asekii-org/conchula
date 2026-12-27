@@ -108,6 +108,10 @@ module Conchula::Commands::Session
       @panes.pointer_shape(x, y)
     end
 
+    def text_cursor : TUI::TextCursor?
+      @panes.text_cursor
+    end
+
     # Answers the runs that stopped the session; call once the terminal is restored.
     def stopped : Nil
       @slots.each_value(&.close)

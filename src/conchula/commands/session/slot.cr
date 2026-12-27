@@ -80,7 +80,7 @@ module Conchula::Commands::Session
           TUI.batch(inner.cmds.map { |c| wrap(guest, c).as(TUI::Cmd?) })
         when TUI::ExecMsg
           hand_over(guest, inner)
-        when TUI::AskClipboardMsg
+        when TUI::AskClipboardMsg, TUI::DragDrop::Request
           -> { inner.as(TUI::Msg?) }
         when TUI::SuspendMsg, TUI::PrintMsg, TUI::ScreenMsg
           # They would act on the whole session.
@@ -89,13 +89,21 @@ module Conchula::Commands::Session
           wrap(guest, guest.update(inner))
         end
       else
-        if (overlay = @overlay) && (msg.is_a?(TUI::KeyMsg) || msg.is_a?(TUI::MouseMsg) || msg.is_a?(TUI::PasteMsg))
+        if (overlay = @overlay) && input?(msg)
           overlay[0].update(msg)
         elsif guest = @guest
           wrap(guest, guest.update(msg))
         else
           @base.try(&.update(msg))
         end
+      end
+    end
+
+    # Whether *msg* comes from the user, and so goes to the overlay alone.
+    private def input?(msg : TUI::Msg) : Bool
+      case msg
+      when TUI::KeyMsg, TUI::PasteMsg, TUI::PointerMsg, TUI::DropDataMsg, TUI::DragEndMsg then true
+      else                                                                                     false
       end
     end
 
@@ -115,6 +123,16 @@ module Conchula::Commands::Session
         base.pointer_shape(x, y)
       else
         VTUtil::PointerShape::Default
+      end
+    end
+
+    def text_cursor : TUI::TextCursor?
+      if overlay = @overlay
+        overlay[0].text_cursor
+      elsif guest = @guest
+        guest.text_cursor
+      else
+        @base.try(&.text_cursor)
       end
     end
 

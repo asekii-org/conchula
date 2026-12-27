@@ -265,6 +265,9 @@ module Conchula::Commands::Shell
         terminal_key(msg) || key(msg) || prompt_input(msg) || TUI.batch(@panes.update(msg), fit_prompt)
       when TUI::MouseMsg
         click(msg) || mouse(msg) || TUI.batch(@panes.update(msg), fit_prompt)
+      when TUI::PaneMsg, TUI::DragMsg, TUI::DragGestureMsg, TUI::DropDataMsg, TUI::DragEndMsg
+        # The panes know whom these are for, also while the prompt has the focus.
+        TUI.batch(@panes.update(msg), fit_prompt)
       else
         if @at_prompt && @panes.focused == @panes["output"]
           TUI.batch(@prompt.update(msg), fit_prompt)
@@ -295,6 +298,12 @@ module Conchula::Commands::Shell
       return VTUtil::PointerShape::Pointer if header_at(x, y)
       return VTUtil::PointerShape::Text if prompt_row(x, y)
       @panes.pointer_shape(x, y)
+    end
+
+    def text_cursor : TUI::TextCursor?
+      # The prompt draws its own cursor.
+      return nil if @at_prompt && @panes.focused == @panes["output"]
+      @panes.text_cursor
     end
 
     # Returns the index of the block whose heading is drawn at a cell.
