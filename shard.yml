@@ -36,7 +36,7 @@ dependencies:
     version: ~> 0.1.0
   calamus:
     github: asekii-org/calamus
-    version: ~> 0.3.0
+    version: ~> 0.4.0
   xpty:
     github: shpeckman/xpty
     version: ~> 0.5.0
