@@ -52,13 +52,19 @@ describe Conchula::Markdown do
     end
   end
 
-  it "reports a mistyped theme field with Go's message" do
-    path = File.tempname("theme", ".json")
-    File.write(path, %({"document":{"color":1}}))
-    expect_raises(Conchula::Error, "json: cannot unmarshal number into Go struct field StyleConfig.document.color of type string") do
+  it "names the file, line and field of a mistyped theme value" do
+    path = File.tempname("theme", ".yml")
+    File.write(path, "document:\n  margin: wide\n")
+    expect_raises(Conchula::Error, "unable to render: #{path}:2: document.margin: expected a whole number") do
       Conchula::Markdown.markdown("x", path)
     end
   ensure
     path.try { |p| File.delete?(p) }
+  end
+
+  it "bundles the Charm themes" do
+    %w[charm-panther charm-snow-leopard].each do |theme|
+      Conchula::Markdown.markdown("# x", theme).should contain("\e[")
+    end
   end
 end

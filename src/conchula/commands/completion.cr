@@ -1,7 +1,7 @@
 module Conchula::Commands
   # `conchula completion bash|zsh|fish`: prints a shell completion script for the command tree.
   module Completion
-    BASH_PREAMBLE = {{ read_file("#{__DIR__}/completion/bash_preamble.sh") }}
+    BASH_PREAMBLE = {{ read_file("#{__DIR__}/../../../share/completion/bash_preamble.sh") }}
 
     BASH_POSTSCRIPT = <<-'SH'
     __start_{{NAME}}()
