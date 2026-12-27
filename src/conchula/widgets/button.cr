@@ -79,7 +79,8 @@ module Conchula::Widgets
   class ButtonRow
     getter buttons : Array(Button)
 
-    @clicks = TUI::ClickTracker.new
+    @press = TUI::Press(Int32).new
+    @hover = TUI::Hover(Int32).new
 
     # Focuses the first button that isn't disabled.
     def initialize(@buttons : Array(Button))
@@ -119,10 +120,10 @@ module Conchula::Widgets
     # Buttons light up under the pointer if the program was started with `hover: true`.
     def update(msg : TUI::MouseMsg) : Int32?
       index = button_at(msg.x, msg.y)
-      if msg.motion? && msg.button.none?
+      unless @hover.handle(msg, index).ignored?
         @buttons.each_with_index { |button, i| button.hovered = i == index }
       end
-      return nil unless @clicks.click?(msg, index)
+      return nil unless @press.handle(msg, index).clicked?
       self.focus = index
     end
 

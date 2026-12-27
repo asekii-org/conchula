@@ -14,7 +14,7 @@ module Conchula::Commands::Session
     end
 
     # Runs *program*'s model in a pane of the session until it quits.
-    def run(program : TUI::Program) : Nil
+    def run(program : TUIUtil::Program) : Nil
       raise Aborted.new if @gone
       guest = Guest.new(program.model, @context, @pane, input: program.input?)
       @guest = guest

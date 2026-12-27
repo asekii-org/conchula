@@ -17,22 +17,28 @@ module Conchula::Widgets
 
     # The chosen row, or nil when the user quit without choosing.
     getter selected : Array(String)? = nil
-    getter cursor : Int32 = 0
 
     @start = 0
     @end = 0
     @quitting = false
     @viewport : Viewport
     @help = Help.new
-    @clicks = TUI::ClickTracker.new
+    @press = TUI::Press(Int32).new
+    @selection : TUI::Selection
 
     def initialize(@columns : Array(String), @widths : Array(Int32), @rows : Array(Array(String)), *,
                    @header : Style, @cell : Style, @selected_style : Style,
                    height : Int32? = nil, @show_help : Bool = true, @hide_count : Bool = false,
                    @padding : {Int32, Int32, Int32, Int32} = {0, 0, 0, 0})
+      @selection = TUI::Selection.new(@rows.size)
       @viewport = Viewport.new(20)
       @viewport.height = height - (headers_view.count('\n') + 1) if height
       update_viewport
+    end
+
+    # Returns the index of the row under the cursor, 0 when there are no rows.
+    def cursor : Int32
+      @selection.cursor || 0
     end
 
     def update(msg : TUI::Msg) : TUI::Cmd?
@@ -40,7 +46,7 @@ module Conchula::Widgets
       when TUI::MouseMsg
         return mouse(msg)
       when SELECT
-        @selected = @rows[@cursor]?
+        @selected = @rows[cursor]?
         @quitting = true
         return TUI::QUIT
       when QUIT
@@ -55,7 +61,7 @@ module Conchula::Widgets
       when PAGE_DOWN      then move_down(@viewport.height)
       when HALF_PAGE_UP   then move_up(@viewport.height // 2)
       when HALF_PAGE_DOWN then move_down(@viewport.height // 2)
-      when GOTO_TOP       then move_up(@cursor)
+      when GOTO_TOP       then move_up(cursor)
       when GOTO_BOTTOM    then move_down(@rows.size)
       end
       nil
@@ -76,13 +82,13 @@ module Conchula::Widgets
 
     private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
       row = row_at(msg.y)
-      clicked = @clicks.click?(msg, row)
+      clicked = @press.handle(msg, row).clicked?
       case msg.button
-      when .wheel_up?   then move_up(1) if @cursor > 0
-      when .wheel_down? then move_down(1) if @cursor < @rows.size - 1
+      when .wheel_up?   then move_up(1) if cursor > 0
+      when .wheel_down? then move_down(1) if cursor < @rows.size - 1
       end
       return nil unless clicked && row
-      @cursor = row
+      @selection.move_to(row)
       @selected = @rows[row]
       @quitting = true
       TUI::QUIT
@@ -103,7 +109,7 @@ module Conchula::Widgets
     private def count_view : String
       return "" if @hide_count
       digits = Math.max(1, @rows.size.to_s.size)
-      Help::DESC.render("#{(@cursor + 1).to_s.rjust(digits)}/#{@rows.size}#{Help::SHORT_SEPARATOR}")
+      Help::DESC.render("#{(cursor + 1).to_s.rjust(digits)}/#{@rows.size}#{Help::SHORT_SEPARATOR}")
     end
 
     private def headers_view : String
@@ -122,7 +128,7 @@ module Conchula::Widgets
         @cell.render(fit(value, w))
       end.to_a
       row = Conchula.join_horizontal(Pos::TOP, cells)
-      r == @cursor ? @selected_style.render(row) : row
+      r == cursor ? @selected_style.render(row) : row
     end
 
     private def fit(text : String, width : Int32) : String
@@ -131,19 +137,19 @@ module Conchula::Widgets
 
     private def update_viewport : Nil
       h = @viewport.height
-      @start = @cursor >= 0 ? (@cursor - h).clamp(0, @cursor) : 0
-      @end = clamp(@cursor + h, @cursor, @rows.size)
+      @start = (cursor - h).clamp(0, cursor)
+      @end = clamp(cursor + h, cursor, @rows.size)
       @viewport.content = (@start...@end).join('\n') { |i| render_row(i) }
     end
 
     private def move_up(n : Int32) : Nil
       h = @viewport.height
-      @cursor = clamp(@cursor - n, 0, @rows.size - 1)
+      @selection.move(-n)
       offset = @viewport.y_offset
       if @start == 0
-        offset = clamp(offset, 0, @cursor)
+        offset = clamp(offset, 0, cursor)
       elsif @start < h
-        offset = clamp(clamp(offset + n, 0, @cursor), 0, h)
+        offset = clamp(clamp(offset + n, 0, cursor), 0, h)
       elsif offset >= 1
         offset = clamp(offset + n, 1, h)
       end
@@ -153,15 +159,15 @@ module Conchula::Widgets
 
     private def move_down(n : Int32) : Nil
       h = @viewport.height
-      @cursor = clamp(@cursor + n, 0, @rows.size - 1)
+      @selection.move(n)
       update_viewport
       offset = @viewport.y_offset
       if @end == @rows.size && offset > 0
         offset = clamp(offset - n, 1, h)
-      elsif @cursor > (@end - @start) // 2 && offset > 0
-        offset = clamp(offset - n, 1, @cursor)
+      elsif cursor > (@end - @start) // 2 && offset > 0
+        offset = clamp(offset - n, 1, cursor)
       elsif offset > 1
-      elsif @cursor > offset + h - 1
+      elsif cursor > offset + h - 1
         offset = clamp(offset + 1, 0, 1)
       end
       @viewport.y_offset = offset
