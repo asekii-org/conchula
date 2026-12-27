@@ -1,93 +1,4 @@
 module Conchula::TUI
-  # A rectangle of cells counted from the top left corner, which is 0, 0.
-  record Rect, x : Int32, y : Int32, width : Int32, height : Int32 do
-    def right : Int32
-      x + width
-    end
-
-    def bottom : Int32
-      y + height
-    end
-
-    def empty? : Bool
-      width <= 0 || height <= 0
-    end
-
-    def contains?(px : Int32, py : Int32) : Bool
-      px >= x && py >= y && px < right && py < bottom
-    end
-
-    # :nodoc:
-    def center_x : Int32
-      x + width // 2
-    end
-
-    # :nodoc:
-    def center_y : Int32
-      y + height // 2
-    end
-
-    # :nodoc:
-    def inset(top : Int32, right : Int32, bottom : Int32, left : Int32) : Rect
-      Rect.new(x + left, y + top, Math.max(0, width - left - right), Math.max(0, height - top - bottom))
-    end
-  end
-
-  # The share of a `Split` a node takes: a number of cells, a ratio of the room, or a weighted part of what is left.
-  #
-  # Each kind takes a *min* and *max* number of cells; the larger *min* wins when they conflict.
-  struct Size
-    enum Kind
-      Cells
-      Ratio
-      Fill
-    end
-
-    getter kind : Kind
-    getter value : Float64
-    getter min : Int32
-    getter max : Int32?
-
-    def initialize(@kind : Kind, @value : Float64, *, @min : Int32 = 0, @max : Int32? = nil)
-    end
-
-    # Returns a size of *n* cells.
-    def self.cells(n : Int32, *, min : Int32 = 0, max : Int32? = nil) : Size
-      new(Kind::Cells, n.to_f, min: min, max: max)
-    end
-
-    # Returns a size of *share* (0 to 1) of the room.
-    def self.ratio(share : Float64, *, min : Int32 = 0, max : Int32? = nil) : Size
-      new(Kind::Ratio, share, min: min, max: max)
-    end
-
-    # Returns a size taking *weight* parts of the room the other sizes leave.
-    def self.fill(weight : Float64 = 1.0, *, min : Int32 = 0, max : Int32? = nil) : Size
-      new(Kind::Fill, weight, min: min, max: max)
-    end
-
-    # :nodoc:
-    def with(value : Float64) : Size
-      Size.new(@kind, value, min: @min, max: @max)
-    end
-
-    # :nodoc:
-    def limit(length : Int32) : Int32
-      if m = @max
-        length = Math.min(length, m)
-      end
-      Math.max(length, @min)
-    end
-  end
-
-  # The direction a `Split` lays out its children in.
-  enum Axis
-    # Side by side.
-    Row
-    # One above the other.
-    Column
-  end
-
   # A node of a `Panes` layout.
   abstract class Node
     property size : Size
@@ -366,9 +277,6 @@ module Conchula::TUI
     private COLUMN_STEP = 4
     private ROW_STEP    = 2
 
-    # A divider held by the pointer, *offset* cells past the length of *before*.
-    private record Drag, split : Split, before : Node, after : Node, offset : Int32
-
     enum Command
       Left
       Down
@@ -419,7 +327,7 @@ module Conchula::TUI
     @visible = [] of Leaf
     @sizes = {} of Int32 => {Int32, Int32}
     @capture : Leaf? = nil
-    @drag : Drag? = nil
+    @divider = TUIUtil::Divider(Tuple(Split, Node, Node)).new
     @on_quit : Proc(Leaf, Bool, Cmd?)? = nil
     @next_id = 0
 
@@ -702,8 +610,8 @@ module Conchula::TUI
     end
 
     def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
-      if drag = @drag
-        return resize_shape(drag.split)
+      if @divider.dragging? && (held = @divider.target)
+        return resize_shape(held[0])
       end
       root = @root
       if root && !@zoomed && !@capture && (divider = divider_at(root, x, y))
@@ -846,8 +754,8 @@ module Conchula::TUI
         @capture = nil if msg.release?
         return deliver(leaf, local(msg, leaf))
       end
-      if drag = @drag
-        return drag(drag, msg)
+      if @divider.dragging? && (held = @divider.target)
+        return drag(held, msg)
       end
       return nil if msg.press? && msg.button.left? && grab(msg)
       leaf = @visible.find(&.rect.contains?(msg.x, msg.y))
@@ -910,66 +818,35 @@ module Conchula::TUI
     # Gives *before* the length *length* and its neighbour *after* the rest of
     # what the two have, within their limits. Every size keeps its kind.
     private def slide(split : Split, before : Node, after : Node, length : Int32) : Cmd?
-      both = span(split, before) + span(split, after)
-      low = Math.max(Math.max(before.size.min, 1), both - (after.size.max || both))
-      high = Math.min(both - Math.max(after.size.min, 1), before.size.max || both)
-      return nil if low > high
-      length = length.clamp(low, high)
-      return nil if length == span(split, before)
+      children = split.children
+      content = split.content
+      room = (split.axis.row? ? content.width : content.height) - split.separator * (children.size - 1)
+      sizes = TUIUtil::Layout.resize(
+        children.map(&.size), children.map { |node| span(split, node) },
+        children.index!(before), children.index!(after), length, room, children.map(&.folded?))
+      return nil unless sizes
 
-      weigh(split, before, after) if before.size.kind.fill? || after.size.kind.fill?
-      resize_child(split, before, length)
-      resize_child(split, after, both - length)
+      children.each_with_index { |node, i| node.size = sizes[i] }
       relayout
-    end
-
-    # Makes the lengths of the open fills of *split* their weights, and scales
-    # the folded ones along, so that they unfold to their share.
-    private def weigh(split : Split, before : Node, after : Node) : Nil
-      fills = split.children.select(&.size.kind.fill?)
-      open = fills.reject(&.folded?)
-      weights = open.sum(&.size.value)
-      return unless weights > 0
-      scale = open.sum { |node| span(split, node) } / weights
-      fills.each do |node|
-        node.size = node.size.with(node.folded? ? node.size.value * scale : span(split, node).to_f)
-      end
-    end
-
-    private def resize_child(split : Split, node : Node, length : Int32) : Nil
-      if node.size.kind.ratio?
-        content = split.content
-        room = (split.axis.row? ? content.width : content.height) - split.separator * (split.children.size - 1)
-        share = length / room
-        # The layout rounds down.
-        while (room * share).floor < length
-          share = share.next_float
-        end
-        node.size = node.size.with(share)
-      else
-        node.size = node.size.with(length.to_f)
-      end
     end
 
     # Holds the divider under the pointer. Returns whether there is one.
     private def grab(msg : MouseMsg) : Bool
       return false if @zoomed
       return false unless (root = @root) && (found = divider_at(root, msg.x, msg.y))
-      split, before, after = found
-      @drag = Drag.new(split, before, after, along(split, msg) - span(split, before))
-      true
+      split, before, _ = found
+      @divider.handle(msg, found, split.axis, span(split, before)).grabbed?
     end
 
-    private def drag(drag : Drag, msg : MouseMsg) : Cmd?
-      split = drag.split
-      held = !@zoomed && {drag.before, drag.after}.all? { |node| !node.folded? && split.children.includes?(node) }
-      @drag = nil if msg.release? || !held
-      return nil if !held || msg.wheel?
-      slide(split, drag.before, drag.after, along(split, msg) - drag.offset)
-    end
-
-    private def along(split : Split, msg : MouseMsg) : Int32
-      split.axis.row? ? msg.x : msg.y
+    private def drag(held : {Split, Node, Node}, msg : MouseMsg) : Cmd?
+      split, before, after = held
+      unless !@zoomed && {before, after}.all? { |node| !node.folded? && split.children.includes?(node) }
+        @divider.cancel
+        return nil
+      end
+      return nil if msg.wheel?
+      @divider.handle(msg, nil)
+      slide(split, before, after, @divider.length)
     end
 
     # Returns the split whose divider is at *x*, *y*, and the open children on
@@ -1062,6 +939,12 @@ module Conchula::TUI
       when ExecMsg
         callback = msg.callback
         ExecMsg.new(msg.argv) { |ok| address(id, callback.call(ok)) }
+      when AskClipboardMsg, SuspendMsg
+        # For the program itself; the clipboard's text comes back to the focused pane.
+        msg
+      when PrintMsg, ScreenMsg
+        # A pane has no screen of its own to change or print above.
+        nil
       else
         PaneMsg.new(id, msg)
       end
@@ -1166,58 +1049,7 @@ module Conchula::TUI
     #
     # When the minimums don't fit, the earlier sizes get theirs first.
     def self.lengths(sizes : Array(Size), total : Int32, gap : Int32 = 1) : Array(Int32)
-      return [] of Int32 if sizes.empty?
-      room = Math.max(0, total - gap * (sizes.size - 1))
-      rest = room
-      lengths = sizes.map do |s|
-        len = s.min.clamp(0, rest)
-        rest -= len
-        len
-      end
-      sizes.each_with_index do |s, i|
-        next if s.kind.fill?
-        want = s.limit(s.kind.cells? ? s.value.to_i : (room * s.value).floor.to_i)
-        grow = (want - lengths[i]).clamp(0, rest)
-        lengths[i] += grow
-        rest -= grow
-      end
-      rest = share(sizes, lengths, rest)
-      (sizes.size - 1).downto(0) do |i|
-        break if rest == 0
-        max = sizes[i].max
-        grow = max ? (Math.max(max, sizes[i].min) - lengths[i]).clamp(0, rest) : rest
-        lengths[i] += grow
-        rest -= grow
-      end
-      lengths
-    end
-
-    # Shares *rest* cells among the fills of *sizes* by weight, on top of the minimums already in *lengths*, and
-    # returns the cells their maximums leave over. Each pass settles the fills a limit binds and shares again among
-    # the others; settling only the side that is further off keeps the outcome independent of the order.
-    private def self.share(sizes : Array(Size), lengths : Array(Int32), rest : Int32) : Int32
-      open = sizes.each_index.select { |i| sizes[i].kind.fill? }.to_a
-      pool = rest + open.sum { |i| lengths[i] }
-      until open.empty?
-        weight = open.sum { |i| sizes[i].value }
-        left = pool
-        off = 0
-        shares = open.map_with_index do |i, n|
-          len = n == open.size - 1 ? left : (weight > 0 ? (pool * sizes[i].value / weight).floor.to_i : 0)
-          left -= len
-          # The granted minimum, which is less than the wanted one when there is too little room.
-          bound = Math.max(lengths[i], Math.min(len, sizes[i].max || len))
-          off += bound - len
-          {i, len, bound}
-        end
-        settled = shares.select { |(_, len, bound)| off == 0 || (off > 0 ? bound > len : bound < len) }
-        settled.each do |(i, _, bound)|
-          lengths[i] = bound
-          pool -= bound
-          open.delete(i)
-        end
-      end
-      pool
+      TUIUtil::Layout.lengths(sizes, total, gap)
     end
 
     private def draw(node : Node) : Array(String)
@@ -1382,17 +1214,7 @@ module Conchula::TUI
 
     # Returns *view* as *height* lines of *width* cells, cut or padded, each ending its styles.
     def self.fit(view : String, width : Int32, height : Int32) : Array(String)
-      lines = view.split('\n')
-      Array.new(Math.max(0, height)) do |i|
-        line = lines[i]? || ""
-        w = Ansi.width(line)
-        if w > width
-          line = Ansi.truncate(line, width)
-          w = Ansi.width(line)
-        end
-        pad = " " * Math.max(0, width - w)
-        line.includes?('\e') ? "#{line}\e[0m#{pad}" : line + pad
-      end
+      TUIUtil::Layout.fit(view, width, height)
     end
   end
 end

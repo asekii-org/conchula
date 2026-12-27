@@ -213,10 +213,7 @@ module Conchula::Widgets
     private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
       index = @min_idx + msg.y if 0 <= msg.y < Math.min(@height, @files.size - @min_idx)
       clicked = @clicks.click?(msg, index)
-      case msg.button
-      when .wheel_up?   then select_entry(@selected - 1)
-      when .wheel_down? then select_entry(@selected + 1)
-      end
+      select_entry(@selected + msg.wheel_lines) if msg.wheel?
       return nil unless clicked && index
       select_entry(index)
       open(true)

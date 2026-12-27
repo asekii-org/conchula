@@ -133,8 +133,8 @@ module Conchula::Widgets
     @x_offset = 0
     # The end of the selection the cursor moved away from, as a line and a character; the cursor is the other.
     @anchor : {Int32, Int32}? = nil
-    @dragging = false
-    @presses = TUI::ClickCounter.new
+    @selecting = TUI::TextSelection({Int32, Int32}).new
+    @edge = TUI::EdgeScroll.new
 
     # Lines are shared with the states in `@history`: an edit puts a new line in place, never writes into one.
     @value : Array(Array(Char)) = [[] of Char]
@@ -214,6 +214,8 @@ module Conchula::Widgets
 
     def blur : Nil
       @focused = false
+      @selecting.clear
+      @edge.stop
       @cursor.blur
     end
 
@@ -353,6 +355,8 @@ module Conchula::Widgets
         end
       when TUI::MouseMsg
         cmd = mouse(msg)
+      when TUI::EdgeScroll::TickMsg
+        cmd = @edge.update(msg) { |rows| drag_past_edge(rows) }
       end
 
       set_content(render_content)
@@ -515,47 +519,69 @@ module Conchula::Widgets
     # A press places the cursor and starts a selection, a second selects the word there and a third the line; a
     # drag moves the cursor end, and letting go copies what is selected.
     private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
-      if msg.release?
-        return nil unless @dragging
-        @dragging = false
-        return copy
-      end
-      case msg.button
-      when .wheel_up?   then scroll(-WHEEL_ROWS)
-      when .wheel_down? then scroll(WHEEL_ROWS)
-      end
-      return nil if msg.wheel?
-      if msg.motion?
-        return nil unless @dragging
-        row, col = position_at(msg.x, msg.y)
-        @row = row
-        self.cursor_column = col
+      if msg.wheel?
+        lines = msg.wheel_lines
+        scroll(lines * WHEEL_ROWS) unless lines == 0
         return nil
       end
-      return nil unless msg.button.left?
-      row, col = position_at(msg.x, msg.y)
-      clicks = @presses.press(col, row)
-      @dragging = true
-      @row = row
-      self.cursor_column = col
-      case clicks
-      when 2
-        line = @value[row]
-        from = col
+
+      y = msg.y - @styles.base.frame_top
+      if msg.press?
+        @selecting.place(@anchor || {@row, @col}) if msg.shift?
+        # A drag that starts in the first row must not scroll at once.
+        @edge.margin = y <= 0 ? 0 : 1
+      end
+      result = @selecting.handle(msg, position_in_view(msg.x, y)) { |position, unit| unit_around(position, unit) }
+      case result
+      in .ignored? then nil
+      in .started?
+        show_selection
+        nil
+      in .extended?
+        show_selection
+        @edge.drag(msg.at(msg.x, y), @height + @edge.margin) if msg.motion?
+      in .finished?, .clicked?
+        @edge.stop
+        copy
+      end
+    end
+
+    # Scrolls by *rows* and extends the selection to the row now under the pointer.
+    private def drag_past_edge(rows : Int32) : Nil
+      scroll(rows)
+      @selecting.drag_to(position_in_view(@edge.x, @edge.y)) { |position, unit| unit_around(position, unit) }
+      show_selection
+    end
+
+    private def show_selection : Nil
+      anchor = @selecting.anchor
+      head = @selecting.head
+      select_range(anchor[0], anchor[1], head[0], head[1]) if anchor && head
+    end
+
+    # Returns the start and end of the *unit* around *position*. A word is a run without whitespace.
+    private def unit_around(position : {Int32, Int32}, unit : TUI::TextSelection::Unit) : { {Int32, Int32}, {Int32, Int32} }
+      row, col = position
+      line = @value[row]
+      case unit
+      in .char? then {position, position}
+      in .line? then { {row, 0}, {row, line.size} }
+      in .word?
+        from = to = col
         while from > 0 && !line[from - 1].whitespace?
           from -= 1
         end
-        to = col
         while to < line.size && !line[to].whitespace?
           to += 1
         end
-        select_range(row, from, row, to)
-      when 3
-        select_range(row, 0, row, @value[row].size)
-      else
-        @anchor = {row, col}
+        { {row, from}, {row, to} }
       end
-      nil
+    end
+
+    # Returns the position under column *x* of the view and row *y* of the text shown, the nearest row
+    # when *y* is outside.
+    private def position_in_view(x : Int32, y : Int32) : {Int32, Int32}
+      position_at(x, y.clamp(0, Math.max(1, @height) - 1) + @styles.base.frame_top)
     end
 
     # The view always follows the cursor, so the cursor moves along when it would leave the view.
@@ -565,7 +591,7 @@ module Conchula::Widgets
       row = cursor_line_number
       kept = row.clamp(@y_offset, @y_offset + Math.max(1, @height) - 1)
       return if kept == row
-      @anchor = nil unless @dragging
+      @anchor = nil unless @selecting.dragging?
       cursor_line_relative(kept - row)
     end
 
