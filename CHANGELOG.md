@@ -2,6 +2,17 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.32.0] - 2026-12-27
+
+### Added
+
+- tui: forward text cursors and desktop drags through panes
+
+### Fixed
+
+- deps: raise tuiutil to 0.3 and calamus to 0.4.2
+- deps: raise calamus to 0.5
+
 ## [0.31.0] - 2026-12-27
 
 ### Added
