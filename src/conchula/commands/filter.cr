@@ -541,7 +541,7 @@ module Conchula::Commands
       # Returns the cell columns of the byte offsets *start* and *stop* of *str*.
       def self.visible_range(str : String, start : Int32, stop : Int32) : {Int32, Int32}
         clusters = [] of {Int32, Int32}
-        UnicodeWidth.each_cluster(str) { |_, size, width| clusters << {size, Math.max(1, width)} }
+        UnicodeUtil::Cells.each_cluster(str) { |_, size, width| clusters << {size, Math.max(1, width)} }
         byte_pos = pos = k = 0
         while start > byte_pos && k < clusters.size
           byte_pos += clusters[k][0]

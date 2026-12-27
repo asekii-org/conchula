@@ -204,7 +204,7 @@ module Conchula::Widgets
 
     # Returns the number of cells the text takes, newlines counting one each.
     def length : Int32
-      @value.sum { |r| UnicodeWidth.of(r.join) } + @value.size - 1
+      @value.sum { |r| UnicodeUtil::Cells.of(r.join) } + @value.size - 1
     end
 
     def focus : TUI::Cmd?
@@ -233,7 +233,7 @@ module Conchula::Widgets
 
     # Sets the total width: the prompt, line numbers and frame of `Styles#base` take their share first.
     def width=(w : Int32) : Nil
-      prompt_width = UnicodeWidth.of(@prompt)
+      prompt_width = UnicodeUtil::Cells.of(@prompt)
       outer = @styles.base.horizontal_frame_size
       inner = prompt_width
       inner += digits(@max_height) + 2 if @show_line_numbers
@@ -572,7 +572,7 @@ module Conchula::Widgets
     # Returns the line and character under cell *x*, *y* of the view, the nearest one off the text.
     private def position_at(x : Int32, y : Int32) : {Int32, Int32}
       base = @styles.base
-      x -= base.frame_left + UnicodeWidth.of(@prompt)
+      x -= base.frame_left + UnicodeUtil::Cells.of(@prompt)
       x -= digits(@max_height) + 2 if @show_line_numbers
       y -= base.frame_top
       target = Math.max(x, 0) + @x_offset
@@ -585,7 +585,7 @@ module Conchula::Widgets
             last = i == segments.size - 1 ? line.size : start + segment.size - 1
             cells = 0
             segment.each_with_index do |c, j|
-              w = UnicodeWidth.of(c.to_s)
+              w = UnicodeUtil::Cells.of(c.to_s)
               return {r, Math.min(start + j, last)} if target < cells + w
               cells += w
             end
@@ -742,12 +742,12 @@ module Conchula::Widgets
       grid.each_with_index do |line, i|
         if counter + line.size == @col && i + 1 < grid.size
           return LineInfo.new(height: grid.size, row_offset: i + 1, start_column: @col,
-            width: grid[i + 1].size, char_width: UnicodeWidth.of(line.join))
+            width: grid[i + 1].size, char_width: UnicodeUtil::Cells.of(line.join))
         end
         if counter + line.size >= @col
-          return LineInfo.new(char_offset: UnicodeWidth.of(line[0, Math.max(0, @col - counter)].join),
+          return LineInfo.new(char_offset: UnicodeUtil::Cells.of(line[0, Math.max(0, @col - counter)].join),
             column_offset: @col - counter, height: grid.size, row_offset: i, start_column: counter,
-            width: line.size, char_width: UnicodeWidth.of(line.join))
+            width: line.size, char_width: UnicodeUtil::Cells.of(line.join))
         end
         counter += line.size
       end
@@ -789,7 +789,7 @@ module Conchula::Widgets
       offset = 0
       while offset < char_offset
         break if @row >= @value.size || @col >= @value[@row].size || offset >= nli.char_width - 1
-        offset += UnicodeWidth.of(@value[@row][@col].to_s)
+        offset += UnicodeUtil::Cells.of(@value[@row][@col].to_s)
         @col += 1
       end
       reposition_view
@@ -826,7 +826,7 @@ module Conchula::Widgets
         @x_offset = 0
         return
       end
-      at = UnicodeWidth.of(@value[@row][0, @col].join)
+      at = UnicodeUtil::Cells.of(@value[@row][0, @col].join)
       @x_offset = at if at < @x_offset
       @x_offset = at - @width + 1 if at >= @x_offset + @width
     end
@@ -861,7 +861,7 @@ module Conchula::Widgets
 
     # The prompt's place on a row past the end of the text.
     private def past_end_view : String
-      @prompt_past_end ? prompt_view : " " * UnicodeWidth.of(@prompt)
+      @prompt_past_end ? prompt_view : " " * UnicodeUtil::Cells.of(@prompt)
     end
 
     private def line_number_view(n : Int32, cursor_line : Bool) : String
@@ -884,7 +884,7 @@ module Conchula::Widgets
             s << style.render(prompt_view)
             s << line_number_view(wl == 0 ? l + 1 : -1, @row == l) if @show_line_numbers
             text = wrapped_line.join
-            str_width = UnicodeWidth.of(text)
+            str_width = UnicodeUtil::Cells.of(text)
             padding = @width - str_width
             if str_width > @width && @soft_wrap
               text = text.rchop(' ')
@@ -912,7 +912,7 @@ module Conchula::Widgets
         @height.times do
           s << past_end_view
           gutter = @end_of_buffer_character.to_s
-          s << @styles.computed_end_of_buffer.render(gutter + " " * Math.max(0, @width - UnicodeWidth.of(gutter)))
+          s << @styles.computed_end_of_buffer.render(gutter + " " * Math.max(0, @width - UnicodeUtil::Cells.of(gutter)))
           s << '\n'
         end
       end
@@ -959,7 +959,7 @@ module Conchula::Widgets
             @cursor.text_style = @styles.computed_placeholder
             first = plines[0]
             ch = ""
-            UnicodeWidth.each_cluster(first) do |offset, size, _|
+            UnicodeUtil::Cells.each_cluster(first) do |offset, size, _|
               ch = first.byte_slice(offset, size)
               break
             end
@@ -968,7 +968,7 @@ module Conchula::Widgets
             s << line_style.render(@styles.computed_placeholder.render(first.byte_slice(ch.bytesize)))
             s << line_style.render(" " * Math.max(0, @width - Ansi.width(first)))
           elsif has_line
-            s << line_style.render(plines[i] + " " * Math.max(0, @width - UnicodeWidth.of(plines[i])))
+            s << line_style.render(plines[i] + " " * Math.max(0, @width - UnicodeUtil::Cells.of(plines[i])))
           else
             s << @styles.computed_end_of_buffer.render(@end_of_buffer_character.to_s)
           end
@@ -1011,7 +1011,7 @@ module Conchula::Widgets
           end
           spaces = 0
           word = [] of Char
-        elsif cells(word) + UnicodeWidth.of(word.last.to_s) > width
+        elsif cells(word) + UnicodeUtil::Cells.of(word.last.to_s) > width
           lines << [] of Char unless lines.last.empty?
           lines.last.concat(word)
           word = [] of Char
@@ -1026,7 +1026,7 @@ module Conchula::Widgets
     end
 
     private def self.cells(chars : Array(Char)) : Int32
-      UnicodeWidth.of(chars.join)
+      UnicodeUtil::Cells.of(chars.join)
     end
   end
 end

@@ -7,7 +7,7 @@ module Conchula::Widgets
     def self.before(line : Array(Char), col : Int32) : Int32
       return 0 if col <= 0
       start = 0
-      UnicodeWidth.each_cluster(line[0, Math.min(col, line.size)]) do |index, _, _|
+      UnicodeUtil::Cells.each_cluster(line[0, Math.min(col, line.size)]) do |index, _, _|
         start = index
       end
       start
@@ -17,7 +17,7 @@ module Conchula::Widgets
     def self.after(line : Array(Char), col : Int32) : Int32
       return line.size if col >= line.size
       stop = col + 1
-      UnicodeWidth.each_cluster(line[col..]) do |index, size, _|
+      UnicodeUtil::Cells.each_cluster(line[col..]) do |index, size, _|
         stop = col + index + size
         break
       end
