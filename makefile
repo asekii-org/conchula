@@ -15,7 +15,7 @@ build: service client alias
 
 service: bin/$(SERVICE)
 
-bin/$(SERVICE): shard.yml shard.lock $(shell find src -name '*.cr')
+bin/$(SERVICE): shard.yml shard.lock $(shell find src -name '*.cr') $(shell find share -type f)
 	shards build --release --no-debug $(SERVICE)
 
 client: bin/$(NAME)

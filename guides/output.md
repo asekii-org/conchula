@@ -31,7 +31,10 @@ conchula format --type template "{--bold done} in $(printf %.1fs 1.25), {--foreg
 
 The default type renders Markdown, and also reStructuredText, man pages and AsciiDoc. A template styles each `{…}`
 segment with the `style` flags in it and keeps the rest as text; write `\{` for a literal brace.
-`CONCHULA_FORMAT_THEME` sets the theme.
+`CONCHULA_FORMAT_THEME` sets the theme: `ascii`, `charm-panther`, `charm-snow-leopard`, `dark`, `dracula`, `light`,
+`notty`, `pink` (the default), `tokyo-night`, or the path of your own YAML or JSON theme file. Quote hex colors in YAML
+(`color: "#ff60ff"`), since a bare `#` starts a comment. The
+[bundled themes](https://github.com/asekii-org/calamus/tree/main/share/styles) are good starting points.
 
 ## table --print
 

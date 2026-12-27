@@ -42,7 +42,7 @@ module Conchula
           argv
         end
 
-        POSIX = new(Grammar::POSIX, {{ read_file("#{__DIR__}/dialects/sh.sh") }})
+        POSIX = new(Grammar::POSIX, {{ read_file("#{__DIR__}/../../../../share/dialects/sh.sh") }})
         OTHER = new(Grammar::POSIX)
         TABLE = {
           "sh"   => POSIX,
@@ -50,9 +50,9 @@ module Conchula
           "ash"  => POSIX,
           "ksh"  => POSIX,
           "mksh" => POSIX,
-          "bash" => new(Grammar::POSIX, {{ read_file("#{__DIR__}/dialects/bash.bash") }}, snapshot: true),
-          "zsh"  => new(Grammar::POSIX, {{ read_file("#{__DIR__}/dialects/zsh.zsh") }}, ["-f"], snapshot: true),
-          "fish" => new(Grammar::FISH, {{ read_file("#{__DIR__}/dialects/fish.fish") }}, ["--no-config"], named: false, snapshot: true),
+          "bash" => new(Grammar::POSIX, {{ read_file("#{__DIR__}/../../../../share/dialects/bash.bash") }}, snapshot: true),
+          "zsh"  => new(Grammar::POSIX, {{ read_file("#{__DIR__}/../../../../share/dialects/zsh.zsh") }}, ["-f"], snapshot: true),
+          "fish" => new(Grammar::FISH, {{ read_file("#{__DIR__}/../../../../share/dialects/fish.fish") }}, ["--no-config"], named: false, snapshot: true),
         }
       end
     end
