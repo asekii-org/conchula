@@ -277,7 +277,6 @@ module Conchula::TUI
     private COLUMN_STEP = 4
     private ROW_STEP    = 2
 
-
     enum Command
       Left
       Down
