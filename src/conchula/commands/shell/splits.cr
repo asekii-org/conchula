@@ -82,6 +82,10 @@ module Conchula::Commands::Shell
       @panes.pointer_shape(x, y)
     end
 
+    def text_cursor : TUI::TextCursor?
+      @panes.text_cursor
+    end
+
     private def pane(msg : TUI::PaneMsg) : TUI::Cmd?
       request = msg.msg
       return @panes.update(msg) unless request.is_a?(SplitMsg)

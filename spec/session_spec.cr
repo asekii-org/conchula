@@ -60,6 +60,25 @@ private class Done < Conchula::TUI::Msg
   end
 end
 
+# A model that accepts drags and has a text cursor.
+private class DropZone < Conchula::TUI::Model
+  getter drags = [] of {Int32, Int32}
+
+  def update(msg : Conchula::TUI::Msg) : Conchula::TUI::Cmd?
+    return nil unless msg.is_a?(Conchula::TUI::DragMsg)
+    @drags << {msg.x, msg.y}
+    Conchula::TUI::DragDrop.accept_cmd(["text/plain"])
+  end
+
+  def view : String
+    "ZONE"
+  end
+
+  def text_cursor : Conchula::TUI::TextCursor?
+    Conchula::TUI::TextCursor.new(2, 1)
+  end
+end
+
 private def guest(pane : String?, model = Fake.new, input = true) : Session::Guest
   Session::Guest.new(model, Conchula::Context.new(STDIN, STDOUT, STDERR), pane, input: input)
 end
@@ -241,6 +260,29 @@ describe Session do
   it "reads the border flags from the environment" do
     values = Conchula.app.parse(["session", "run", "true"], {"CONCHULA_SESSION_BORDER_FOREGROUND" => "99"})
     values.as(Conchula::CLI::Values).string("border.foreground").should eq "99"
+  end
+end
+
+describe Session::Slot do
+  it "sends drags to its guest and passes the answers on to the program" do
+    slot = Session::Slot.new("menu")
+    base, zone = DropZone.new, DropZone.new
+    slot.base = base
+    slot.guest = guest("menu", zone)
+    cmd = slot.update(Conchula::TUI::DragMsg.new(:moved, 3, 1, ["text/plain"]))
+    answer = cmd.should_not(be_nil).call.should_not(be_nil)
+    zone.drags.should eq([{3, 1}])
+    base.drags.should be_empty
+    slot.update(answer).should_not(be_nil).call.should be_a(Conchula::TUI::DragDrop::Request)
+  end
+
+  it "shows the text cursor of its guest, else of its base" do
+    slot = Session::Slot.new("menu")
+    slot.text_cursor.should be_nil
+    slot.base = DropZone.new
+    slot.text_cursor.try { |c| {c.x, c.y} }.should eq({2, 1})
+    slot.guest = guest("menu", Fake.new)
+    slot.text_cursor.should be_nil
   end
 end
 

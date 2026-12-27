@@ -150,6 +150,20 @@ describe "Conchula::Commands::Shell.duration" do
 end
 
 describe Shell::Model do
+  it "answers desktop drags while the prompt has the focus" do
+    model = shell_model
+    model.at_prompt?.should be_true
+    channel = Channel(Conchula::TUI::Msg).new(8)
+    # A drop outside every pane still has to be finished.
+    launch(channel, model.update(Conchula::TUI::DragMsg.new(:dropped, 200, 200, ["text/plain"])))
+    select
+    when msg = channel.receive
+      msg.should be_a(Conchula::TUI::DragDrop::Request)
+    when timeout(2.seconds)
+      fail "the drop was not answered"
+    end
+  end
+
   it "exports and unsets variables for its commands, each in a block" do
     model = shell_model(Shell::FoldPolicy::None)
     run_line(model, "export CONCHULA_SHELL_SPEC=yes")

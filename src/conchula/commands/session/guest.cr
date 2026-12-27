@@ -69,6 +69,13 @@ module Conchula::Commands::Session
       VTUtil::PointerShape::Default
     end
 
+    def text_cursor : TUI::TextCursor?
+      Conchula.with_context(@context) { @model.text_cursor }
+    rescue ex
+      crash(ex)
+      nil
+    end
+
     def focused=(value : Bool) : Nil
       @model.focused = value
     end
