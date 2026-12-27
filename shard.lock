@@ -10,7 +10,7 @@ shards:
 
   treesitter:
     git: https://github.com/asekii-org/treesitter.git
-    version: 0.14.1
+    version: 0.14.3
 
   tuiutil:
     git: https://github.com/asekii-org/tuiutil.git
