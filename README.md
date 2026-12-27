@@ -20,7 +20,7 @@ make install        # bin/conchula and bin/conchula-service into ~/.local/bin, w
 the docs under `share/doc/conchula`. `./conchula-VERSION.run --prefix ~/.local` installs it; `--verify` and `--list` check it
 first. `conchula-service` links `libcrypto`, `libgc`, `libpcre2-8` and `libz` dynamically, so the target needs those.
 
-Needs Crystal 1.23 or later. `format` parses Markdown with the `docutil` shard and highlights code with tree-sitter grammars through the `treesitter` shard; `edit`, `pager` and `shell` move through text with the `calamus` shard.
+Needs Crystal 1.23 or later. `format`, `edit` and `pager` are built on the [calamus](https://github.com/asekii-org/calamus) editor and pager, which parses documents with the `docutil` shard, edits text with `texteditutil` and highlights code with tree-sitter grammars through `treesitter`.
 
 ## Commands
 
