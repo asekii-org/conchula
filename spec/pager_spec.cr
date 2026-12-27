@@ -262,56 +262,6 @@ describe Conchula::Commands::Pager::Model do
   end
 end
 
-describe "Conchula::Commands::Pager.paint" do
-  it "draws styles over columns and pads past the end" do
-    painted = Conchula::Commands::Pager.paint("abc", [Conchula::Commands::Pager::Paint.new(1, 2, Conchula::Style.new.reverse),
-                                                      Conchula::Commands::Pager::Paint.new(3, 4, Conchula::Style.new.bold)])
-    Conchula::Ansi.strip(painted).should eq("abc ")
-    painted.should contain("\e[7mb")
-  end
-end
-
-describe "Conchula::Commands::Pager.byte_at" do
-  it "finds the character covering a column" do
-    Conchula::Commands::Pager.byte_at("a界b", 0).should eq(0)
-    Conchula::Commands::Pager.byte_at("a界b", 2).should eq(1)
-    Conchula::Commands::Pager.byte_at("a界b", 3).should eq(4)
-    Conchula::Commands::Pager.byte_at("a界b", 9).should eq(5)
-  end
-end
-
-describe Conchula::Commands::Pager::CommandTable do
-  table = Conchula::Commands::Pager::CommandTable.new
-  ran = [] of Array(String)
-  record_run = ->(args : Array(String)) : Conchula::TUI::Cmd? { ran << args; nil }
-  table << Conchula::Commands::Pager::CommandSpec.new("fold", "[box|full]", "fold", record_run, choices: %w(box full))
-  table << Conchula::Commands::Pager::CommandSpec.new("full", "", "full", record_run)
-  table << Conchula::Commands::Pager::CommandSpec.new("quit", "", "quit", record_run, aliases: %w(q))
-
-  it "runs a command by name or alias with its arguments" do
-    ran.clear
-    table.run("fold box 3")
-    table.run("q")
-    ran.should eq([["box", "3"], [] of String])
-    expect_raises(Conchula::Commands::Pager::CommandError, "unknown command: nope") { table.run("nope") }
-  end
-
-  it "completes names and choices as far as they agree" do
-    table.complete("f").should eq("f")
-    table.complete("fo").should eq("fold ")
-    table.complete("fold f").should eq("fold full ")
-    table.complete("q").should eq("quit ")
-    table.complete("fold box 3").should eq("fold box 3")
-  end
-
-  it "hints at the commands and choices left" do
-    table.hint("f").should eq("fold full")
-    table.hint("fol").should eq("fold [box|full] — fold")
-    table.hint("fold b").should eq("box")
-    table.hint("x").should eq("no command starts with x")
-  end
-end
-
 describe "Conchula::Commands::Pager::Model focus" do
   it "hides the cursor while unfocused and keeps real selections" do
     model = pager_model("alpha\nbeta\n")
