@@ -2,15 +2,15 @@ version: 2.0
 shards:
   calamus:
     git: https://github.com/asekii-org/calamus.git
-    version: 0.2.4
+    version: 0.2.5
 
   docutil:
     git: https://github.com/asekii-org/docutil.git
-    version: 0.3.0
+    version: 0.4.1
 
   treesitter:
     git: https://github.com/asekii-org/treesitter.git
-    version: 0.12.0
+    version: 0.14.1
 
   unicodeutil:
     git: https://github.com/asekii-org/unicodeutil.git
@@ -18,7 +18,7 @@ shards:
 
   vtutil:
     git: https://github.com/asekii-org/vtutil.git
-    version: 0.1.1
+    version: 0.1.2
 
   xpty:
     git: https://github.com/shpeckman/xpty.git
