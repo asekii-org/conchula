@@ -109,19 +109,19 @@ module Conchula::Widgets
         when DELETE_WORD_BACKWARD then delete_word_backward
         when DELETE_CHARACTER_BACKWARD
           if @pos > 0
-            from = Clusters.before(@value, @pos)
+            from = UnicodeUtil::Cells.cluster_before(@value, @pos)
             @value = @value[0, from] + @value[@pos..]
             self.pos = from
           end
         when WORD_BACKWARD then word_backward
         when CHARACTER_BACKWARD
-          self.pos = Clusters.before(@value, @pos) if @pos > 0
+          self.pos = UnicodeUtil::Cells.cluster_before(@value, @pos) if @pos > 0
         when WORD_FORWARD then word_forward
         when CHARACTER_FORWARD
-          self.pos = Clusters.after(@value, @pos) if @pos < @value.size
+          self.pos = UnicodeUtil::Cells.cluster_after(@value, @pos) if @pos < @value.size
         when LINE_START then self.pos = 0
         when DELETE_CHARACTER_FORWARD
-          @value = @value[0, @pos] + @value[Clusters.after(@value, @pos)..] if @pos < @value.size
+          @value = @value[0, @pos] + @value[UnicodeUtil::Cells.cluster_after(@value, @pos)..] if @pos < @value.size
         when LINE_END             then self.pos = @value.size
         when DELETE_AFTER_CURSOR  then delete_after_cursor
         when DELETE_BEFORE_CURSOR then delete_before_cursor
