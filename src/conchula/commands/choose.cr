@@ -262,8 +262,8 @@ module Conchula::Commands
         @frame.render([s], (@help.short_view([@toggle, NAVIGATE, SUBMIT, @toggle_all]) if @show_help))
       end
 
-      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-        !@quitting && index_at(y) ? Tesserula::PointerShape::Pointer : Tesserula::PointerShape::Default
+      def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+        !@quitting && index_at(y) ? VTUtil::PointerShape::Pointer : VTUtil::PointerShape::Default
       end
 
       private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?

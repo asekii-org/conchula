@@ -97,8 +97,8 @@ module Conchula::Commands
         @help_pane.view(base, sections, [] of HelpPane::Section, @width, @height)
       end
 
-      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-        @quitting || @question || @help_pane.open? ? Tesserula::PointerShape::Default : @editor.pointer_shape(x, y)
+      def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+        @quitting || @question || @help_pane.open? ? VTUtil::PointerShape::Default : @editor.pointer_shape(x, y)
       end
 
       private def key(msg : TUI::KeyMsg) : TUI::Cmd?

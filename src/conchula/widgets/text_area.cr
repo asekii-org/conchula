@@ -374,8 +374,8 @@ module Conchula::Widgets
       @styles.base.render(viewport_view)
     end
 
-    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-      Tesserula::PointerShape::Text
+    def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+      VTUtil::PointerShape::Text
     end
 
     private def state : EditHistory::State

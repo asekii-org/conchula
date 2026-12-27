@@ -66,12 +66,12 @@ describe Conchula::Widgets::Terminal do
   end
 
   it "maps conchula keys to terminal key events" do
-    Terminal.event(key("tab", shift: true)).should eq Tesserula::KeyEvent.new(key: Tesserula::Key::Tab, mods: Tesserula::Mods::Shift)
+    Terminal.event(key("tab", shift: true)).should eq VTUtil::KeyEvent.new(key: VTUtil::Key::Tab, mods: VTUtil::Mods::Shift)
     Terminal.event(key("space", " ")).not_nil!.text.should eq " "
     Terminal.event(key("space", ctrl: true)).not_nil!.code.should eq ' '.ord
     event = Terminal.event(key("x", alt: true, shift: true)).not_nil!
     {event.code, event.shifted, event.text}.should eq({'x'.ord, 'X'.ord, "X"})
-    event.mods.should eq(Tesserula::Mods::Alt | Tesserula::Mods::Shift)
+    event.mods.should eq(VTUtil::Mods::Alt | VTUtil::Mods::Shift)
     Terminal.event(key("nosuchkey")).should be_nil
   end
 

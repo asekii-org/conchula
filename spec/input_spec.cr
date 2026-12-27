@@ -122,6 +122,6 @@ describe Conchula::Commands::Input::Model do
   it "shows a text cursor over its line only" do
     model = input_model(header: "Name")
     shapes = (0...4).map { |y| model.pointer_shape(1, y) }
-    shapes.count(Tesserula::PointerShape::Text).should eq 1
+    shapes.count(VTUtil::PointerShape::Text).should eq 1
   end
 end

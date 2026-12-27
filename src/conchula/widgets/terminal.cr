@@ -1,4 +1,4 @@
-require "tesserula/vt"
+require "vtutil"
 
 module Conchula::Widgets
   # A terminal in a pane: runs a program on a pseudo-terminal and shows its screen, sending it the keys, pastes and
@@ -30,19 +30,19 @@ module Conchula::Widgets
 
     # conchula's names of keys without text, and the terminal keys they are.
     KEYS = {
-      "up" => Tesserula::Key::Up, "down" => Tesserula::Key::Down, "left" => Tesserula::Key::Left,
-      "right" => Tesserula::Key::Right, "home" => Tesserula::Key::Home, "end" => Tesserula::Key::End,
-      "begin" => Tesserula::Key::KPBegin, "insert" => Tesserula::Key::Insert, "delete" => Tesserula::Key::Delete,
-      "pgup" => Tesserula::Key::PageUp, "pgdown" => Tesserula::Key::PageDown,
-      "backspace" => Tesserula::Key::Backspace, "enter" => Tesserula::Key::Return, "tab" => Tesserula::Key::Tab,
-      "esc" => Tesserula::Key::Escape,
-      "f1" => Tesserula::Key::F1, "f2" => Tesserula::Key::F2, "f3" => Tesserula::Key::F3, "f4" => Tesserula::Key::F4,
-      "f5" => Tesserula::Key::F5, "f6" => Tesserula::Key::F6, "f7" => Tesserula::Key::F7, "f8" => Tesserula::Key::F8,
-      "f9" => Tesserula::Key::F9, "f10" => Tesserula::Key::F10, "f11" => Tesserula::Key::F11,
-      "f12" => Tesserula::Key::F12, "f13" => Tesserula::Key::F13, "f14" => Tesserula::Key::F14,
-      "f15" => Tesserula::Key::F15, "f16" => Tesserula::Key::F16, "f17" => Tesserula::Key::F17,
-      "f18" => Tesserula::Key::F18, "f19" => Tesserula::Key::F19, "f20" => Tesserula::Key::F20,
-      "menu" => Tesserula::Key::Menu,
+      "up" => VTUtil::Key::Up, "down" => VTUtil::Key::Down, "left" => VTUtil::Key::Left,
+      "right" => VTUtil::Key::Right, "home" => VTUtil::Key::Home, "end" => VTUtil::Key::End,
+      "begin" => VTUtil::Key::KPBegin, "insert" => VTUtil::Key::Insert, "delete" => VTUtil::Key::Delete,
+      "pgup" => VTUtil::Key::PageUp, "pgdown" => VTUtil::Key::PageDown,
+      "backspace" => VTUtil::Key::Backspace, "enter" => VTUtil::Key::Return, "tab" => VTUtil::Key::Tab,
+      "esc" => VTUtil::Key::Escape,
+      "f1" => VTUtil::Key::F1, "f2" => VTUtil::Key::F2, "f3" => VTUtil::Key::F3, "f4" => VTUtil::Key::F4,
+      "f5" => VTUtil::Key::F5, "f6" => VTUtil::Key::F6, "f7" => VTUtil::Key::F7, "f8" => VTUtil::Key::F8,
+      "f9" => VTUtil::Key::F9, "f10" => VTUtil::Key::F10, "f11" => VTUtil::Key::F11,
+      "f12" => VTUtil::Key::F12, "f13" => VTUtil::Key::F13, "f14" => VTUtil::Key::F14,
+      "f15" => VTUtil::Key::F15, "f16" => VTUtil::Key::F16, "f17" => VTUtil::Key::F17,
+      "f18" => VTUtil::Key::F18, "f19" => VTUtil::Key::F19, "f20" => VTUtil::Key::F20,
+      "menu" => VTUtil::Key::Menu,
     }
 
     # conchula's names of keys that stand for a character.
@@ -54,28 +54,28 @@ module Conchula::Widgets
     }
 
     # A cell without styles: `Cell.new` alone has palette color 0 for both colors.
-    PLAIN = Tesserula::Cell.new(fg: Tesserula::Palette::FOREGROUND, bg: Tesserula::Palette::BACKGROUND)
+    PLAIN = VTUtil::Cell.new(fg: VTUtil::Palette::FOREGROUND, bg: VTUtil::Palette::BACKGROUND)
 
     # SGR parameters of the cell flags; `.style` writes the underline, which has shapes.
     ATTRS = {
-      {Tesserula::Attr::Bold, 1}, {Tesserula::Attr::Faint, 2}, {Tesserula::Attr::Italic, 3},
-      {Tesserula::Attr::Blink, 5}, {Tesserula::Attr::Reverse, 7}, {Tesserula::Attr::Invisible, 8},
-      {Tesserula::Attr::Struck, 9},
+      {VTUtil::Attr::Bold, 1}, {VTUtil::Attr::Faint, 2}, {VTUtil::Attr::Italic, 3},
+      {VTUtil::Attr::Blink, 5}, {VTUtil::Attr::Reverse, 7}, {VTUtil::Attr::Invisible, 8},
+      {VTUtil::Attr::Struck, 9},
     }
 
     # Rows the wheel scrolls the history by.
     WHEEL_ROWS = 3
 
     # What a first, second and third click in a row select.
-    CLICK_KINDS = [Tesserula::Terminal::SelectionKind::Chars, Tesserula::Terminal::SelectionKind::Words,
-                   Tesserula::Terminal::SelectionKind::Lines]
+    CLICK_KINDS = [VTUtil::Terminal::SelectionKind::Chars, VTUtil::Terminal::SelectionKind::Words,
+                   VTUtil::Terminal::SelectionKind::Lines]
 
     @@ids = 0
 
     getter id : Int32
     getter argv : Array(String)
-    getter term : Tesserula::Terminal
-    getter emulator : Tesserula::VT::Emulator
+    getter term : VTUtil::Terminal
+    getter emulator : VTUtil::Emulator
     getter process : Process
     # How the program ended, once it has.
     getter status : Process::Status? = nil
@@ -111,9 +111,9 @@ module Conchula::Widgets
       @id = @@ids += 1
       cols = Math.max(cols, 1)
       rows = Math.max(rows, 1)
-      @term = Tesserula::Terminal.new(cols, rows, Tesserula::Terminal::Options.new(history: history))
+      @term = VTUtil::Terminal.new(cols, rows, VTUtil::Terminal::Options.new(history: history))
       # Glyphs a program registers would need a view that draws them.
-      @emulator = Tesserula::VT::Emulator.new(@term, Tesserula::VT::Emulator::Options.new(glyphs: false))
+      @emulator = VTUtil::Emulator.new(@term, VTUtil::Emulator::Options.new(name: "conchula", version: VERSION, glyphs: false))
       @emulator.focused = @focused
       @pty.resize(cols, rows)
       return if seed.empty?
@@ -200,28 +200,28 @@ module Conchula::Widgets
     end
 
     # Returns the terminal key event for *key*, or nil when there is none.
-    def self.event(key : TUI::Key) : Tesserula::KeyEvent?
-      mods = Tesserula::Mods::None
-      mods |= Tesserula::Mods::Control if key.ctrl?
-      mods |= Tesserula::Mods::Alt if key.alt?
-      mods |= Tesserula::Mods::Super if key.super?
+    def self.event(key : TUI::Key) : VTUtil::KeyEvent?
+      mods = VTUtil::Mods::None
+      mods |= VTUtil::Mods::Control if key.ctrl?
+      mods |= VTUtil::Mods::Alt if key.alt?
+      mods |= VTUtil::Mods::Super if key.super?
       unless key.text.empty?
         text = key.text
-        return Tesserula::KeyEvent.new(code: text[0].ord.to_u32, mods: mods, text: text)
+        return VTUtil::KeyEvent.new(code: text[0].ord.to_u32, mods: mods, text: text)
       end
       if named = KEYS[key.code]?
-        mods |= Tesserula::Mods::Shift if key.shift?
-        return Tesserula::KeyEvent.new(key: named, mods: mods)
+        mods |= VTUtil::Mods::Shift if key.shift?
+        return VTUtil::KeyEvent.new(key: named, mods: mods)
       end
       char = CHARS[key.code]? || (key.code.size == 1 ? key.code[0] : return nil)
       shifted = char
       if key.shift?
-        mods |= Tesserula::Mods::Shift
+        mods |= VTUtil::Mods::Shift
         shifted = char.upcase
       end
       # The text goes after ESC for alt; with ctrl the code picks the control byte.
       text = key.ctrl? ? "" : shifted.to_s
-      Tesserula::KeyEvent.new(code: char.ord.to_u32, shifted: shifted.ord.to_u32, mods: mods, text: text)
+      VTUtil::KeyEvent.new(code: char.ord.to_u32, shifted: shifted.ord.to_u32, mods: mods, text: text)
     end
 
     # Returns the program's screen as lines of styled text, scrolled back by `#scroll` rows, with the selection
@@ -240,16 +240,16 @@ module Conchula::Widgets
       end
     end
 
-    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+    def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
       own = @emulator.mouse_tracking? && !exited? && !@selecting && @term.view_offset == 0
-      @term.pointer_shape || (own ? Tesserula::PointerShape::Default : Tesserula::PointerShape::Text)
+      @term.pointer_shape || (own ? VTUtil::PointerShape::Default : VTUtil::PointerShape::Text)
     end
 
     # Writes row *y* to *io*, reversing the cell at column *cursor* and the cells of *span*.
     private def row(io : IO, y : Int32, cursor : Int32?, span : {Int32, Int32}?) : Nil
       last = PLAIN
       last_invert = false
-      link = nil.as(Tesserula::Link?)
+      link = nil.as(VTUtil::Link?)
       @term.cols.times do |x|
         cell = @term.cell(x, y)
         next if cell.attr.wdummy?
@@ -275,14 +275,14 @@ module Conchula::Widgets
     end
 
     # :nodoc:
-    def self.same_style?(a : Tesserula::Cell, b : Tesserula::Cell) : Bool
+    def self.same_style?(a : VTUtil::Cell, b : VTUtil::Cell) : Bool
       a.fg == b.fg && a.bg == b.bg && a.ul_color == b.ul_color && a.overline == b.overline &&
         a.underline == b.underline && ATTRS.all? { |flag, _| a.attr.includes?(flag) == b.attr.includes?(flag) }
     end
 
     # Writes the sequence that draws *cell* to *io*, whatever style came before, with its colors swapped when
     # *invert* is set, as for the cursor and the selection.
-    def self.style(io : IO, cell : Tesserula::Cell, invert : Bool = false) : Nil
+    def self.style(io : IO, cell : VTUtil::Cell, invert : Bool = false) : Nil
       io << "\e[0"
       ATTRS.each do |flag, param|
         on = cell.attr.includes?(flag)
@@ -296,14 +296,14 @@ module Conchula::Widgets
         io << ";4:" << underline.value
       end
       io << ";53" if cell.overline
-      color(io, cell.fg, 30, 90, 38, Tesserula::Palette::FOREGROUND)
-      color(io, cell.bg, 40, 100, 48, Tesserula::Palette::BACKGROUND)
+      color(io, cell.fg, 30, 90, 38, VTUtil::Palette::FOREGROUND)
+      color(io, cell.bg, 40, 100, 48, VTUtil::Palette::BACKGROUND)
       underline_color(io, cell.ul_color)
       io << 'm'
     end
 
     # Writes the sequence that starts *link* to *io*, or ends the open one when it is nil.
-    def self.link(io : IO, link : Tesserula::Link?) : Nil
+    def self.link(io : IO, link : VTUtil::Link?) : Nil
       io << "\e]8;"
       if link
         io << "id=" << link.id unless link.id.empty?
@@ -317,7 +317,7 @@ module Conchula::Widgets
     # Underline colors have no short forms: `58` takes a palette index or a true color. They are joined with
     # colons, so a terminal that does not know 58 skips the color as a whole.
     private def self.underline_color(io : IO, c : UInt32) : Nil
-      if Tesserula::TrueColor.true?(c)
+      if VTUtil::TrueColor.true?(c)
         io << ";58:2::" << ((c >> 16) & 0xff) << ':' << ((c >> 8) & 0xff) << ':' << (c & 0xff)
       elsif c < 256
         io << ";58:5:" << c
@@ -326,7 +326,7 @@ module Conchula::Widgets
 
     private def self.color(io : IO, c : UInt32, base : Int32, bright : Int32, extended : Int32, default : UInt32) : Nil
       return if c == default
-      if Tesserula::TrueColor.true?(c)
+      if VTUtil::TrueColor.true?(c)
         io << ';' << extended << ";2;" << ((c >> 16) & 0xff) << ';' << ((c >> 8) & 0xff) << ';' << (c & 0xff)
       elsif c < 8
         io << ';' << base + c
@@ -374,17 +374,17 @@ module Conchula::Widgets
     end
 
     private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?
-      mods = Tesserula::Mods::None
-      mods |= Tesserula::Mods::Shift if msg.shift?
-      mods |= Tesserula::Mods::Alt if msg.alt?
-      mods |= Tesserula::Mods::Control if msg.ctrl?
+      mods = VTUtil::Mods::None
+      mods |= VTUtil::Mods::Shift if msg.shift?
+      mods |= VTUtil::Mods::Alt if msg.alt?
+      mods |= VTUtil::Mods::Control if msg.ctrl?
       if @emulator.mouse_tracking? && !exited? && !msg.alt? && !@selecting && @term.view_offset == 0
         if msg.wheel?
           dy = msg.button.wheel_up? ? -1.0 : msg.button.wheel_down? ? 1.0 : 0.0
           dx = msg.button.wheel_left? ? -1.0 : msg.button.wheel_right? ? 1.0 : 0.0
           @emulator.mouse_scroll(msg.x, msg.y, dx, dy, mods)
         else
-          action = msg.release? ? Tesserula::VT::Emulator::MouseAction::Release : msg.motion? ? Tesserula::VT::Emulator::MouseAction::Motion : Tesserula::VT::Emulator::MouseAction::Press
+          action = msg.release? ? VTUtil::Emulator::MouseAction::Release : msg.motion? ? VTUtil::Emulator::MouseAction::Motion : VTUtil::Emulator::MouseAction::Press
           @emulator.mouse(action, BUTTONS[msg.button]? || 0, msg.x, msg.y, mods, held: msg.motion? && !msg.button.none?)
         end
         answer

@@ -102,7 +102,7 @@ describe Conchula::Commands::Confirm::Model do
     model = confirm_model
     model.view
     shapes = (0...5).flat_map { |y| (0...40).map { |x| model.pointer_shape(x, y) } }
-    shapes.should contain Tesserula::PointerShape::Pointer
-    model.pointer_shape(0, 0).should eq Tesserula::PointerShape::Default
+    shapes.should contain VTUtil::PointerShape::Pointer
+    model.pointer_shape(0, 0).should eq VTUtil::PointerShape::Default
   end
 end

@@ -701,7 +701,7 @@ module Conchula::TUI
       false
     end
 
-    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+    def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
       if drag = @drag
         return resize_shape(drag.split)
       end
@@ -712,12 +712,12 @@ module Conchula::TUI
       if leaf = @capture || @visible.find(&.rect.contains?(x, y))
         return leaf.model.pointer_shape(x - leaf.rect.x, y - leaf.rect.y)
       end
-      return Tesserula::PointerShape::Default if root.nil? || @zoomed
-      titled(root, x, y) ? Tesserula::PointerShape::Pointer : Tesserula::PointerShape::Default
+      return VTUtil::PointerShape::Default if root.nil? || @zoomed
+      titled(root, x, y) ? VTUtil::PointerShape::Pointer : VTUtil::PointerShape::Default
     end
 
-    private def resize_shape(split : Split) : Tesserula::PointerShape
-      split.axis.row? ? Tesserula::PointerShape::EwResize : Tesserula::PointerShape::NsResize
+    private def resize_shape(split : Split) : VTUtil::PointerShape
+      split.axis.row? ? VTUtil::PointerShape::EwResize : VTUtil::PointerShape::NsResize
     end
 
     # Gives *leaf* the size *size* and lays the panes out again.

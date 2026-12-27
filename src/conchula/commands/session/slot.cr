@@ -98,7 +98,7 @@ module Conchula::Commands::Session
       (guest = @guest) ? guest.view : (@base.try(&.view) || "")
     end
 
-    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+    def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
       if overlay = @overlay
         overlay[0].pointer_shape(x, y)
       elsif guest = @guest
@@ -106,7 +106,7 @@ module Conchula::Commands::Session
       elsif base = @base
         base.pointer_shape(x, y)
       else
-        Tesserula::PointerShape::Default
+        VTUtil::PointerShape::Default
       end
     end
 

@@ -8,18 +8,6 @@ shards:
     git: https://github.com/asekii-org/docutil.git
     version: 0.3.0
 
-  fenestra:
-    git: https://github.com/asekii-org/fenestra.git
-    version: 0.4.1
-
-  gfxutil:
-    git: https://github.com/asekii-org/gfxutil.git
-    version: 0.1.4
-
-  tesserula:
-    git: https://github.com/asekii-org/tesserula.git
-    version: 0.9.2
-
   treesitter:
     git: https://github.com/asekii-org/treesitter.git
     version: 0.12.0
@@ -28,11 +16,7 @@ shards:
     git: https://github.com/asekii-org/unicode_width.git
     version: 1.0.1
 
-  wayland:
-    git: https://github.com/asekii-org/wayland.git
-    version: 0.1.4
-
   xpty:
     git: https://github.com/shpeckman/xpty.git
-    version: 0.4.0
+    version: 0.5.0
 

@@ -123,8 +123,8 @@ module Conchula::Commands
         @frame.render([@input.view], (@help.short_view([SUBMIT]) if @show_help))
       end
 
-      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-        !@quitting && y == @frame.top ? Tesserula::PointerShape::Text : Tesserula::PointerShape::Default
+      def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+        !@quitting && y == @frame.top ? VTUtil::PointerShape::Text : VTUtil::PointerShape::Default
       end
     end
   end

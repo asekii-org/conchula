@@ -330,10 +330,10 @@ module Conchula::Commands
         @help_pane.view(base, help_sections, [{"Commands (:)", @commands.help_rows}], @term_width, @term_height)
       end
 
-      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-        return Tesserula::PointerShape::Default if @help_pane.open? || @prompt
+      def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+        return VTUtil::PointerShape::Default if @help_pane.open? || @prompt
         row = row_at(y)
-        row && row.line >= 0 ? Tesserula::PointerShape::Text : Tesserula::PointerShape::Default
+        row && row.line >= 0 ? VTUtil::PointerShape::Text : VTUtil::PointerShape::Default
       end
 
       private def footer : String

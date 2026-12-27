@@ -269,8 +269,8 @@ end
 
 # Returns what a program on a terminal gets for the keys *bytes* make, after it sent *setup*.
 private def guest_gets(bytes : String, setup : String = "") : String
-  term = Tesserula::Terminal.new(80, 24, Tesserula::Terminal::Options.new)
-  emulator = Tesserula::VT::Emulator.new(term, Tesserula::VT::Emulator::Options.new(glyphs: false))
+  term = VTUtil::Terminal.new(80, 24, VTUtil::Terminal::Options.new)
+  emulator = VTUtil::Emulator.new(term, VTUtil::Emulator::Options.new(glyphs: false))
   emulator.feed(setup) unless setup.empty?
   emulator.take_output if emulator.output?
   Conchula::TUI::InputParser.new.feed(bytes.to_slice).each do |msg|

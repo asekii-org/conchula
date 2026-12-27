@@ -291,9 +291,9 @@ module Conchula::Commands::Shell
       @panes.view
     end
 
-    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-      return Tesserula::PointerShape::Pointer if header_at(x, y)
-      return Tesserula::PointerShape::Text if prompt_row(x, y)
+    def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+      return VTUtil::PointerShape::Pointer if header_at(x, y)
+      return VTUtil::PointerShape::Text if prompt_row(x, y)
       @panes.pointer_shape(x, y)
     end
 

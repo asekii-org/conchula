@@ -216,8 +216,8 @@ module Conchula::Widgets
       @styles.base.render(String.build { |io| draw(io) })
     end
 
-    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-      0 <= y - @styles.base.frame_top < text_height ? Tesserula::PointerShape::Text : Tesserula::PointerShape::Default
+    def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+      0 <= y - @styles.base.frame_top < text_height ? VTUtil::PointerShape::Text : VTUtil::PointerShape::Default
     end
 
     private def buffer : Calamus::Buffer

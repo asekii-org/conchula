@@ -348,12 +348,12 @@ module Conchula::Commands
         Style.new.padding(*@padding).render(body)
       end
 
-      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-        return Tesserula::PointerShape::Default if @quitting
+      def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+        return VTUtil::PointerShape::Default if @quitting
         case target_at(y)
-        when nil          then Tesserula::PointerShape::Default
-        when INPUT_TARGET then Tesserula::PointerShape::Text
-        else                   Tesserula::PointerShape::Pointer
+        when nil          then VTUtil::PointerShape::Default
+        when INPUT_TARGET then VTUtil::PointerShape::Text
+        else                   VTUtil::PointerShape::Pointer
         end
       end
 

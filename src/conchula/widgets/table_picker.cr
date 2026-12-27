@@ -70,8 +70,8 @@ module Conchula::Widgets
       Style.new.padding(*@padding).render(s)
     end
 
-    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-      !@quitting && row_at(y) ? Tesserula::PointerShape::Pointer : Tesserula::PointerShape::Default
+    def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+      !@quitting && row_at(y) ? VTUtil::PointerShape::Pointer : VTUtil::PointerShape::Default
     end
 
     private def mouse(msg : TUI::MouseMsg) : TUI::Cmd?

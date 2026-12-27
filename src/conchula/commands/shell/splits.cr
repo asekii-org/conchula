@@ -78,7 +78,7 @@ module Conchula::Commands::Shell
       @panes.view
     end
 
-    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+    def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
       @panes.pointer_shape(x, y)
     end
 

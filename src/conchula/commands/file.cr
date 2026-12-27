@@ -141,8 +141,8 @@ module Conchula::Commands
         @frame.render(parts)
       end
 
-      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-        @quitting ? Tesserula::PointerShape::Default : @picker.pointer_shape(x - @frame.left, y - @frame.top)
+      def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+        @quitting ? VTUtil::PointerShape::Default : @picker.pointer_shape(x - @frame.left, y - @frame.top)
       end
 
       private def help_view : String
