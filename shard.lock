@@ -2,7 +2,7 @@ version: 2.0
 shards:
   calamus:
     git: https://github.com/asekii-org/calamus.git
-    version: 0.4.1
+    version: 0.4.2
 
   docutil:
     git: https://github.com/asekii-org/docutil.git
@@ -18,7 +18,7 @@ shards:
 
   tuiutil:
     git: https://github.com/asekii-org/tuiutil.git
-    version: 0.2.0
+    version: 0.3.0
 
   unicodeutil:
     git: https://github.com/asekii-org/unicodeutil.git
