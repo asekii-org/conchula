@@ -15,16 +15,13 @@ module Conchula
   end
 
   # Raised when the user aborts a prompt; conchula exits with `STATUS_ABORTED`.
-  class Aborted < Exception
-  end
+  alias Aborted = TUIUtil::Aborted
 
   # Raised when a prompt runs past its timeout; conchula prints "timed out" and exits with `STATUS_TIMEOUT`.
-  class TimedOut < Exception
-  end
+  alias TimedOut = TUIUtil::TimedOut
 
   # Raised for a failure conchula reports on stderr before exiting with status 1.
-  class Error < Exception
-  end
+  alias Error = TUIUtil::Error
 
   # Reading conchula's standard input.
   module Stdin

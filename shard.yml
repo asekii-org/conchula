@@ -19,6 +19,9 @@ dependencies:
   unicodeutil:
     github: asekii-org/unicodeutil
     version: ~> 0.2.0
+  tuiutil:
+    github: asekii-org/tuiutil
+    version: ~> 0.1.0
   vtutil:
     github: asekii-org/vtutil
     version: ~> 0.1.1
