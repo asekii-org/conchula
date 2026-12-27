@@ -173,8 +173,8 @@ module Conchula::TUI
     end
 
     # Returns the shape of the mouse pointer over the cell *x*, *y* of the view.
-    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-      Tesserula::PointerShape::Default
+    def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+      VTUtil::PointerShape::Default
     end
   end
 
@@ -202,7 +202,7 @@ module Conchula::TUI
     @tty : IO::FileDescriptor? = nil
     @parser = InputParser.new
     @pointer : {Int32, Int32}? = nil
-    @shape = Tesserula::PointerShape::Default
+    @shape = VTUtil::PointerShape::Default
 
     MOUSE_ON  = "\e[?1000h\e[?1006h"
     MOUSE_OFF = "\e[?1006l\e[?1000l"
@@ -286,7 +286,7 @@ module Conchula::TUI
     end
 
     # Writes *shape* when the terminal does not show it already.
-    private def shape_pointer(shape : Tesserula::PointerShape) : Nil
+    private def shape_pointer(shape : VTUtil::PointerShape) : Nil
       return if shape == @shape || !@mouse || !@tty
       @shape = shape
       @output << "\e]22;" << (shape.default? ? "" : shape.css) << "\e\\"
@@ -295,7 +295,7 @@ module Conchula::TUI
 
     private def report_mouse(on : Bool) : Nil
       return unless @mouse && @tty
-      shape_pointer(Tesserula::PointerShape::Default) unless on
+      shape_pointer(VTUtil::PointerShape::Default) unless on
       start, stop = if @hover
                       {HOVER_ON, HOVER_OFF}
                     elsif @drag

@@ -291,9 +291,9 @@ module Conchula::Commands::Shell
       @panes.view
     end
 
-    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-      return Tesserula::PointerShape::Pointer if header_at(x, y)
-      return Tesserula::PointerShape::Text if prompt_row(x, y)
+    def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+      return VTUtil::PointerShape::Pointer if header_at(x, y)
+      return VTUtil::PointerShape::Text if prompt_row(x, y)
       @panes.pointer_shape(x, y)
     end
 
@@ -1024,7 +1024,7 @@ module Conchula::Commands::Shell
       id = job.id
       -> {
         text = job.read
-        (text ? OutputMsg.new(id, text) : DoneMsg.new(id, job.process.wait)).as(TUI::Msg?)
+        (text ? OutputMsg.new(id, text) : DoneMsg.new(id, job.pty.wait)).as(TUI::Msg?)
       }
     end
 

@@ -23,7 +23,8 @@ __{{NAME}}_index_of_word() {
 }
 
 __{{NAME}}_contains_word() {
-	local w word=$1; shift
+	local w word=$1
+	shift
 	for w in "$@"; do
 		[[ $w = "$word" ]] && return
 	done

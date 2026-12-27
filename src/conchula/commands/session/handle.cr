@@ -100,7 +100,7 @@ module Conchula
         ensure
           copied.close
         end
-        status = process.wait
+        status = pty.wait
         # A program it left in the background can hold the terminal open.
         select
         when copied.receive?

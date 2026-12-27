@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented in this file.
 
+## [0.29.0] - 2026-12-27
+
+### Breaking
+
+- use vtutil for terminal emulation
+
 ## [0.28.0] - 2026-12-26
 
 ### Added

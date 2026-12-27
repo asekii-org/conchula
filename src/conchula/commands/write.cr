@@ -180,10 +180,10 @@ module Conchula::Commands
         @frame.render([@area.view], (@help.short_view([@area.insert_newline, OPEN_EDITOR, SUBMIT]) if @show_help))
       end
 
-      def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-        return Tesserula::PointerShape::Default if @quitting
+      def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+        return VTUtil::PointerShape::Default if @quitting
         rows = Style.lines(@area.view)[0].size
-        0 <= y - @frame.top < rows ? Tesserula::PointerShape::Text : Tesserula::PointerShape::Default
+        0 <= y - @frame.top < rows ? VTUtil::PointerShape::Text : VTUtil::PointerShape::Default
       end
 
       # A drag may leave the text area, but it can't start on the header or the help.

@@ -3,7 +3,8 @@
 set -euo pipefail
 
 git diff --cached --quiet && {
-	conchula log --level warn "nothing staged"; exit 1
+	conchula log --level warn "nothing staged"
+	exit 1
 }
 
 type=$(conchula choose --header "Type" feat fix docs refactor perf test build ci chore)

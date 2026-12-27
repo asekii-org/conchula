@@ -5,7 +5,8 @@ set -euo pipefail
 # Without arguments, show the help page.
 [ $# -gt 0 ] || set -- --help
 
-eval "$(conchula args -- "$@" <<'EOF'
+eval "$(
+	conchula args -- "$@" <<'EOF'
 app flags.sh "Ship a build" --version 1.0.0
 flag verbose "Say more" --short v
 

@@ -153,10 +153,10 @@ module Conchula::Widgets
       s + "\n" * Math.max(0, @height - (s.count('\n') + 1))
     end
 
-    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
-      return Tesserula::PointerShape::Default unless index = entry_at(y)
+    def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
+      return VTUtil::PointerShape::Default unless index = entry_at(y)
       entry = @files[index]
-      allowed?(entry.name) || entry.dir? || entry.symlink? ? Tesserula::PointerShape::Pointer : Tesserula::PointerShape::Default
+      allowed?(entry.name) || entry.dir? || entry.symlink? ? VTUtil::PointerShape::Pointer : VTUtil::PointerShape::Default
     end
 
     private def entry_at(y : Int32) : Int32?

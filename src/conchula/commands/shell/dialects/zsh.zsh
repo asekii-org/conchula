@@ -12,8 +12,8 @@ __cq_save() {
 	{
 		for __cq_n in ${(f)__cq_opts}; do
 			case $__cq_n in
-			(interactive | zle | monitor | shinstdin | privileged | login | singlecommand | norcs | noaliases | correct | correctall | noexec | xtrace | nohashdirs) ;;
-			(*) print -r -- "setopt $__cq_n" ;;
+			interactive | zle | monitor | shinstdin | privileged | login | singlecommand | norcs | noaliases | correct | correctall | noexec | xtrace | nohashdirs) ;;
+			*) print -r -- "setopt $__cq_n" ;;
 			esac
 		done
 		zmodload -L

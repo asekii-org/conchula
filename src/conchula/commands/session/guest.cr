@@ -62,11 +62,11 @@ module Conchula::Commands::Session
       ""
     end
 
-    def pointer_shape(x : Int32, y : Int32) : Tesserula::PointerShape
+    def pointer_shape(x : Int32, y : Int32) : VTUtil::PointerShape
       Conchula.with_context(@context) { @model.pointer_shape(x, y) }
     rescue ex
       crash(ex)
-      Tesserula::PointerShape::Default
+      VTUtil::PointerShape::Default
     end
 
     def focused=(value : Bool) : Nil

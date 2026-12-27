@@ -6,6 +6,9 @@ module Conchula::Term
   # write from it and types into it.
   class Pty
     @pty : Xpty::UnixPty
+    @status : Process::Status? = nil
+    # Closed once the program has ended and `@status` is set.
+    @exited = Channel(Nil).new
 
     # Opens a pseudo-terminal sized *cols* by *rows*; raises `Conchula::Error` when the system has none left.
     def initialize(cols : Int32, rows : Int32)
@@ -35,8 +38,8 @@ module Conchula::Term
     # Starts *argv* in the command's context, with *env* added, in a session of its own with this terminal as its
     # controlling terminal and standard streams; with *input* false its standard input is `/dev/null`.
     #
-    # The programs' side is released once the program runs. Raises `Conchula::Error` and closes the terminal when
-    # *argv*'s program cannot be started.
+    # Reads end only after the program has. Wait for it with `#wait`, never on the returned process, and start one
+    # program per terminal. Raises `Conchula::Error` and closes the terminal when *argv*'s program cannot be started.
     def spawn(argv : Array(String), env : Hash(String, String)? = nil, *, input : Bool = true) : Process
       # The terminal must be the program's input for it to become the controlling terminal, so a shell between
       # them swaps the input after that.
@@ -49,12 +52,25 @@ module Conchula::Term
         command = Process.find_executable(command, (vars || ENV.to_h)["PATH"]?, context.dir || Dir.current) || command
       end
       process = @pty.spawn(command, argv[1..], env: vars, clear_env: !vars.nil?, chdir: context.dir)
-      release
+      # Linux reports the end of the output as soon as nobody holds the programs' side, though a program that closed
+      # its standard streams can still open /dev/tty and write. So it stays open here until the program is gone.
+      ::spawn do
+        @status = process.wait
+      ensure
+        release
+        @exited.close
+      end
       process
     rescue e
       close
       raise e unless e.is_a?(IO::Error | File::Error | RuntimeError)
       raise Error.new("#{argv[0]}: #{e.message}")
+    end
+
+    # Waits for the program `#spawn` started and returns how it ended; any number of fibers may wait.
+    def wait : Process::Status
+      @exited.receive?
+      @status || raise Error.new("could not wait for the program")
     end
 
     # Stops this process's own use of the programs' side, so reads end once the programs are gone.

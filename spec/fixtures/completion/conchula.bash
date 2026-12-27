@@ -1,5 +1,4 @@
 # bash completion for conchula                             -*- shell-script -*-
-
 __conchula_debug() {
 	if [[ -n ${BASH_COMP_DEBUG_FILE:-} ]]; then
 		echo "$*" >>"${BASH_COMP_DEBUG_FILE}"
@@ -25,7 +24,8 @@ __conchula_index_of_word() {
 }
 
 __conchula_contains_word() {
-	local w word=$1; shift
+	local w word=$1
+	shift
 	for w in "$@"; do
 		[[ $w = "$word" ]] && return
 	done
@@ -347,7 +347,6 @@ __conchula_handle_word() {
 	fi
 	__conchula_handle_word
 }
-
 _conchula_args() {
 	last_command="conchula_args"
 
